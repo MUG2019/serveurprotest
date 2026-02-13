@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Serveur Pro - Téléchargements</title>
+  <style>
+    :root {
+      --primary: #6366f1;
+      --primary-dark: #4f46e5;
+      --bg-dark: #0f172a;
+      --bg-card: #1e293b;
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --border: #334155;
+      --success: #22c55e;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, var(--bg-dark) 0%, #1a1a2e 100%);
+      color: var(--text-primary);
+      min-height: 100vh;
+      padding: 2rem;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 3rem;
+    }
+
+    .logo {
+      font-size: 3rem;
+      margin-bottom: 1rem;
+    }
+
+    .header h1 {
+      font-size: 2rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .header p {
+      color: var(--text-secondary);
+    }
+
+    .downloads-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1.5rem;
+      margin-bottom: 3rem;
+    }
+
+    .download-card {
+      background: var(--bg-card);
+      border-radius: 1rem;
+      padding: 2rem;
+      text-align: center;
+      border: 1px solid var(--border);
+      transition: transform 0.2s, border-color 0.2s;
+    }
+
+    .download-card:hover {
+      transform: translateY(-4px);
+      border-color: var(--primary);
+    }
+
+    .download-card .icon {
+      font-size: 4rem;
+      margin-bottom: 1rem;
+    }
+
+    .download-card .icon img {
+      width: 80px;
+      height: 80px;
+      object-fit: contain;
+      border-radius: 12px;
+    }
+
+    .download-card h2 {
+      font-size: 1.25rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .download-card .description {
+      color: var(--text-secondary);
+      font-size: 0.875rem;
+      margin-bottom: 1.5rem;
+      min-height: 40px;
+    }
+
+    .download-card .version {
+      display: inline-block;
+      background: var(--primary);
+      color: white;
+      padding: 0.25rem 0.75rem;
+      border-radius: 1rem;
+      font-size: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    .download-card .version.no-version {
+      background: var(--border);
+      color: var(--text-secondary);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 0.75rem 1.5rem;
+      border: none;
+      border-radius: 0.5rem;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.2s;
+      width: 100%;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-dark);
+    }
+
+    .btn-disabled {
+      background: var(--border);
+      color: var(--text-secondary);
+      cursor: not-allowed;
+    }
+
+    .section-title {
+      font-size: 1.5rem;
+      margin-bottom: 1.5rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .instructions {
+      background: var(--bg-card);
+      border-radius: 1rem;
+      padding: 2rem;
+      border: 1px solid var(--border);
+    }
+
+    .instructions h2 {
+      margin-bottom: 1.5rem;
+    }
+
+    .instructions ol {
+      padding-left: 1.5rem;
+    }
+
+    .instructions li {
+      margin-bottom: 1rem;
+      color: var(--text-secondary);
+    }
+
+    .instructions li strong {
+      color: var(--text-primary);
+    }
+
+    .license-input {
+      margin-top: 2rem;
+      padding-top: 2rem;
+      border-top: 1px solid var(--border);
+    }
+
+    .license-input h3 {
+      margin-bottom: 1rem;
+      font-size: 1rem;
+    }
+
+    .input-group {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .input-group input {
+      flex: 1;
+      padding: 0.75rem 1rem;
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      background: var(--bg-dark);
+      color: var(--text-primary);
+      font-size: 1rem;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+
+    .input-group input:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    .input-group button {
+      padding: 0.75rem 1.5rem;
+      white-space: nowrap;
+    }
+
+    .footer {
+      text-align: center;
+      margin-top: 3rem;
+      color: var(--text-secondary);
+      font-size: 0.875rem;
+    }
+
+    .footer a {
+      color: var(--primary);
+      text-decoration: none;
+    }
+
+    .loading {
+      text-align: center;
+      padding: 2rem;
+      color: var(--text-secondary);
+    }
+
+    @media (max-width: 600px) {
+      body {
+        padding: 1rem;
+      }
+
+      .input-group {
+        flex-direction: column;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="logo">🍽️</div>
+      <h1>Serveur Pro</h1>
+      <p>Téléchargez les applications pour votre établissement</p>
+    </header>
+
+    <h2 class="section-title">📱 Applications</h2>
+
+    <div class="downloads-grid" id="downloadsGrid">
+      <div class="loading">Chargement des versions...</div>
+    </div>
+
+    <div class="instructions">
+      <h2>📋 Instructions d'installation</h2>
+      <ol>
+        <li>
+          <strong>Téléchargez l'application Desktop</strong><br>
+          Choisissez la version correspondant à votre système (Windows, macOS ou Linux)
+        </li>
+        <li>
+          <strong>Installez sur votre ordinateur serveur</strong><br>
+          Cet ordinateur servira de serveur local pour votre restaurant
+        </li>
+        <li>
+          <strong>Activez avec votre clé de licence</strong><br>
+          Au premier démarrage, entrez la clé de licence fournie par votre fournisseur
+        </li>
+        <li>
+          <strong>Installez l'APK sur vos tablettes</strong><br>
+          Téléchargez l'APK et installez-le sur toutes vos tablettes Android
+        </li>
+        <li>
+          <strong>Connectez les tablettes au serveur</strong><br>
+          Dans l'app mobile, entrez l'adresse IP affichée sur l'application Desktop
+        </li>
+      </ol>
+
+      <div class="license-input">
+        <h3>🔑 Vous n'avez pas encore de licence ?</h3>
+        <p style="color: var(--text-secondary); margin-bottom: 1rem;">
+          Contactez-nous pour obtenir votre clé de licence et commencer à utiliser Serveur Pro.
+        </p>
+        <a href="mailto:contact@votreentreprise.com" class="btn btn-primary" style="width: auto;">
+          Nous contacter
+        </a>
+      </div>
+    </div>
+
+    <footer class="footer">
+      <p>© 2024 Serveur Pro. Tous droits réservés.</p>
+      <p><a href="/admin">Accès administrateur</a></p>
+    </footer>
+  </div>
+
+  <script>
+    const API_URL = window.location.origin;
+
+    // Charger les versions disponibles
+    async function loadVersions() {
+      const grid = document.getElementById('downloadsGrid');
+
+      try {
+        const response = await fetch(`${API_URL}/api/updates/latest`);
+        const data = await response.json();
+
+        grid.innerHTML = `
+          <!-- Desktop Windows -->
+          <div class="download-card">
+            <div class="icon"><img src="/icons/windowsIcon.png" alt="Windows"></div>
+            <h2>Desktop Windows</h2>
+            <p class="description">Pour ordinateurs Windows 10/11</p>
+            ${data.windows ? `
+              <span class="version">v${data.windows.version}</span>
+              <a href="${data.windows.downloadUrl}" class="btn btn-primary">
+                ⬇️ Télécharger .exe
+              </a>
+            ` : `
+              <span class="version no-version">Non disponible</span>
+              <button class="btn btn-disabled" disabled>Non disponible</button>
+            `}
+          </div>
+
+          <!-- Desktop macOS -->
+          <div class="download-card">
+            <div class="icon"><img src="/icons/macosIco.png" alt="macOS"></div>
+            <h2>Desktop macOS</h2>
+            <p class="description">Pour Mac (Intel & Apple Silicon)</p>
+            ${data.mac ? `
+              <span class="version">v${data.mac.version}</span>
+              <a href="${data.mac.downloadUrl}" class="btn btn-primary">
+                ⬇️ Télécharger .dmg
+              </a>
+            ` : `
+              <span class="version no-version">Non disponible</span>
+              <button class="btn btn-disabled" disabled>Non disponible</button>
+            `}
+          </div>
+
+          <!-- Desktop Linux -->
+          <div class="download-card">
+            <div class="icon"><img src="/icons/linuxIcon.jpeg" alt="Linux"></div>
+            <h2>Desktop Linux</h2>
+            <p class="description">Pour Ubuntu, Debian et autres distributions</p>
+            ${data.linux ? `
+              <span class="version">v${data.linux.version}</span>
+              <a href="${data.linux.downloadUrl}" class="btn btn-primary">
+                ⬇️ Télécharger .AppImage
+              </a>
+            ` : `
+              <span class="version no-version">Non disponible</span>
+              <button class="btn btn-disabled" disabled>Non disponible</button>
+            `}
+          </div>
+
+          <!-- Mobile Android -->
+          <div class="download-card">
+            <div class="icon"><img src="/icons/apkIcon.jpeg" alt="Android"></div>
+            <h2>Mobile Android</h2>
+            <p class="description">Pour tablettes et smartphones Android</p>
+            ${data.android ? `
+              <span class="version">v${data.android.version}</span>
+              <a href="${data.android.downloadUrl}" class="btn btn-primary">
+                ⬇️ Télécharger .apk
+              </a>
+            ` : `
+              <span class="version no-version">Non disponible</span>
+              <button class="btn btn-disabled" disabled>Non disponible</button>
+            `}
+          </div>
+        `;
+      } catch (error) {
+        grid.innerHTML = `
+          <div class="download-card">
+            <div class="icon"><img src="/icons/windowsIcon.png" alt="Windows"></div>
+            <h2>Desktop Windows</h2>
+            <p class="description">Pour ordinateurs Windows 10/11</p>
+            <span class="version no-version">Non disponible</span>
+            <button class="btn btn-disabled" disabled>Non disponible</button>
+          </div>
+          <div class="download-card">
+            <div class="icon"><img src="/icons/macosIco.png" alt="macOS"></div>
+            <h2>Desktop macOS</h2>
+            <p class="description">Pour Mac (Intel & Apple Silicon)</p>
+            <span class="version no-version">Non disponible</span>
+            <button class="btn btn-disabled" disabled>Non disponible</button>
+          </div>
+          <div class="download-card">
+            <div class="icon"><img src="/icons/linuxIcon.jpeg" alt="Linux"></div>
+            <h2>Desktop Linux</h2>
+            <p class="description">Pour Ubuntu, Debian et autres distributions</p>
+            <span class="version no-version">Non disponible</span>
+            <button class="btn btn-disabled" disabled>Non disponible</button>
+          </div>
+          <div class="download-card">
+            <div class="icon"><img src="/icons/apkIcon.jpeg" alt="Android"></div>
+            <h2>Mobile Android</h2>
+            <p class="description">Pour tablettes et smartphones Android</p>
+            <span class="version no-version">Non disponible</span>
+            <button class="btn btn-disabled" disabled>Non disponible</button>
+          </div>
+        `;
+      }
+    }
+
+    // Charger au démarrage
+    loadVersions();
+  </script>
+</body>
+</html>

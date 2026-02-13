@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' http://localhost:* http://127.0.0.1:*; script-src 'self' 'unsafe-inline' http://localhost:* http://127.0.0.1:*; style-src 'self' 'unsafe-inline' http://localhost:* http://127.0.0.1:*; frame-src http://localhost:* http://127.0.0.1:*;">
+  <title>Serveur Pro</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- License Activation Screen -->
+  <div id="licenseScreen" class="license-screen">
+    <div class="license-card">
+      <div class="license-logo">
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+      </div>
+      <h1>Activation de Licence</h1>
+      <p class="license-subtitle">Entrez votre cle de licence pour activer l'application</p>
+
+      <form id="licenseForm">
+        <div class="form-group">
+          <label for="licenseKey">Cle de Licence</label>
+          <input type="text" id="licenseKey" placeholder="XXXX-XXXX-XXXX-XXXX" required
+                 pattern="[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}"
+                 style="text-transform: uppercase; letter-spacing: 2px; text-align: center;">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="btnActivate">
+          Activer
+        </button>
+        <p id="licenseError" class="error-message"></p>
+      </form>
+
+      <div class="license-info">
+        <p><strong>Hardware ID:</strong> <span id="hardwareId">-</span></p>
+        <p class="license-help">Contactez votre fournisseur pour obtenir une cle de licence</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="app hidden" id="mainApp">
+    <!-- Header -->
+    <header class="header">
+      <div class="logo">
+        <div class="logo-icon">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 8h1a4 4 0 0 1 0 8h-1"></path>
+            <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>
+            <line x1="6" y1="1" x2="6" y2="4"></line>
+            <line x1="10" y1="1" x2="10" y2="4"></line>
+            <line x1="14" y1="1" x2="14" y2="4"></line>
+          </svg>
+        </div>
+        <div class="logo-text">
+          <h1>Serveur Pro</h1>
+          <span class="version" id="appVersion">v1.0.0</span>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="main-tabs">
+        <button class="main-tab active" id="tabServer" data-tab="server">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+            <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+            <line x1="6" y1="6" x2="6.01" y2="6"></line>
+            <line x1="6" y1="18" x2="6.01" y2="18"></line>
+          </svg>
+          <span>Serveur</span>
+        </button>
+        <button class="main-tab" id="tabAdmin" data-tab="admin">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="7" height="7"></rect>
+            <rect x="14" y="3" width="7" height="7"></rect>
+            <rect x="14" y="14" width="7" height="7"></rect>
+            <rect x="3" y="14" width="7" height="7"></rect>
+          </svg>
+          <span>Administration</span>
+        </button>
+      </nav>
+
+      <div class="header-actions">
+        <button class="btn btn-icon" id="btnRefreshAdmin" title="Actualiser l'admin" style="display: none;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+        </button>
+        <button class="btn btn-icon" id="btnSettings" title="Parametres">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main">
+      <!-- Server Tab Content -->
+      <div id="serverContent" class="tab-content active">
+      <!-- Status Card -->
+      <div class="card status-card">
+        <div class="status-indicator" id="statusIndicator">
+          <div class="status-dot"></div>
+          <span class="status-text" id="statusText">Verification...</span>
+        </div>
+        <div class="status-actions">
+          <button class="btn btn-primary" id="btnStartStop">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="btnIcon">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+            <span id="btnText">Demarrer</span>
+          </button>
+          <button class="btn btn-secondary" id="btnRestart" disabled>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <polyline points="1 20 1 14 7 14"></polyline>
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+            </svg>
+            <span>Redemarrer</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Connection Info -->
+      <div class="card connection-card" id="connectionCard" style="display: none;">
+        <h2 class="card-title">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+            <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
+            <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+            <line x1="12" y1="20" x2="12.01" y2="20"></line>
+          </svg>
+          Connexion Reseau
+        </h2>
+
+        <div class="connection-info">
+          <div class="info-row">
+            <span class="info-label">Port:</span>
+            <span class="info-value" id="serverPort">3000</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Ordinateur:</span>
+            <span class="info-value" id="hostname">-</span>
+          </div>
+        </div>
+
+        <div class="ip-section">
+          <h3>Adresses IP disponibles</h3>
+          <p class="ip-help">Les tablettes doivent utiliser une de ces adresses pour se connecter</p>
+          <div class="ip-list" id="ipList">
+            <!-- IPs will be inserted here -->
+          </div>
+        </div>
+
+        <div class="qr-section" id="qrSection">
+          <h3>QR Code de connexion</h3>
+          <div class="qr-container">
+            <canvas id="qrCanvas"></canvas>
+            <p class="qr-url" id="qrUrl">-</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Instructions Card -->
+      <div class="card instructions-card">
+        <h2 class="card-title">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="16" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12.01" y2="8"></line>
+          </svg>
+          Instructions
+        </h2>
+        <ol class="instructions-list">
+          <li>
+            <strong>Demarrez le serveur</strong>
+            <p>Cliquez sur "Demarrer" pour lancer le serveur</p>
+          </li>
+          <li>
+            <strong>Connectez les tablettes</strong>
+            <p>Assurez-vous que toutes les tablettes sont sur le meme reseau WiFi que cet ordinateur</p>
+          </li>
+          <li>
+            <strong>Configurez l'adresse</strong>
+            <p>Dans l'application mobile, entrez l'adresse IP affichee ci-dessus (ex: http://192.168.1.x:3000)</p>
+          </li>
+          <li>
+            <strong>Gardez l'application ouverte</strong>
+            <p>Le serveur fonctionne tant que cette application est ouverte (meme reduite)</p>
+          </li>
+        </ol>
+      </div>
+
+      <!-- Logs Card -->
+      <div class="card logs-card">
+        <div class="card-header">
+          <h2 class="card-title">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="4 17 10 11 4 5"></polyline>
+              <line x1="12" y1="19" x2="20" y2="19"></line>
+            </svg>
+            Journaux du serveur
+          </h2>
+          <button class="btn btn-icon btn-sm" id="btnClearLogs" title="Effacer les logs">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            </svg>
+          </button>
+        </div>
+        <div class="logs-container" id="logsContainer">
+          <div class="log-entry log-info">
+            <span class="log-time">--:--:--</span>
+            <span class="log-message">En attente du demarrage du serveur...</span>
+          </div>
+        </div>
+      </div>
+      </div><!-- End Server Tab Content -->
+
+      <!-- Admin Tab Content -->
+      <div id="adminContent" class="tab-content">
+        <div id="adminLoading" class="admin-loading">
+          <div class="admin-loading-spinner"></div>
+          <p>Chargement de l'interface admin...</p>
+        </div>
+        <div id="adminOffline" class="admin-offline hidden">
+          <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="1" y1="1" x2="23" y2="23"></line>
+            <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path>
+            <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path>
+            <path d="M10.71 5.05A16 16 0 0 1 22.58 9"></path>
+            <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path>
+            <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+            <line x1="12" y1="20" x2="12.01" y2="20"></line>
+          </svg>
+          <h3>Serveur non disponible</h3>
+          <p>Demarrez le serveur pour acceder a l'interface d'administration</p>
+          <button class="btn btn-primary" id="btnGoToServer">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+              <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+              <line x1="6" y1="6" x2="6.01" y2="6"></line>
+              <line x1="6" y1="18" x2="6.01" y2="18"></line>
+            </svg>
+            Aller au serveur
+          </button>
+        </div>
+        <webview id="adminWebview" src="about:blank" class="admin-webview hidden"></webview>
+      </div><!-- End Admin Tab Content -->
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <div class="footer-left">
+        <span id="platformInfo">-</span>
+      </div>
+      <div class="footer-right">
+        <button class="btn btn-text" id="btnDataFolder">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+          </svg>
+          Dossier donnees
+        </button>
+        <button class="btn btn-text btn-warning" id="btnResetLicense" title="Changer de licence">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          Changer licence
+        </button>
+        <button class="btn btn-text btn-danger" id="btnQuit">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+          Quitter
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- License Status Bar (shown when license is active) -->
+  <div id="licenseBar" class="license-bar hidden">
+    <div class="license-bar-content">
+      <span class="license-bar-icon">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+          <polyline points="22 4 12 14.01 9 11.01"></polyline>
+        </svg>
+      </span>
+      <span id="licenseStatus">Licence Active</span>
+      <span class="license-bar-expiry" id="licenseExpiry"></span>
+    </div>
+  </div>
+
+  <!-- Update Modal -->
+  <div id="updateModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content update-modal">
+      <div class="modal-header">
+        <div class="modal-icon update-icon">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+        </div>
+        <h2 id="updateModalTitle">Mise a jour disponible</h2>
+      </div>
+
+      <!-- Notification de mise à jour -->
+      <div id="updateNotification" class="update-section">
+        <p class="update-version">Version <span id="newVersion">-</span> est disponible</p>
+        <div id="releaseNotes" class="release-notes"></div>
+        <div class="update-actions">
+          <button class="btn btn-secondary" id="btnLater">Plus tard</button>
+          <button class="btn btn-primary" id="btnDownloadUpdate">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            Telecharger
+          </button>
+        </div>
+      </div>
+
+      <!-- Progression du téléchargement -->
+      <div id="updateProgress" class="update-section hidden">
+        <p class="progress-status" id="progressStatus">Telechargement en cours...</p>
+        <div class="progress-bar-container">
+          <div class="progress-bar" id="progressBar" style="width: 0%"></div>
+        </div>
+        <p class="progress-details">
+          <span id="progressPercent">0%</span>
+          <span id="progressSize"></span>
+        </p>
+      </div>
+
+      <!-- Téléchargement terminé -->
+      <div id="updateComplete" class="update-section hidden">
+        <div class="update-complete-icon">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+            <polyline points="22 4 12 14.01 9 11.01"></polyline>
+          </svg>
+        </div>
+        <p>Telechargement termine!</p>
+        <div class="update-actions">
+          <button class="btn btn-secondary" id="btnInstallLater">Installer plus tard</button>
+          <button class="btn btn-primary" id="btnInstallNow">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="4 17 10 11 4 5"></polyline>
+              <line x1="12" y1="19" x2="20" y2="19"></line>
+            </svg>
+            Installer maintenant
+          </button>
+        </div>
+      </div>
+
+      <!-- Erreur -->
+      <div id="updateError" class="update-section hidden">
+        <div class="update-error-icon">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="15" y1="9" x2="9" y2="15"></line>
+            <line x1="9" y1="9" x2="15" y2="15"></line>
+          </svg>
+        </div>
+        <p class="error-message" id="updateErrorMessage">Une erreur est survenue</p>
+        <div class="update-actions">
+          <button class="btn btn-secondary" id="btnCloseError">Fermer</button>
+          <button class="btn btn-primary" id="btnRetryDownload">Reessayer</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

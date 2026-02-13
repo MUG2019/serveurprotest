@@ -1,0 +1,89 @@
+version: '3.8'
+
+services:
+  # Backend API (License Server)
+  api:
+    build:
+      context: ./license-server
+      dockerfile: Dockerfile
+    container_name: restaurant-api
+    restart: unless-stopped
+    expose:
+      - "4000"
+    environment:
+      - NODE_ENV=production
+      - PORT=4000
+      - JWT_SECRET=${JWT_SECRET}
+      - PORTAL_JWT_SECRET=${PORTAL_JWT_SECRET}
+      - ADMIN_USERNAME=${ADMIN_USERNAME}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+    volumes:
+      - api_data:/app/data
+    networks:
+      - restaurant-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:4000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # Frontend (Web Admin Portal)
+  web-admin:
+    build:
+      context: ./web-admin
+      dockerfile: Dockerfile
+      args:
+        - VITE_API_URL=https://${DOMAIN}/api
+    container_name: restaurant-admin
+    restart: unless-stopped
+    expose:
+      - "80"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - restaurant-network
+
+  # Nginx Reverse Proxy avec SSL
+  nginx:
+    image: nginx:alpine
+    container_name: restaurant-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/nginx/conf.d:/etc/nginx/conf.d:ro
+      - certbot_data:/var/www/certbot:ro
+      - certbot_certs:/etc/letsencrypt:ro
+    depends_on:
+      - api
+      - web-admin
+    networks:
+      - restaurant-network
+
+  # Certbot pour SSL
+  certbot:
+    image: certbot/certbot
+    container_name: restaurant-certbot
+    volumes:
+      - certbot_data:/var/www/certbot
+      - certbot_certs:/etc/letsencrypt
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
+    networks:
+      - restaurant-network
+
+volumes:
+  api_data:
+    name: restaurant-api-data
+  certbot_data:
+    name: restaurant-certbot-data
+  certbot_certs:
+    name: restaurant-certbot-certs
+
+networks:
+  restaurant-network:
+    name: restaurant-network
+    driver: bridge

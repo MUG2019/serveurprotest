@@ -1,0 +1,18 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="512" height="512" rx="100" fill="#1a1a2e"/>
+  <rect x="40" y="40" width="432" height="432" rx="80" fill="#16213e"/>
+
+  <!-- Coffee cup / Server icon -->
+  <path d="M340 180H380C402.091 180 420 197.909 420 220V240C420 262.091 402.091 280 380 280H340" stroke="#6366f1" stroke-width="24" stroke-linecap="round"/>
+  <path d="M120 180H340V340C340 373.137 313.137 400 280 400H180C146.863 400 120 373.137 120 340V180Z" stroke="#6366f1" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Steam lines -->
+  <path d="M180 120V150" stroke="#6366f1" stroke-width="20" stroke-linecap="round"/>
+  <path d="M230 100V140" stroke="#6366f1" stroke-width="20" stroke-linecap="round"/>
+  <path d="M280 120V150" stroke="#6366f1" stroke-width="20" stroke-linecap="round"/>
+
+  <!-- WiFi signal -->
+  <circle cx="390" cy="390" r="12" fill="#10b981"/>
+  <path d="M360 370C375.5 354.5 404.5 354.5 420 370" stroke="#10b981" stroke-width="12" stroke-linecap="round"/>
+  <path d="M340 350C365 325 415 325 440 350" stroke="#10b981" stroke-width="12" stroke-linecap="round"/>
+</svg>

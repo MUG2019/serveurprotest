@@ -1,0 +1,281 @@
+/**
+ * Routes API pour l'administration
+ */
+
+const express = require('express');
+const router = express.Router();
+const bcrypt = require('bcryptjs');
+const { v4: uuidv4 } = require('uuid');
+const { getDatabase } = require('../services/database');
+const { authenticateAdmin, generateAdminToken } = require('../middleware/auth');
+
+// Login admin
+router.post('/login', (req, res) => {
+  try {
+    const { username, password } = req.body;
+
+    if (!username || !password) {
+      return res.status(400).json({ error: 'Username et password requis' });
+    }
+
+    const db = getDatabase();
+    const admin = db.prepare('SELECT * FROM admins WHERE username = ? AND is_active = 1').get(username);
+
+    if (!admin) {
+      return res.status(401).json({ error: 'Identifiants invalides' });
+    }
+
+    const validPassword = bcrypt.compareSync(password, admin.password_hash);
+
+    if (!validPassword) {
+      return res.status(401).json({ error: 'Identifiants invalides' });
+    }
+
+    // Mettre à jour last_login
+    db.prepare('UPDATE admins SET last_login = ? WHERE id = ?').run(Date.now(), admin.id);
+
+    const token = generateAdminToken(admin);
+
+    res.json({
+      token,
+      admin: {
+        id: admin.id,
+        username: admin.username,
+        email: admin.email,
+        fullName: admin.full_name,
+        role: admin.role
+      }
+    });
+  } catch (error) {
+    console.error('Erreur login:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Vérifier le token
+router.get('/verify', authenticateAdmin, (req, res) => {
+  res.json({
+    valid: true,
+    admin: {
+      id: req.admin.id,
+      username: req.admin.username,
+      email: req.admin.email,
+      fullName: req.admin.full_name,
+      role: req.admin.role
+    }
+  });
+});
+
+// Changer le mot de passe
+router.post('/change-password', authenticateAdmin, (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'Mots de passe requis' });
+    }
+
+    const validPassword = bcrypt.compareSync(currentPassword, req.admin.password_hash);
+
+    if (!validPassword) {
+      return res.status(401).json({ error: 'Mot de passe actuel incorrect' });
+    }
+
+    const db = getDatabase();
+    const hashedPassword = bcrypt.hashSync(newPassword, 10);
+
+    db.prepare('UPDATE admins SET password_hash = ? WHERE id = ?')
+      .run(hashedPassword, req.admin.id);
+
+    res.json({ success: true, message: 'Mot de passe modifié' });
+  } catch (error) {
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Modifier son propre profil (username, email, nom complet, mot de passe)
+router.put('/profile', authenticateAdmin, (req, res) => {
+  try {
+    const { username, email, fullName, currentPassword, newPassword } = req.body;
+    const db = getDatabase();
+    const updates = [];
+    const values = [];
+
+    // Vérifier si le username est déjà pris par un autre utilisateur
+    if (username && username !== req.admin.username) {
+      const existing = db.prepare('SELECT id FROM admins WHERE username = ? AND id != ?')
+        .get(username, req.admin.id);
+
+      if (existing) {
+        return res.status(400).json({ error: 'Ce nom d\'utilisateur est déjà pris' });
+      }
+
+      updates.push('username = ?');
+      values.push(username);
+    }
+
+    // Mettre à jour l'email
+    if (email !== undefined) {
+      updates.push('email = ?');
+      values.push(email);
+    }
+
+    // Mettre à jour le nom complet
+    if (fullName !== undefined) {
+      updates.push('full_name = ?');
+      values.push(fullName);
+    }
+
+    // Mettre à jour le mot de passe si fourni
+    if (newPassword) {
+      if (!currentPassword) {
+        return res.status(400).json({ error: 'Le mot de passe actuel est requis pour changer le mot de passe' });
+      }
+
+      const validPassword = bcrypt.compareSync(currentPassword, req.admin.password_hash);
+      if (!validPassword) {
+        return res.status(401).json({ error: 'Mot de passe actuel incorrect' });
+      }
+
+      if (newPassword.length < 6) {
+        return res.status(400).json({ error: 'Le nouveau mot de passe doit contenir au moins 6 caractères' });
+      }
+
+      updates.push('password_hash = ?');
+      values.push(bcrypt.hashSync(newPassword, 10));
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ error: 'Aucune modification à effectuer' });
+    }
+
+    values.push(req.admin.id);
+
+    db.prepare(`UPDATE admins SET ${updates.join(', ')} WHERE id = ?`).run(...values);
+
+    // Récupérer le profil mis à jour
+    const updatedAdmin = db.prepare('SELECT id, username, email, full_name, role FROM admins WHERE id = ?')
+      .get(req.admin.id);
+
+    res.json({
+      success: true,
+      message: 'Profil mis à jour',
+      admin: {
+        id: updatedAdmin.id,
+        username: updatedAdmin.username,
+        email: updatedAdmin.email,
+        fullName: updatedAdmin.full_name,
+        role: updatedAdmin.role
+      }
+    });
+  } catch (error) {
+    console.error('Erreur mise à jour profil:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Obtenir tous les admins (super_admin seulement)
+router.get('/users', authenticateAdmin, (req, res) => {
+  if (req.admin.role !== 'super_admin') {
+    return res.status(403).json({ error: 'Non autorisé' });
+  }
+
+  try {
+    const db = getDatabase();
+    const admins = db.prepare(`
+      SELECT id, username, email, full_name, role, is_active, created_at, last_login
+      FROM admins
+      ORDER BY created_at DESC
+    `).all();
+
+    res.json(admins);
+  } catch (error) {
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Créer un admin (super_admin seulement)
+router.post('/users', authenticateAdmin, (req, res) => {
+  if (req.admin.role !== 'super_admin') {
+    return res.status(403).json({ error: 'Non autorisé' });
+  }
+
+  try {
+    const { username, password, email, fullName, role } = req.body;
+
+    if (!username || !password) {
+      return res.status(400).json({ error: 'Username et password requis' });
+    }
+
+    const db = getDatabase();
+    const existing = db.prepare('SELECT id FROM admins WHERE username = ?').get(username);
+
+    if (existing) {
+      return res.status(400).json({ error: 'Ce username existe déjà' });
+    }
+
+    const hashedPassword = bcrypt.hashSync(password, 10);
+    const id = uuidv4();
+
+    db.prepare(`
+      INSERT INTO admins (id, username, password_hash, email, full_name, role, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(id, username, hashedPassword, email, fullName, role || 'admin', Date.now());
+
+    res.status(201).json({
+      id,
+      username,
+      email,
+      fullName,
+      role: role || 'admin'
+    });
+  } catch (error) {
+    console.error('Erreur création admin:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Supprimer un admin (super_admin seulement)
+router.delete('/users/:id', authenticateAdmin, (req, res) => {
+  if (req.admin.role !== 'super_admin') {
+    return res.status(403).json({ error: 'Non autorisé' });
+  }
+
+  if (req.params.id === req.admin.id) {
+    return res.status(400).json({ error: 'Vous ne pouvez pas vous supprimer' });
+  }
+
+  try {
+    const db = getDatabase();
+    db.prepare('DELETE FROM admins WHERE id = ?').run(req.params.id);
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Obtenir les logs d'activité
+router.get('/activity-logs', authenticateAdmin, (req, res) => {
+  try {
+    const { limit = 50, entityType } = req.query;
+    const db = getDatabase();
+
+    let query = 'SELECT * FROM activity_logs';
+    const params = [];
+
+    if (entityType) {
+      query += ' WHERE entity_type = ?';
+      params.push(entityType);
+    }
+
+    query += ' ORDER BY created_at DESC LIMIT ?';
+    params.push(parseInt(limit));
+
+    const logs = db.prepare(query).all(...params);
+    res.json(logs);
+  } catch (error) {
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+module.exports = router;

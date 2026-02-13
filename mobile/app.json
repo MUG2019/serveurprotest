@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "Serveur Pro",
+    "slug": "serveur-pro",
+    "version": "1.0.0",
+    "orientation": "landscape",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/logo.png",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.serveurpro.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/logo.png",
+        "backgroundColor": "#FFFFFF"
+      },
+      "permissions": [
+        "VIBRATE",
+        "ACCESS_NETWORK_STATE"
+      ],
+      "package": "com.serveurpro.app"
+    },
+    "plugins": []
+  }
+}
