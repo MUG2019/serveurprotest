@@ -17,7 +17,7 @@ import typography from '../../theme/typography';
 import { spacing, borderRadius, shadows } from '../../theme/spacing';
 import { STORAGE_KEYS, DEFAULT_SERVER_CONFIG } from '../../utils/constants';
 import { isValidIP, isValidHost, isValidPort, generateId } from '../../utils/helpers';
-import { Icon } from '../../components/ui';
+import { Icon, ConnectionModeSelector } from '../../components/ui';
 
 // Modes de connexion
 const CONNECTION_MODES = {
@@ -396,6 +396,21 @@ const SettingsScreen = ({ navigation, onLogout, currentUser }) => {
               </Text>
             </TouchableOpacity>
           </View>
+        </View>
+
+        {/* Mode de connexion Cloud/Local */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Mode de connexion</Text>
+          <ConnectionModeSelector
+            style={{ padding: 0 }}
+            onModeChange={(mode) => {
+              Toast.show({
+                type: 'success',
+                text1: 'Mode changé',
+                text2: mode === 'auto' ? 'Mode automatique activé' : `Mode ${mode} forcé`,
+              });
+            }}
+          />
         </View>
 
         {/* Informations appareil */}

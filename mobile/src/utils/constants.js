@@ -93,6 +93,7 @@ export const STORAGE_KEYS = {
   RESTAURANT_ID: '@restaurant_orders:restaurant_id',
   CLOUD_SERVER_URL: '@restaurant_orders:cloud_server_url',
   CONNECTION_MODE: '@restaurant_orders:connection_mode',
+  FORCED_CONNECTION_MODE: '@restaurant_orders:forced_connection_mode',
 };
 
 export default {

@@ -11,6 +11,8 @@ export { default as Input } from './Input';
 export { default as Badge } from './Badge';
 export { default as DatePicker } from './DatePicker';
 export { default as LoadMore } from './LoadMore';
+export { default as ConnectionStatusBadge } from './ConnectionStatusBadge';
+export { default as ConnectionModeSelector } from './ConnectionModeSelector';
 
 // Ré-export des couleurs et thème pour faciliter l'accès
 export { default as colors } from '../../theme/colors';

@@ -9,6 +9,7 @@ import { STORAGE_KEYS, DEFAULT_SERVER_CONFIG, DEFAULT_CLOUD_CONFIG, CONNECTION_M
 class ConnectionManager {
   constructor() {
     this.currentMode = CONNECTION_MODE.LOCAL;
+    this.forcedMode = null; // null = auto, 'local', 'cloud'
     this.localConfig = null;
     this.cloudConfig = null;
     this.licenseKey = null;
@@ -28,11 +29,12 @@ class ConnectionManager {
   async init() {
     try {
       // Charger les configurations
-      const [localConfigStr, cloudConfigStr, licenseKey, restaurantId] = await Promise.all([
+      const [localConfigStr, cloudConfigStr, licenseKey, restaurantId, forcedMode] = await Promise.all([
         AsyncStorage.getItem(STORAGE_KEYS.SERVER_CONFIG),
         AsyncStorage.getItem(STORAGE_KEYS.CLOUD_SERVER_URL),
         AsyncStorage.getItem(STORAGE_KEYS.LICENSE_KEY),
         AsyncStorage.getItem(STORAGE_KEYS.RESTAURANT_ID),
+        AsyncStorage.getItem(STORAGE_KEYS.FORCED_CONNECTION_MODE),
       ]);
 
       this.localConfig = localConfigStr ? JSON.parse(localConfigStr) : DEFAULT_SERVER_CONFIG;
@@ -46,12 +48,14 @@ class ConnectionManager {
 
       this.licenseKey = licenseKey;
       this.restaurantId = restaurantId;
+      this.forcedMode = forcedMode; // null, 'local', ou 'cloud'
       this.isInitialized = true;
 
       console.log('📡 ConnectionManager initialisé');
       console.log(`   Local: ${this.getLocalUrl()}`);
       console.log(`   Cloud: ${this.getCloudUrl()}`);
       console.log(`   License: ${this.licenseKey ? 'Configurée' : 'Non configurée'}`);
+      console.log(`   Mode forcé: ${this.forcedMode || 'Auto'}`);
 
       return true;
     } catch (error) {
@@ -93,6 +97,12 @@ class ConnectionManager {
    * Effectue un health check et bascule si nécessaire
    */
   async performHealthCheck() {
+    // Si le mode est forcé, ne pas basculer automatiquement
+    if (this.forcedMode) {
+      console.log(`📡 Mode forcé (${this.forcedMode}), pas de basculement auto`);
+      return;
+    }
+
     if (this.currentMode === CONNECTION_MODE.CLOUD) {
       // En mode cloud, vérifier si le local revient
       const localAvailable = await this.isLocalServerAvailable();
@@ -126,7 +136,32 @@ class ConnectionManager {
       await this.init();
     }
 
-    // Essayer le serveur local d'abord
+    // Si mode cloud forcé, aller directement au cloud
+    if (this.forcedMode === CONNECTION_MODE.CLOUD) {
+      console.log('📡 Mode cloud forcé');
+      if (this.canUseCloud()) {
+        await this.switchToCloud();
+        return;
+      } else {
+        console.log('📡 Cloud forcé mais non configuré');
+        this.notifyListeners('cloud_unavailable');
+        return;
+      }
+    }
+
+    // Si mode local forcé, aller au local uniquement
+    if (this.forcedMode === CONNECTION_MODE.LOCAL) {
+      console.log('📡 Mode local forcé');
+      if (await this.isLocalServerAvailable()) {
+        await this.switchToLocal();
+      } else {
+        console.log('📡 Local forcé mais indisponible');
+        this.notifyListeners('local_unavailable');
+      }
+      return;
+    }
+
+    // Mode auto: essayer le serveur local d'abord
     if (await this.isLocalServerAvailable()) {
       await this.switchToLocal();
       return;
@@ -350,6 +385,7 @@ class ConnectionManager {
   getState() {
     return {
       currentMode: this.currentMode,
+      forcedMode: this.forcedMode,
       isCloudMode: this.isCloudMode(),
       localUrl: this.getLocalUrl(),
       cloudUrl: this.getCloudUrl(),
@@ -358,6 +394,76 @@ class ConnectionManager {
       restaurantId: this.restaurantId,
       isInitialized: this.isInitialized,
     };
+  }
+
+  // ==================== MÉTHODES POUR FORCER LE MODE ====================
+
+  /**
+   * Force le mode cloud (pour travailler à distance)
+   * L'app ne basculera pas automatiquement vers le local
+   */
+  async forceCloudMode() {
+    if (!this.canUseCloud()) {
+      console.log('📡 Impossible de forcer le mode cloud: non configuré');
+      return false;
+    }
+
+    this.forcedMode = CONNECTION_MODE.CLOUD;
+    await AsyncStorage.setItem(STORAGE_KEYS.FORCED_CONNECTION_MODE, CONNECTION_MODE.CLOUD);
+    console.log('📡 Mode cloud FORCÉ');
+
+    // Basculer immédiatement vers le cloud
+    await this.switchToCloud();
+    this.notifyListeners('mode_forced', { mode: CONNECTION_MODE.CLOUD });
+
+    return true;
+  }
+
+  /**
+   * Force le mode local (pour travailler au restaurant)
+   * L'app ne basculera pas automatiquement vers le cloud
+   */
+  async forceLocalMode() {
+    this.forcedMode = CONNECTION_MODE.LOCAL;
+    await AsyncStorage.setItem(STORAGE_KEYS.FORCED_CONNECTION_MODE, CONNECTION_MODE.LOCAL);
+    console.log('📡 Mode local FORCÉ');
+
+    // Essayer de basculer vers le local
+    if (await this.isLocalServerAvailable()) {
+      await this.switchToLocal();
+    }
+    this.notifyListeners('mode_forced', { mode: CONNECTION_MODE.LOCAL });
+
+    return true;
+  }
+
+  /**
+   * Désactive le mode forcé et revient au mode automatique
+   */
+  async setAutoMode() {
+    this.forcedMode = null;
+    await AsyncStorage.removeItem(STORAGE_KEYS.FORCED_CONNECTION_MODE);
+    console.log('📡 Mode AUTO activé');
+
+    // Reconnecter au serveur préféré
+    await this.connectToPreferredServer();
+    this.notifyListeners('mode_forced', { mode: 'auto' });
+
+    return true;
+  }
+
+  /**
+   * Retourne si un mode est forcé
+   */
+  isModeForced() {
+    return this.forcedMode !== null;
+  }
+
+  /**
+   * Retourne le mode forcé actuel
+   */
+  getForcedMode() {
+    return this.forcedMode;
   }
 }
 
