@@ -6064,41 +6064,96 @@ router.post('/menu', (req, res) => {
   try {
     const db = req.app.locals.db;
     const id = req.body.id || uuidv4();
-    const { name, description, price, category_id, image_url, is_available, sort_order, preparation_time } = req.body;
+    const { name, description, price, category_id, category, image_url, is_available, available, sort_order, preparation_time } = req.body;
 
-    db.prepare(`
-      INSERT INTO restaurant_menu_items (id, restaurant_id, name, description, price, category_id, image_url, is_available, sort_order, preparation_time, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, req.restaurantId, name, description || '', price || 0, category_id || null, image_url || '', is_available !== false ? 1 : 0, sort_order || 0, preparation_time || 15, Date.now());
+    console.log('[CloudSync] POST /menu - restaurantId:', req.restaurantId, 'data:', req.body);
 
-    res.status(201).json({ success: true, id, data: { id } });
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
+    if (!name) {
+      return res.status(400).json({ success: false, message: 'Le nom du plat est requis' });
+    }
+
+    // Compatibilité: category_id ou category
+    const categoryValue = category_id || category || '';
+    const isAvailable = is_available !== undefined ? (is_available ? 1 : 0) : (available !== undefined ? available : 1);
+
+    // Essayer d'abord avec category_id (nouvelles colonnes)
+    try {
+      db.prepare(`
+        INSERT INTO restaurant_menu_items (id, restaurant_id, name, description, price, category_id, category, image_url, is_available, available, sort_order, preparation_time, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, req.restaurantId, name, description || '', price || 0, categoryValue, categoryValue, image_url || '', isAvailable, isAvailable, sort_order || 0, preparation_time || 15, Date.now());
+    } catch (insertError) {
+      // Si erreur, essayer avec les colonnes de base
+      console.log('[CloudSync] Tentative INSERT basique pour menu...');
+      db.prepare(`
+        INSERT INTO restaurant_menu_items (id, restaurant_id, name, description, price, category, image_url, available, sort_order, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, req.restaurantId, name, description || '', price || 0, categoryValue, image_url || '', isAvailable, sort_order || 0, Date.now());
+    }
+
+    const menuItem = db.prepare(`SELECT * FROM restaurant_menu_items WHERE id = ?`).get(id);
+    console.log('[CloudSync] Menu item créé:', menuItem);
+
+    res.status(201).json({ success: true, id, data: menuItem || { id, name } });
   } catch (error) {
-    console.error('[CloudSync] Erreur POST menu:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    console.error('[CloudSync] Erreur POST menu:', error);
+    res.status(500).json({ success: false, message: error.message || 'Erreur création plat' });
   }
 });
 
 router.put('/menu/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { name, description, price, category_id, image_url, is_available, sort_order, preparation_time } = req.body;
+    const { name, description, price, category_id, category, image_url, is_available, available, sort_order, preparation_time } = req.body;
 
-    db.prepare(`
-      UPDATE restaurant_menu_items
-      SET name = COALESCE(?, name),
-          description = COALESCE(?, description),
-          price = COALESCE(?, price),
-          category_id = COALESCE(?, category_id),
-          image_url = COALESCE(?, image_url),
-          is_available = COALESCE(?, is_available),
-          sort_order = COALESCE(?, sort_order),
-          preparation_time = COALESCE(?, preparation_time)
-      WHERE id = ? AND restaurant_id = ?
-    `).run(name, description, price, category_id, image_url, is_available !== undefined ? (is_available ? 1 : 0) : null, sort_order, preparation_time, req.params.id, req.restaurantId);
+    console.log('[CloudSync] PUT /menu/:id - id:', req.params.id, 'data:', req.body);
 
-    res.json({ success: true });
+    // Compatibilité: category_id ou category
+    const categoryValue = category_id || category;
+    const availableValue = is_available !== undefined ? (is_available ? 1 : 0) : (available !== undefined ? (available ? 1 : 0) : null);
+
+    // Essayer d'abord avec toutes les colonnes
+    try {
+      db.prepare(`
+        UPDATE restaurant_menu_items
+        SET name = COALESCE(?, name),
+            description = COALESCE(?, description),
+            price = COALESCE(?, price),
+            category_id = COALESCE(?, category_id),
+            category = COALESCE(?, category),
+            image_url = COALESCE(?, image_url),
+            is_available = COALESCE(?, is_available),
+            available = COALESCE(?, available),
+            sort_order = COALESCE(?, sort_order),
+            preparation_time = COALESCE(?, preparation_time),
+            updated_at = ?
+        WHERE id = ? AND restaurant_id = ?
+      `).run(name, description, price, categoryValue, categoryValue, image_url, availableValue, availableValue, sort_order, preparation_time, Date.now(), req.params.id, req.restaurantId);
+    } catch (updateError) {
+      // Si erreur, essayer avec les colonnes de base
+      db.prepare(`
+        UPDATE restaurant_menu_items
+        SET name = COALESCE(?, name),
+            description = COALESCE(?, description),
+            price = COALESCE(?, price),
+            category = COALESCE(?, category),
+            image_url = COALESCE(?, image_url),
+            available = COALESCE(?, available),
+            sort_order = COALESCE(?, sort_order),
+            updated_at = ?
+        WHERE id = ? AND restaurant_id = ?
+      `).run(name, description, price, categoryValue, image_url, availableValue, sort_order, Date.now(), req.params.id, req.restaurantId);
+    }
+
+    const menuItem = db.prepare(`SELECT * FROM restaurant_menu_items WHERE id = ?`).get(req.params.id);
+    res.json({ success: true, data: menuItem });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error('[CloudSync] Erreur PUT menu:', error);
+    res.status(500).json({ success: false, message: error.message || 'Erreur mise à jour plat' });
   }
 });
 
