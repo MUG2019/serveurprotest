@@ -25,17 +25,27 @@ router.get('/dashboard', authenticateAdmin, (req, res) => {
     const db = getDatabase();
     const now = Date.now();
     const oneMonthAgo = now - 30 * 24 * 60 * 60 * 1000;
-    const oneWeekAgo = now - 7 * 24 * 60 * 60 * 1000;
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const todayStartMs = todayStart.getTime();
 
     // Stats générales
     const totalRestaurants = db.prepare('SELECT COUNT(*) as count FROM restaurants').get().count;
     const activeRestaurants = db.prepare('SELECT COUNT(*) as count FROM restaurants WHERE is_active = 1').get().count;
-    const totalLicenses = db.prepare('SELECT COUNT(*) as count FROM licenses').get().count;
-    const activeLicenses = db.prepare("SELECT COUNT(*) as count FROM licenses WHERE status = 'active'").get().count;
-    const expiringSoon = db.prepare(`
-      SELECT COUNT(*) as count FROM licenses
-      WHERE status = 'active' AND expiration_date BETWEEN ? AND ?
-    `).get(now, now + 30 * 24 * 60 * 60 * 1000).count;
+
+    // Compter les appareils connectés
+    let activeDevices = 0;
+    let activeToday = 0;
+    try {
+      activeDevices = db.prepare('SELECT COUNT(*) as count FROM active_cloud_devices WHERE is_online = 1').get().count;
+      // Restaurants actifs aujourd'hui (qui ont eu une connexion device)
+      activeToday = db.prepare(`
+        SELECT COUNT(DISTINCT restaurant_id) as count FROM active_cloud_devices
+        WHERE last_ping > ?
+      `).get(todayStartMs).count;
+    } catch (e) {
+      // Table peut ne pas exister
+    }
 
     // Revenus
     const monthlyRevenue = db.prepare(`
@@ -53,11 +63,12 @@ router.get('/dashboard', authenticateAdmin, (req, res) => {
       SELECT COUNT(*) as count FROM restaurants WHERE created_at > ?
     `).get(oneMonthAgo).count;
 
-    // Licences par plan
-    const licensesByPlan = db.prepare(`
-      SELECT plan, COUNT(*) as count FROM licenses
-      WHERE status = 'active'
-      GROUP BY plan
+    // Restaurants par type d'établissement
+    const restaurantsByType = db.prepare(`
+      SELECT establishment_type as type, COUNT(*) as count FROM restaurants
+      WHERE establishment_type IS NOT NULL AND establishment_type != ''
+      GROUP BY establishment_type
+      ORDER BY count DESC
     `).all();
 
     // Restaurants par pays
@@ -70,54 +81,61 @@ router.get('/dashboard', authenticateAdmin, (req, res) => {
     `).all();
 
     // Activité récente
-    const recentActivity = db.prepare(`
-      SELECT * FROM activity_logs
+    let recentActivity = [];
+    try {
+      recentActivity = db.prepare(`
+        SELECT * FROM activity_logs
+        ORDER BY created_at DESC
+        LIMIT 10
+      `).all();
+    } catch (e) {
+      // Table peut ne pas exister
+    }
+
+    // Derniers restaurants créés
+    const recentRestaurants = db.prepare(`
+      SELECT id, name, owner_name, email, country, city, establishment_type, created_at
+      FROM restaurants
       ORDER BY created_at DESC
       LIMIT 10
     `).all();
 
-    // Licences expirant bientôt
-    const expiringLicenses = db.prepare(`
-      SELECT l.*, r.name as restaurant_name
-      FROM licenses l
-      JOIN restaurants r ON l.restaurant_id = r.id
-      WHERE l.status = 'active' AND l.expiration_date BETWEEN ? AND ?
-      ORDER BY l.expiration_date ASC
-      LIMIT 10
-    `).all(now, now + 30 * 24 * 60 * 60 * 1000);
-
     // Stats agrégées des restaurants (de la sync)
-    const aggregatedStats = db.prepare(`
-      SELECT
-        COALESCE(SUM(total_orders), 0) as totalOrders,
-        COALESCE(SUM(total_revenue), 0) as totalRevenue,
-        COALESCE(SUM(total_users), 0) as totalUsers
-      FROM (
-        SELECT restaurant_id, MAX(last_sync) as max_sync
-        FROM restaurant_stats
-        GROUP BY restaurant_id
-      ) latest
-      JOIN restaurant_stats rs ON rs.restaurant_id = latest.restaurant_id AND rs.last_sync = latest.max_sync
-    `).get();
+    let aggregatedStats = { totalOrders: 0, totalRevenue: 0, totalUsers: 0 };
+    try {
+      aggregatedStats = db.prepare(`
+        SELECT
+          COALESCE(SUM(total_orders), 0) as totalOrders,
+          COALESCE(SUM(total_revenue), 0) as totalRevenue,
+          COALESCE(SUM(total_users), 0) as totalUsers
+        FROM (
+          SELECT restaurant_id, MAX(last_sync) as max_sync
+          FROM restaurant_stats
+          GROUP BY restaurant_id
+        ) latest
+        JOIN restaurant_stats rs ON rs.restaurant_id = latest.restaurant_id AND rs.last_sync = latest.max_sync
+      `).get() || aggregatedStats;
+    } catch (e) {
+      // Table peut ne pas exister
+    }
 
     res.json({
       overview: {
         totalRestaurants,
         activeRestaurants,
-        totalLicenses,
-        activeLicenses,
-        expiringSoon,
+        activeDevices,
+        activeToday,
         newRestaurantsThisMonth
       },
       revenue: {
         monthly: monthlyRevenue,
         total: totalRevenue
       },
-      aggregatedStats: aggregatedStats || { totalOrders: 0, totalRevenue: 0, totalUsers: 0 },
-      licensesByPlan,
+      aggregatedStats,
+      restaurantsByType,
       restaurantsByCountry,
       recentActivity,
-      expiringLicenses
+      recentRestaurants
     });
   } catch (error) {
     console.error('Erreur dashboard stats:', error);

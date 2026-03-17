@@ -176,44 +176,64 @@ export default function StockAudit() {
     enabled: !!selectedRestaurant,
   });
 
-  // Filtrage par date
+  // Filtrage par date avec gestion des timestamps string/number
   const dateRange = getDateRange(dateFilter.filter, dateFilter.customStart, dateFilter.customEnd);
 
+  const parseTimestamp = (value) => {
+    if (!value) return 0;
+    if (typeof value === 'number') return value;
+    if (typeof value === 'string') {
+      const parsed = Date.parse(value);
+      return isNaN(parsed) ? parseInt(value, 10) || 0 : parsed;
+    }
+    return 0;
+  };
+
+  const safeNumber = (value) => {
+    const num = parseFloat(value);
+    return isNaN(num) ? 0 : num;
+  };
+
   const filterByDate = (items, dateField = 'created_at') => {
+    if (!Array.isArray(items)) return [];
     return items.filter(item => {
-      const ts = item[dateField] || 0;
+      const ts = parseTimestamp(item[dateField]);
       return ts >= dateRange.start && ts <= dateRange.end;
     });
   };
 
-  // Stats calculees
-  const stats = useMemo(() => {
-    const filteredPurchases = filterByDate(purchases);
-    const filteredOutputs = filterByDate(outputs);
-    const filteredWaste = filterByDate(waste);
-    const filteredMovements = filterByDate(movements);
-    const filteredCash = filterByDate(stockCashMovements);
+  // Types de mouvements de caisse standardises
+  const CASH_IN_TYPES = ['deposit', 'opening', 'in', 'open', 'income', 'revenue'];
+  const CASH_OUT_TYPES = ['expense', 'withdrawal', 'out', 'close', 'payment'];
 
-    const totalPurchases = filteredPurchases.reduce((s, p) => s + (p.total_amount || 0), 0);
-    const totalOutputsCost = filteredOutputs.reduce((s, o) => s + (o.total_cost || 0), 0);
-    const totalWasteCost = filteredWaste.reduce((s, w) => s + ((w.quantity || 0) * (w.unit_cost || 0)), 0);
+  // Stats calculees avec memoization
+  const filteredPurchases = useMemo(() => filterByDate(purchases), [purchases, dateRange]);
+  const filteredOutputs = useMemo(() => filterByDate(outputs), [outputs, dateRange]);
+  const filteredWaste = useMemo(() => filterByDate(waste), [waste, dateRange]);
+  const filteredMovements = useMemo(() => filterByDate(movements), [movements, dateRange]);
+  const filteredCash = useMemo(() => filterByDate(stockCashMovements), [stockCashMovements, dateRange]);
+
+  const stats = useMemo(() => {
+    const totalPurchases = filteredPurchases.reduce((s, p) => s + safeNumber(p.total_amount), 0);
+    const totalOutputsCost = filteredOutputs.reduce((s, o) => s + safeNumber(o.total_cost), 0);
+    const totalWasteCost = filteredWaste.reduce((s, w) => s + (safeNumber(w.quantity) * safeNumber(w.unit_cost)), 0);
 
     const cashIn = filteredCash
-      .filter(m => m.type === 'deposit' || m.type === 'opening')
-      .reduce((s, m) => s + (m.amount || 0), 0);
+      .filter(m => CASH_IN_TYPES.includes(m.type))
+      .reduce((s, m) => s + safeNumber(m.amount), 0);
     const cashOut = filteredCash
-      .filter(m => m.type === 'expense' || m.type === 'withdrawal')
-      .reduce((s, m) => s + (m.amount || 0), 0);
+      .filter(m => CASH_OUT_TYPES.includes(m.type))
+      .reduce((s, m) => s + safeNumber(m.amount), 0);
 
     const lowStock = ingredients.filter(i => {
-      const qty = i.current_stock ?? 0;
-      const min = i.min_stock_level ?? 5;
+      const qty = safeNumber(i.current_stock);
+      const min = safeNumber(i.min_stock_level) || 5;
       return qty > 0 && qty <= min;
     });
-    const outOfStock = ingredients.filter(i => (i.current_stock ?? 0) <= 0);
+    const outOfStock = ingredients.filter(i => safeNumber(i.current_stock) <= 0);
 
     const stockValue = ingredients.reduce((s, i) => {
-      return s + ((i.current_stock ?? 0) * (i.cost_per_unit ?? 0));
+      return s + (safeNumber(i.current_stock) * safeNumber(i.cost_per_unit));
     }, 0);
 
     const entriesCount = filteredMovements.filter(m => m.type === 'purchase' || m.type === 'adjustment_in').length;
@@ -240,7 +260,7 @@ export default function StockAudit() {
       lowStockItems: lowStock,
       outOfStockItems: outOfStock,
     };
-  }, [ingredients, purchases, outputs, waste, movements, stockCashMovements, suppliers, dateRange]);
+  }, [ingredients, filteredPurchases, filteredOutputs, filteredWaste, filteredMovements, filteredCash, suppliers]);
 
   const formatCurrency = (amount) =>
     new Intl.NumberFormat('fr-FR').format(amount || 0) + ' GNF';
@@ -308,32 +328,46 @@ export default function StockAudit() {
 
   const isLoading = loadingIngredients || loadingPurchases || loadingOutputs;
 
-  // Filtrage par recherche
-  const filteredIngredients = ingredients.filter(i =>
-    i.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    i.supplier?.toLowerCase().includes(searchQuery.toLowerCase())
+  // Filtrage par recherche avec les donnees deja filtrees par date
+  const searchFilter = (items, fields) => {
+    if (!searchQuery) return items;
+    const query = searchQuery.toLowerCase();
+    return items.filter(item =>
+      fields.some(field => {
+        const value = item[field];
+        return value && String(value).toLowerCase().includes(query);
+      })
+    );
+  };
+
+  const searchedIngredients = useMemo(() =>
+    searchFilter(ingredients, ['name', 'supplier', 'unit']),
+    [ingredients, searchQuery]
   );
 
-  const filteredPurchases = filterByDate(purchases).filter(p =>
-    p.supplier_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    p.reference?.toLowerCase().includes(searchQuery.toLowerCase())
+  const searchedPurchases = useMemo(() =>
+    searchFilter(filteredPurchases, ['supplier_name', 'reference', 'notes']),
+    [filteredPurchases, searchQuery]
   );
 
-  const filteredOutputs = filterByDate(outputs).filter(o =>
-    o.destination?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    o.reference?.toLowerCase().includes(searchQuery.toLowerCase())
+  const searchedOutputs = useMemo(() =>
+    searchFilter(filteredOutputs, ['destination', 'reference', 'recipient_name', 'notes']),
+    [filteredOutputs, searchQuery]
   );
 
-  const filteredWaste = filterByDate(waste).filter(w =>
-    w.ingredient_name?.toLowerCase().includes(searchQuery.toLowerCase())
+  const searchedWaste = useMemo(() =>
+    searchFilter(filteredWaste, ['ingredient_name', 'reason']),
+    [filteredWaste, searchQuery]
   );
 
-  const filteredMovements = filterByDate(movements).filter(m =>
-    m.ingredient_name?.toLowerCase().includes(searchQuery.toLowerCase())
+  const searchedMovements = useMemo(() =>
+    searchFilter(filteredMovements, ['ingredient_name', 'reference', 'created_by_name']),
+    [filteredMovements, searchQuery]
   );
 
-  const filteredSuppliers = suppliers.filter(s =>
-    s.name?.toLowerCase().includes(searchQuery.toLowerCase())
+  const searchedSuppliers = useMemo(() =>
+    searchFilter(suppliers, ['name', 'contact_name', 'phone', 'email']),
+    [suppliers, searchQuery]
   );
 
   return (
@@ -505,7 +539,7 @@ export default function StockAudit() {
           {activeTab === 'movements' && (
             <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
               <div className="p-4 border-b bg-gray-50">
-                <h3 className="font-semibold text-gray-900">Historique des Mouvements ({filteredMovements.length})</h3>
+                <h3 className="font-semibold text-gray-900">Historique des Mouvements ({searchedMovements.length})</h3>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full">
@@ -521,7 +555,7 @@ export default function StockAudit() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
-                    {filteredMovements.slice(0, 100).map((m, idx) => (
+                    {searchedMovements.slice(0, 100).map((m, idx) => (
                       <tr key={m.id || idx} className="hover:bg-gray-50">
                         <td className="px-4 py-3 text-sm text-gray-900">{formatDate(m.created_at)}</td>
                         <td className="px-4 py-3">{getMovementTypeBadge(m.type)}</td>
@@ -549,7 +583,7 @@ export default function StockAudit() {
           {activeTab === 'purchases' && (
             <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
               <div className="p-4 border-b bg-gray-50">
-                <h3 className="font-semibold text-gray-900">Bons d'Achat ({filteredPurchases.length})</h3>
+                <h3 className="font-semibold text-gray-900">Bons d'Achat ({searchedPurchases.length})</h3>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full">
@@ -566,7 +600,7 @@ export default function StockAudit() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
-                    {filteredPurchases.map(p => (
+                    {searchedPurchases.map(p => (
                       <tr key={p.id} className="hover:bg-gray-50">
                         <td className="px-4 py-3 text-sm text-gray-900">{formatDate(p.created_at)}</td>
                         <td className="px-4 py-3 text-sm font-medium text-gray-900">{p.reference || '-'}</td>
@@ -598,7 +632,7 @@ export default function StockAudit() {
           {activeTab === 'outputs' && (
             <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
               <div className="p-4 border-b bg-gray-50">
-                <h3 className="font-semibold text-gray-900">Bons de Sortie ({filteredOutputs.length})</h3>
+                <h3 className="font-semibold text-gray-900">Bons de Sortie ({searchedOutputs.length})</h3>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full">
@@ -614,7 +648,7 @@ export default function StockAudit() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
-                    {filteredOutputs.map(o => (
+                    {searchedOutputs.map(o => (
                       <tr key={o.id} className="hover:bg-gray-50">
                         <td className="px-4 py-3 text-sm text-gray-900">{formatDate(o.created_at)}</td>
                         <td className="px-4 py-3 text-sm font-medium text-gray-900">{o.reference || '-'}</td>
@@ -638,7 +672,7 @@ export default function StockAudit() {
           {activeTab === 'waste' && (
             <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
               <div className="p-4 border-b bg-gray-50 flex items-center justify-between">
-                <h3 className="font-semibold text-gray-900">Pertes et Dechets ({filteredWaste.length})</h3>
+                <h3 className="font-semibold text-gray-900">Pertes et Dechets ({searchedWaste.length})</h3>
                 <div className="text-sm text-red-600 font-medium">
                   Total: {formatCurrency(stats.totalWasteCost)}
                 </div>
@@ -657,7 +691,7 @@ export default function StockAudit() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
-                    {filteredWaste.map(w => (
+                    {searchedWaste.map(w => (
                       <tr key={w.id} className="hover:bg-gray-50">
                         <td className="px-4 py-3 text-sm text-gray-900">{formatDate(w.created_at)}</td>
                         <td className="px-4 py-3 text-sm font-medium text-gray-900">{w.ingredient_name || '-'}</td>
@@ -681,7 +715,7 @@ export default function StockAudit() {
           {activeTab === 'suppliers' && (
             <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
               <div className="p-4 border-b bg-gray-50">
-                <h3 className="font-semibold text-gray-900">Fournisseurs ({filteredSuppliers.length})</h3>
+                <h3 className="font-semibold text-gray-900">Fournisseurs ({searchedSuppliers.length})</h3>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full">
@@ -696,7 +730,7 @@ export default function StockAudit() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
-                    {filteredSuppliers.map(s => (
+                    {searchedSuppliers.map(s => (
                       <tr key={s.id} className="hover:bg-gray-50">
                         <td className="px-4 py-3 text-sm font-medium text-gray-900">{s.name}</td>
                         <td className="px-4 py-3 text-sm text-gray-700">{s.contact_name || '-'}</td>
@@ -725,7 +759,7 @@ export default function StockAudit() {
           {activeTab === 'inventory' && (
             <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
               <div className="p-4 border-b bg-gray-50 flex items-center justify-between">
-                <h3 className="font-semibold text-gray-900">Inventaire ({filteredIngredients.length} ingredients)</h3>
+                <h3 className="font-semibold text-gray-900">Inventaire ({searchedIngredients.length} ingredients)</h3>
                 <div className="text-sm text-green-600 font-medium">
                   Valeur totale: {formatCurrency(stats.stockValue)}
                 </div>
@@ -745,7 +779,7 @@ export default function StockAudit() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
-                    {filteredIngredients.map(i => {
+                    {searchedIngredients.map(i => {
                       const qty = i.current_stock ?? 0;
                       const min = i.min_stock_level ?? 5;
                       const cost = i.cost_per_unit ?? 0;
@@ -814,8 +848,8 @@ export default function StockAudit() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-200">
-                      {filterByDate(stockCashMovements).map(m => {
-                        const isIn = m.type === 'deposit' || m.type === 'opening';
+                      {filteredCash.map(m => {
+                        const isIn = CASH_IN_TYPES.includes(m.type);
                         return (
                           <tr key={m.id} className="hover:bg-gray-50">
                             <td className="px-4 py-3 text-sm text-gray-900">{formatDate(m.created_at)}</td>
@@ -845,7 +879,7 @@ export default function StockAudit() {
                       })}
                     </tbody>
                   </table>
-                  {filterByDate(stockCashMovements).length === 0 && (
+                  {filteredCash.length === 0 && (
                     <div className="text-center py-8 text-gray-500">Aucun mouvement pour cette periode</div>
                   )}
                 </div>

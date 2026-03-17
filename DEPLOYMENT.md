@@ -1,521 +1,409 @@
-# Guide de Deploiement - Restaurant Orders
+# 🚀 Guide Complet de Déploiement Production
 
-## Vue d'ensemble
+Ce guide vous accompagne étape par étape pour déployer ServeurPro sur un VPS avec déploiement automatique.
 
-Votre solution a plusieurs composants:
-1. **License Server** (Backend) - Le serveur central qui gere les licences, sync, et API
-2. **Web Admin Portal** (Frontend) - L'interface web pour les proprietaires de restaurants
+## 📋 Table des matières
+
+1. [Prérequis](#prérequis)
+2. [Achat et configuration du VPS](#1-achat-et-configuration-du-vps)
+3. [Installation du VPS](#2-installation-du-vps)
+4. [Configuration GitHub](#3-configuration-github)
+5. [Premier déploiement](#4-premier-déploiement)
+6. [Déploiement automatique](#5-déploiement-automatique)
+7. [Configuration de l'application mobile](#6-configuration-de-lapplication-mobile)
+8. [Maintenance](#7-maintenance)
+9. [Résolution de problèmes](#8-résolution-de-problèmes)
 
 ---
 
-## ETAPE 1: Preparer un VPS (Serveur Cloud)
+## Prérequis
 
-### 1.1 Choisir un hebergeur
+- Un nom de domaine (ex: `serveurpro.example.com`)
+- Un compte GitHub
+- Un compte Docker Hub (gratuit)
+- Budget VPS: ~5-15€/mois
 
-Voici des options populaires et economiques:
+---
 
-| Hebergeur | Prix | Avantages |
-|-----------|------|-----------|
-| DigitalOcean | $6/mois | Simple, bonne documentation |
-| Hetzner | 4€/mois | Excellent rapport qualite/prix |
-| Vultr | $6/mois | Performant, datacenters varies |
-| Contabo | 5€/mois | Tres economique |
+## 1. Achat et configuration du VPS
 
-### 1.2 Creer un serveur
+### Fournisseurs recommandés
 
-1. Creez un compte sur l'hebergeur choisi
-2. Creez un "Droplet" ou "VPS" avec:
-   - **OS**: Ubuntu 22.04 LTS
-   - **RAM**: Minimum 2GB
-   - **CPU**: 1 vCPU minimum
-   - **Stockage**: 50GB SSD
-3. Notez l'**adresse IP** de votre serveur
+| Fournisseur | Prix/mois | RAM | Recommandation |
+|-------------|-----------|-----|----------------|
+| [Hetzner](https://hetzner.com) | ~4€ | 4GB | ⭐ Meilleur rapport qualité/prix |
+| [Contabo](https://contabo.com) | ~5€ | 4GB | Budget serré |
+| [DigitalOcean](https://digitalocean.com) | ~12$ | 2GB | Simplicité |
+| [OVH](https://ovh.com) | ~6€ | 4GB | Support français |
 
-### 1.3 Acceder au serveur
+### Configuration minimale requise
 
-Sur Mac/Linux, ouvrez Terminal et tapez:
+- **OS**: Ubuntu 22.04 LTS
+- **RAM**: 4GB minimum (2GB possible mais serré)
+- **CPU**: 2 vCPU
+- **Stockage**: 40GB SSD
+- **Bande passante**: 1TB/mois minimum
+
+### Après l'achat
+
+1. Notez l'adresse IP de votre VPS
+2. Configurez votre nom de domaine pour pointer vers cette IP:
+   - Type: `A`
+   - Nom: `@` ou `serveurpro`
+   - Valeur: `VOTRE_IP_VPS`
+   - TTL: 3600
+
+---
+
+## 2. Installation du VPS
+
+### Option A: Installation automatique (recommandé)
 
 ```bash
-ssh root@VOTRE_IP_SERVEUR
+# Connectez-vous à votre VPS
+ssh root@VOTRE_IP_VPS
+
+# Téléchargez et exécutez le script d'installation
+curl -fsSL https://raw.githubusercontent.com/VOTRE_USER/serveurPro/main/scripts/setup-vps.sh -o setup-vps.sh
+chmod +x setup-vps.sh
+sudo ./setup-vps.sh
 ```
 
-Sur Windows, utilisez PowerShell ou installez PuTTY.
+Le script vous demandera:
+- Votre nom de domaine
+- Votre email (pour Let's Encrypt)
+- Le nom d'utilisateur à créer
 
----
-
-## ETAPE 2: Installer les Dependances sur le Serveur
-
-Connectez-vous a votre serveur et executez:
+### Option B: Installation manuelle
 
 ```bash
-# Mettre a jour le systeme
+# 1. Mettre à jour le système
 apt update && apt upgrade -y
 
-# Installer Node.js 20
-curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
-apt install -y nodejs
-
-# Verifier l'installation
-node -v
-npm -v
-
-# Installer PM2 (gestionnaire de processus)
-npm install -g pm2
-
-# Installer Nginx (serveur web)
-apt install -y nginx
-
-# Installer Certbot (pour HTTPS)
-apt install -y certbot python3-certbot-nginx
-
-# Installer Git
-apt install -y git
-```
-
----
-
-## ETAPE 3: Configurer un Nom de Domaine
-
-### 3.1 Acheter un domaine
-
-Achetez un domaine (ex: `monrestaurant.com`) sur:
-- Namecheap
-- GoDaddy
-- OVH
-- Google Domains
-
-### 3.2 Configurer les DNS
-
-Dans les parametres DNS de votre domaine, ajoutez ces enregistrements:
-
-| Type | Nom | Valeur |
-|------|-----|--------|
-| A | @ | VOTRE_IP_SERVEUR |
-| A | api | VOTRE_IP_SERVEUR |
-| A | admin | VOTRE_IP_SERVEUR |
-
-> **Note**: Les changements DNS peuvent prendre jusqu'a 24h pour se propager.
-
----
-
-## ETAPE 4: Deployer le Backend (License Server)
-
-### 4.1 Copier les fichiers
-
-```bash
-# Creer un dossier pour l'application
-mkdir -p /var/www/restaurant-orders
-cd /var/www/restaurant-orders
-```
-
-**Option A: Via Git (recommande)**
-
-Si vous avez un repository Git:
-```bash
-git clone https://github.com/VOTRE_USERNAME/restaurant-orders.git .
-```
-
-**Option B: Via SCP**
-
-Depuis votre machine locale (Mac), executez:
-```bash
-scp -r /Users/mamadikeita/restaurant-orders/* root@VOTRE_IP:/var/www/restaurant-orders/
-```
-
-### 4.2 Configurer le backend
-
-```bash
-cd /var/www/restaurant-orders/license-server
-
-# Installer les dependances
-npm install
-
-# Creer le fichier .env de production
-nano .env
-```
-
-Collez ce contenu (modifiez les valeurs):
-
-```env
-NODE_ENV=production
-PORT=4000
-
-# IMPORTANT: Generez des cles secretes longues et aleatoires
-# Vous pouvez utiliser: openssl rand -hex 32
-JWT_SECRET=votre_cle_secrete_tres_longue_et_aleatoire_minimum_32_caracteres
-PORTAL_JWT_SECRET=une_autre_cle_secrete_differente_de_la_premiere
-
-# Identifiants du super admin initial
-ADMIN_USERNAME=superadmin
-ADMIN_PASSWORD=MotDePasseSecurise123!
-```
-
-Sauvegardez avec `Ctrl+O`, puis `Ctrl+X` pour quitter.
-
-### 4.3 Demarrer le backend
-
-```bash
-# Demarrer avec PM2
-pm2 start src/index.js --name "license-server"
-
-# Sauvegarder la configuration PM2
-pm2 save
-
-# Configurer le demarrage automatique
-pm2 startup
-```
-
----
-
-## ETAPE 5: Deployer le Frontend (Web Admin)
-
-### 5.1 Configurer le frontend
-
-```bash
-cd /var/www/restaurant-orders/web-admin
-
-# Creer le fichier .env de production
-nano .env
-```
-
-Collez ce contenu:
-
-```env
-VITE_API_URL=https://api.votredomaine.com
-```
-
-### 5.2 Construire le frontend
-
-```bash
-# Installer les dependances
-npm install
-
-# Construire pour la production
-npm run build
-```
-
-Le dossier `dist/` contient maintenant les fichiers a servir.
-
----
-
-## ETAPE 6: Configurer Nginx
-
-### 6.1 Configuration pour l'API (backend)
-
-```bash
-nano /etc/nginx/sites-available/api.votredomaine.com
-```
-
-Collez ce contenu (remplacez `votredomaine.com`):
-
-```nginx
-server {
-    listen 80;
-    server_name api.votredomaine.com;
-
-    location / {
-        proxy_pass http://127.0.0.1:4000;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_cache_bypass $http_upgrade;
-
-        # Timeout plus long pour les requetes de sync
-        proxy_read_timeout 300s;
-        proxy_connect_timeout 75s;
-    }
-
-    # Taille max des uploads
-    client_max_body_size 50M;
-}
-```
-
-### 6.2 Configuration pour le Web Admin (frontend)
-
-```bash
-nano /etc/nginx/sites-available/admin.votredomaine.com
-```
-
-Collez ce contenu:
-
-```nginx
-server {
-    listen 80;
-    server_name admin.votredomaine.com;
-    root /var/www/restaurant-orders/web-admin/dist;
-    index index.html;
-
-    # Gestion du routage React (SPA)
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
-
-    # Cache pour les assets statiques
-    location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2)$ {
-        expires 1y;
-        add_header Cache-Control "public, immutable";
-    }
-
-    # Securite
-    add_header X-Frame-Options "SAMEORIGIN" always;
-    add_header X-Content-Type-Options "nosniff" always;
-}
-```
-
-### 6.3 Activer les sites
-
-```bash
-# Creer les liens symboliques
-ln -s /etc/nginx/sites-available/api.votredomaine.com /etc/nginx/sites-enabled/
-ln -s /etc/nginx/sites-available/admin.votredomaine.com /etc/nginx/sites-enabled/
-
-# Tester la configuration
-nginx -t
-
-# Si le test est OK, redemarrer Nginx
-systemctl restart nginx
-```
-
----
-
-## ETAPE 7: Activer HTTPS (Certificat SSL)
-
-```bash
-# Obtenir les certificats SSL gratuits avec Let's Encrypt
-certbot --nginx -d api.votredomaine.com -d admin.votredomaine.com
-```
-
-Suivez les instructions:
-1. Entrez votre adresse email
-2. Acceptez les conditions d'utilisation
-3. Choisissez de rediriger HTTP vers HTTPS (recommande)
-
-Certbot configurera automatiquement HTTPS et le renouvellement automatique.
-
----
-
-## ETAPE 8: Securiser le Serveur
-
-### 8.1 Configurer le pare-feu
-
-```bash
-# Autoriser SSH
-ufw allow OpenSSH
-
-# Autoriser Nginx (HTTP et HTTPS)
-ufw allow 'Nginx Full'
-
-# Activer le pare-feu
+# 2. Installer Docker
+curl -fsSL https://get.docker.com | sh
+
+# 3. Installer Docker Compose
+apt install docker-compose-plugin -y
+
+# 4. Installer Nginx et Certbot
+apt install nginx certbot python3-certbot-nginx -y
+
+# 5. Créer un utilisateur
+adduser serveurpro
+usermod -aG sudo,docker serveurpro
+
+# 6. Configurer le pare-feu
+ufw allow ssh
+ufw allow http
+ufw allow https
 ufw enable
-
-# Verifier le statut
-ufw status
-```
-
-### 8.2 Creer un utilisateur non-root (recommande)
-
-```bash
-# Creer un nouvel utilisateur
-adduser deployer
-
-# Lui donner les droits sudo
-usermod -aG sudo deployer
-
-# Copier la cle SSH
-rsync --archive --chown=deployer:deployer ~/.ssh /home/deployer
 ```
 
 ---
 
-## ETAPE 9: Verification
+## 3. Configuration GitHub
 
-### 9.1 Tester l'API
+### 3.1 Créer un compte Docker Hub
 
-Visitez `https://api.votredomaine.com/health`
+1. Allez sur [hub.docker.com](https://hub.docker.com)
+2. Créez un compte gratuit
+3. Notez votre nom d'utilisateur
 
-Vous devriez voir:
-```json
-{"status":"ok"}
+### 3.2 Générer une clé SSH pour le VPS
+
+Sur votre ordinateur local:
+
+```bash
+# Générer une nouvelle clé SSH
+ssh-keygen -t ed25519 -C "github-actions" -f ~/.ssh/github_deploy_key
+
+# Afficher la clé publique (à copier sur le VPS)
+cat ~/.ssh/github_deploy_key.pub
+
+# Afficher la clé privée (à copier dans GitHub Secrets)
+cat ~/.ssh/github_deploy_key
 ```
 
-### 9.2 Tester le portail admin
+Sur le VPS:
+```bash
+# Ajouter la clé publique
+echo "VOTRE_CLE_PUBLIQUE" >> ~/.ssh/authorized_keys
+```
 
-Visitez `https://admin.votredomaine.com`
+### 3.3 Configurer les secrets GitHub
 
-Vous devriez voir la page de connexion.
+Allez dans votre repository GitHub → **Settings** → **Secrets and variables** → **Actions**
 
-### 9.3 Premier acces
+Ajoutez ces secrets:
 
-1. Connectez-vous avec vos identifiants super admin (definis dans `.env`)
-2. Creez votre premier etablissement avec ses identifiants
-3. Le proprietaire peut maintenant se connecter avec ces identifiants
+| Secret | Description | Exemple |
+|--------|-------------|---------|
+| `VPS_HOST` | Adresse IP ou domaine du VPS | `123.45.67.89` |
+| `VPS_USERNAME` | Utilisateur SSH | `serveurpro` |
+| `VPS_SSH_KEY` | Clé privée SSH (contenu complet) | `-----BEGIN OPENSSH...` |
+| `VPS_PORT` | Port SSH (optionnel) | `22` |
+| `DOCKER_USERNAME` | Nom d'utilisateur Docker Hub | `monuser` |
+| `DOCKER_PASSWORD` | Mot de passe Docker Hub | `monmotdepasse` |
+
+#### Secrets optionnels (notifications Telegram)
+
+| Secret | Description |
+|--------|-------------|
+| `TELEGRAM_BOT_TOKEN` | Token du bot Telegram |
+| `TELEGRAM_CHAT_ID` | ID du chat pour les notifications |
 
 ---
 
-## Commandes Utiles
+## 4. Premier déploiement
 
-### Gestion du Backend (PM2)
+### 4.1 Cloner le projet sur le VPS
 
 ```bash
-# Voir les logs en temps reel
-pm2 logs license-server
+# Se connecter au VPS
+ssh serveurpro@VOTRE_IP_VPS
 
-# Voir les logs des erreurs seulement
-pm2 logs license-server --err
-
-# Redemarrer le backend
-pm2 restart license-server
-
-# Arreter le backend
-pm2 stop license-server
-
-# Voir le statut de tous les processus
-pm2 status
-
-# Monitoring en temps reel
-pm2 monit
+# Cloner le repository
+cd ~
+git clone https://github.com/VOTRE_USER/serveurPro.git
+cd serveurPro
 ```
 
-### Mise a Jour du Code
+### 4.2 Configurer les variables d'environnement
 
 ```bash
-cd /var/www/restaurant-orders
+# Copier les fichiers d'exemple
+cp .env.example .env
+cp server/.env.example server/.env
+cp license-server/.env.example license-server/.env
 
-# Recuperer les dernieres modifications
-git pull
+# Générer les secrets
+node scripts/generate-secrets.js
 
-# Mettre a jour le backend
-cd license-server
+# Éditer le fichier .env principal
+nano .env
+```
+
+**Variables importantes à configurer:**
+
+```env
+# Domaine
+DOMAIN=serveurpro.example.com
+
+# Secrets (générés automatiquement par le script)
+JWT_SECRET=votre_secret_64_caracteres
+PORTAL_JWT_SECRET=votre_secret_64_caracteres
+RESTAURANT_JWT_SECRET=votre_secret_64_caracteres
+
+# CORS - Ajoutez vos domaines
+ALLOWED_ORIGINS=https://serveurpro.example.com
+
+# Mode production
+NODE_ENV=production
+```
+
+### 4.3 Valider la configuration
+
+```bash
+# Vérifier que tout est bien configuré
+node scripts/validate-production.js
+```
+
+### 4.4 Lancer le déploiement
+
+```bash
+# Build et démarrage
+docker compose -f docker-compose.prod.yml up -d
+
+# Vérifier le statut
+docker compose -f docker-compose.prod.yml ps
+
+# Voir les logs
+docker compose -f docker-compose.prod.yml logs -f
+```
+
+### 4.5 Configurer SSL avec Certbot
+
+```bash
+# Obtenir un certificat SSL
+sudo certbot --nginx -d serveurpro.example.com
+```
+
+---
+
+## 5. Déploiement automatique
+
+Une fois configuré, chaque `git push` sur la branche `main` déclenchera automatiquement:
+
+1. ✅ Tests et validation du code
+2. 🏗️ Build des images Docker
+3. 📤 Push vers Docker Hub
+4. 🚀 Déploiement sur le VPS
+5. 🏥 Health check
+6. 📱 Notification (si configuré)
+
+### Déclencher manuellement un déploiement
+
+1. Allez sur GitHub → **Actions**
+2. Sélectionnez "Deploy to Production"
+3. Cliquez sur "Run workflow"
+
+### Workflow de développement
+
+```bash
+# 1. Faire vos modifications localement
+git add .
+git commit -m "feat: nouvelle fonctionnalité"
+
+# 2. Pousser vers GitHub - le déploiement se fait automatiquement!
+git push origin main
+```
+
+---
+
+## 6. Configuration de l'application mobile
+
+### 6.1 Configurer l'URL du serveur
+
+Dans `mobile/src/utils/constants.js`:
+
+```javascript
+export const API_CONFIG = {
+  // Mode cloud (serveur distant)
+  CLOUD_URL: 'https://serveurpro.example.com',
+
+  // Mode local (pour le développement)
+  LOCAL_SERVER_URL: 'http://192.168.1.x:3000',
+};
+```
+
+### 6.2 Générer l'APK
+
+```bash
+cd mobile
+
+# Installer les dépendances
 npm install
-pm2 restart license-server
 
-# Mettre a jour le frontend
-cd ../web-admin
-npm install
-npm run build
-```
+# Générer l'APK de production
+cd android
+./gradlew assembleRelease
 
-### Gestion de Nginx
-
-```bash
-# Tester la configuration
-nginx -t
-
-# Redemarrer Nginx
-systemctl restart nginx
-
-# Voir les logs d'erreur Nginx
-tail -f /var/log/nginx/error.log
-
-# Voir les logs d'acces
-tail -f /var/log/nginx/access.log
-```
-
-### Base de Donnees
-
-```bash
-# La base SQLite est dans:
-# /var/www/restaurant-orders/license-server/data/license-server.db
-
-# Faire une sauvegarde
-cp /var/www/restaurant-orders/license-server/data/license-server.db ~/backup-$(date +%Y%m%d).db
+# L'APK sera dans: android/app/build/outputs/apk/release/
 ```
 
 ---
 
-## Resume des URLs
+## 7. Maintenance
 
-| Service | URL |
-|---------|-----|
-| API Backend | `https://api.votredomaine.com` |
-| Web Admin Portal | `https://admin.votredomaine.com` |
-| Health Check | `https://api.votredomaine.com/health` |
+### Sauvegardes automatiques
 
----
+Les sauvegardes sont configurées dans `docker-compose.prod.yml`. Pour une sauvegarde manuelle:
 
-## Depannage
-
-### Le site n'est pas accessible
-
-1. Verifiez que Nginx est en marche: `systemctl status nginx`
-2. Verifiez que PM2 est en marche: `pm2 status`
-3. Verifiez les logs: `pm2 logs license-server`
-4. Verifiez le pare-feu: `ufw status`
-
-### Erreur 502 Bad Gateway
-
-Le backend n'est pas accessible:
 ```bash
-pm2 restart license-server
-pm2 logs license-server
+# Sauvegarder les données
+docker compose -f docker-compose.prod.yml exec license-server \
+  tar czf /backup/backup-$(date +%Y%m%d).tar.gz /app/data
+
+# Copier en local
+scp serveurpro@VOTRE_IP:/home/serveurpro/serveurPro/backups/*.tar.gz ./
 ```
 
-### Erreur de certificat SSL
+### Mise à jour manuelle
 
 ```bash
-# Renouveler manuellement
-certbot renew
-
-# Verifier le renouvellement automatique
-certbot renew --dry-run
+ssh serveurpro@VOTRE_IP_VPS
+cd ~/serveurPro
+./deploy.sh
 ```
 
-### La base de donnees est corrompue
+### Voir les logs
 
 ```bash
-# Restaurer depuis une sauvegarde
-cp ~/backup-YYYYMMDD.db /var/www/restaurant-orders/license-server/data/license-server.db
-pm2 restart license-server
+# Tous les services
+docker compose -f docker-compose.prod.yml logs -f
+
+# Un service spécifique
+docker compose -f docker-compose.prod.yml logs -f license-server
+```
+
+### Redémarrer les services
+
+```bash
+docker compose -f docker-compose.prod.yml restart
 ```
 
 ---
 
-## Sauvegardes Automatiques
+## 8. Résolution de problèmes
 
-Creez un script de sauvegarde:
+### Le déploiement GitHub Actions échoue
+
+1. Vérifiez les secrets dans GitHub Settings
+2. Vérifiez que la clé SSH est correcte
+3. Consultez les logs dans l'onglet Actions
+
+### Le serveur ne démarre pas
 
 ```bash
-nano /root/backup.sh
+# Voir les logs d'erreur
+docker compose -f docker-compose.prod.yml logs --tail=100
+
+# Vérifier l'espace disque
+df -h
+
+# Vérifier la mémoire
+free -h
 ```
 
-Contenu:
+### Erreur SSL/HTTPS
 
 ```bash
-#!/bin/bash
-BACKUP_DIR="/root/backups"
-DATE=$(date +%Y%m%d_%H%M%S)
+# Renouveler le certificat
+sudo certbot renew
 
-mkdir -p $BACKUP_DIR
-
-# Sauvegarder la base de donnees
-cp /var/www/restaurant-orders/license-server/data/license-server.db $BACKUP_DIR/db_$DATE.db
-
-# Garder seulement les 7 derniers jours
-find $BACKUP_DIR -name "db_*.db" -mtime +7 -delete
-
-echo "Backup complete: $BACKUP_DIR/db_$DATE.db"
+# Vérifier la configuration Nginx
+sudo nginx -t
+sudo systemctl reload nginx
 ```
 
-Rendre executable et planifier:
+### L'application mobile ne se connecte pas
+
+1. Vérifiez que `CLOUD_URL` est correct dans l'app
+2. Vérifiez que le port 443 est ouvert
+3. Vérifiez les logs du license-server
+
+### Récupérer le mot de passe admin
 
 ```bash
-chmod +x /root/backup.sh
+# Le mot de passe est dans ce fichier (première installation uniquement)
+cat ~/serveurPro/license-server/.admin-credentials
 
-# Ajouter au cron (sauvegarde quotidienne a 2h du matin)
-crontab -e
-# Ajouter cette ligne:
-# 0 2 * * * /root/backup.sh
+# Ou réinitialiser via la base de données
+docker compose -f docker-compose.prod.yml exec license-server \
+  node -e "console.log(require('crypto').randomBytes(16).toString('hex'))"
 ```
 
 ---
 
-## Support
+## 📞 Support
 
-Pour toute question ou probleme:
-1. Consultez les logs: `pm2 logs license-server`
-2. Verifiez la configuration Nginx: `nginx -t`
-3. Testez l'API: `curl https://api.votredomaine.com/health`
+- **Issues GitHub**: [Créer une issue](https://github.com/VOTRE_USER/serveurPro/issues)
+- **Documentation**: Ce fichier DEPLOYMENT.md
+
+---
+
+## ✅ Checklist de déploiement
+
+```
+[ ] VPS acheté et configuré
+[ ] Nom de domaine pointant vers le VPS
+[ ] Script setup-vps.sh exécuté
+[ ] Secrets GitHub configurés
+[ ] Fichiers .env configurés
+[ ] Certificat SSL installé
+[ ] Premier déploiement réussi
+[ ] Application mobile configurée
+[ ] Test de connexion depuis l'app
+[ ] Sauvegarde automatique vérifiée
+```

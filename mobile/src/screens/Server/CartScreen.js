@@ -20,6 +20,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import SocketService from '../../services/SocketService';
 import DatabaseService from '../../services/DatabaseService';
 import NotificationService from '../../services/NotificationService';
+import ConnectionManager from '../../services/ConnectionManager';
 import LogoutButton from '../../components/LogoutButton';
 import { Icon, Button, Input, Card, Badge } from '../../components/ui';
 import colors from '../../theme/colors';
@@ -250,7 +251,31 @@ const CartScreen = ({ route, navigation, onLogout, currentUser }) => {
       };
 
       await SocketService.createOrder(order);
-      await DatabaseService.updateTableStatus(tableNumber, 'occupied');
+
+      // Mettre à jour le statut de la table (API en mode cloud, DatabaseService en mode local)
+      if (ConnectionManager.isCloudMode()) {
+        // En mode cloud, trouver l'ID de la table et utiliser l'API
+        try {
+          const tablesResponse = await fetchFromServer('/api/tables');
+          const tablesData = await tablesResponse.json();
+          if (tablesData.success && tablesData.data) {
+            const table = tablesData.data.find(t =>
+              t.table_number == tableNumber || t.name == tableNumber || t.table_name == tableNumber
+            );
+            if (table) {
+              await fetchFromServer(`/api/tables/${table.id}/status`, {
+                method: 'PATCH',
+                body: JSON.stringify({ status: 'occupied' }),
+              });
+            }
+          }
+        } catch (tableError) {
+          console.log('Erreur mise à jour table (non bloquant):', tableError.message);
+        }
+      } else {
+        await DatabaseService.updateTableStatus(tableNumber, 'occupied');
+      }
+
       await NotificationService.vibrate('success');
 
       Toast.show({

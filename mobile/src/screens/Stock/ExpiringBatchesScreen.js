@@ -14,7 +14,7 @@ import {
   StatusBar,
   Alert,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import SocketService from '../../services/SocketService';
@@ -29,6 +29,7 @@ import { fetchFromServer } from '../../utils/api';
 
 const ExpiringBatchesScreen = ({ navigation, onLogout, currentUser }) => {
   const currency = useCurrency();
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [connected, setConnected] = useState(false);
@@ -169,6 +170,7 @@ const ExpiringBatchesScreen = ({ navigation, onLogout, currentUser }) => {
       prefill: {
         ingredient_id: batch.ingredient_id,
         batch_number: batch.batch_number,
+        quantity: batch.quantity_remaining || batch.quantity,
       },
     });
   };
@@ -395,7 +397,7 @@ const ExpiringBatchesScreen = ({ navigation, onLogout, currentUser }) => {
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom: spacing.lg + insets.bottom }]}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Icon

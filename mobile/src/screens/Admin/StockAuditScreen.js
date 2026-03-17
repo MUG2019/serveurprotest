@@ -14,9 +14,11 @@ import {
   StatusBar,
   Modal,
   ScrollView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
+import DateTimePicker from '@react-native-community/datetimepicker';
 
 import SocketService from '../../services/SocketService';
 import LogoutButton from '../../components/LogoutButton';
@@ -38,6 +40,17 @@ const StockAuditScreen = ({ navigation, onLogout, currentUser }) => {
   const [selectedLog, setSelectedLog] = useState(null);
   const [detailModal, setDetailModal] = useState(false);
   const [filter, setFilter] = useState('all'); // all, purchase, output, waste, inventory, adjustment, cash
+
+  // Filtres de dates
+  const [startDate, setStartDate] = useState(() => {
+    const date = new Date();
+    date.setDate(date.getDate() - 7); // 7 jours par défaut
+    return date;
+  });
+  const [endDate, setEndDate] = useState(new Date());
+  const [showStartPicker, setShowStartPicker] = useState(false);
+  const [showEndPicker, setShowEndPicker] = useState(false);
+  const [tempDate, setTempDate] = useState(new Date());
 
   useEffect(() => {
     loadData();
@@ -89,8 +102,63 @@ const StockAuditScreen = ({ navigation, onLogout, currentUser }) => {
   }, []);
 
   const getFilteredLogs = () => {
-    if (filter === 'all') return auditLogs;
-    return auditLogs.filter((log) => log.action_category === filter);
+    let filtered = auditLogs;
+
+    // Filtrer par catégorie
+    if (filter !== 'all') {
+      filtered = filtered.filter((log) => log.action_category === filter);
+    }
+
+    // Filtrer par date
+    const startTimestamp = startDate.setHours(0, 0, 0, 0);
+    const endTimestamp = endDate.setHours(23, 59, 59, 999);
+
+    filtered = filtered.filter((log) => {
+      const logTime = log.created_at;
+      return logTime >= startTimestamp && logTime <= endTimestamp;
+    });
+
+    return filtered;
+  };
+
+  const formatDateShort = (date) => {
+    return date.toLocaleDateString('fr-FR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
+  };
+
+  const handleStartDateChange = (event, selectedDate) => {
+    if (Platform.OS === 'android') {
+      setShowStartPicker(false);
+      if (selectedDate) {
+        setStartDate(selectedDate);
+      }
+    } else {
+      setTempDate(selectedDate || tempDate);
+    }
+  };
+
+  const handleEndDateChange = (event, selectedDate) => {
+    if (Platform.OS === 'android') {
+      setShowEndPicker(false);
+      if (selectedDate) {
+        setEndDate(selectedDate);
+      }
+    } else {
+      setTempDate(selectedDate || tempDate);
+    }
+  };
+
+  const confirmStartDate = () => {
+    setStartDate(tempDate);
+    setShowStartPicker(false);
+  };
+
+  const confirmEndDate = () => {
+    setEndDate(tempDate);
+    setShowEndPicker(false);
   };
 
   const getCategoryIcon = (category) => {
@@ -384,7 +452,32 @@ const StockAuditScreen = ({ navigation, onLogout, currentUser }) => {
         </View>
       )}
 
-      {/* Filtres */}
+      {/* Filtres de dates */}
+      <View style={styles.dateFiltersContainer}>
+        <TouchableOpacity
+          style={styles.dateButton}
+          onPress={() => {
+            setTempDate(startDate);
+            setShowStartPicker(true);
+          }}
+        >
+          <Icon name="calendar" size={16} color={colors.primary} />
+          <Text style={styles.dateButtonText}>Du: {formatDateShort(startDate)}</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.dateButton}
+          onPress={() => {
+            setTempDate(endDate);
+            setShowEndPicker(true);
+          }}
+        >
+          <Icon name="calendar" size={16} color={colors.primary} />
+          <Text style={styles.dateButtonText}>Au: {formatDateShort(endDate)}</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Filtres par catégorie */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -566,6 +659,106 @@ const StockAuditScreen = ({ navigation, onLogout, currentUser }) => {
           </View>
         </View>
       </Modal>
+
+      {/* DateTimePicker natif - Date début */}
+      {showStartPicker && (
+        Platform.OS === 'ios' ? (
+          <Modal
+            visible={showStartPicker}
+            transparent={true}
+            animationType="slide"
+            onRequestClose={() => setShowStartPicker(false)}
+          >
+            <View style={styles.dateModalOverlay}>
+              <View style={styles.dateModalContent}>
+                <View style={styles.dateModalHeader}>
+                  <TouchableOpacity onPress={() => setShowStartPicker(false)}>
+                    <Text style={styles.dateModalCancel}>Annuler</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.dateModalTitle}>Date de debut</Text>
+                  <TouchableOpacity onPress={confirmStartDate}>
+                    <Text style={styles.dateModalConfirm}>Confirmer</Text>
+                  </TouchableOpacity>
+                </View>
+                <DateTimePicker
+                  value={tempDate}
+                  mode="date"
+                  display="spinner"
+                  onChange={(event, date) => date && setTempDate(date)}
+                  maximumDate={endDate}
+                  locale="fr-FR"
+                  themeVariant="light"
+                  style={styles.datePicker}
+                />
+              </View>
+            </View>
+          </Modal>
+        ) : (
+          <DateTimePicker
+            value={startDate}
+            mode="date"
+            display="default"
+            onChange={(event, date) => {
+              setShowStartPicker(false);
+              if (event.type === 'set' && date) {
+                setStartDate(date);
+              }
+            }}
+            maximumDate={endDate}
+          />
+        )
+      )}
+
+      {/* DateTimePicker natif - Date fin */}
+      {showEndPicker && (
+        Platform.OS === 'ios' ? (
+          <Modal
+            visible={showEndPicker}
+            transparent={true}
+            animationType="slide"
+            onRequestClose={() => setShowEndPicker(false)}
+          >
+            <View style={styles.dateModalOverlay}>
+              <View style={styles.dateModalContent}>
+                <View style={styles.dateModalHeader}>
+                  <TouchableOpacity onPress={() => setShowEndPicker(false)}>
+                    <Text style={styles.dateModalCancel}>Annuler</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.dateModalTitle}>Date de fin</Text>
+                  <TouchableOpacity onPress={confirmEndDate}>
+                    <Text style={styles.dateModalConfirm}>Confirmer</Text>
+                  </TouchableOpacity>
+                </View>
+                <DateTimePicker
+                  value={tempDate}
+                  mode="date"
+                  display="spinner"
+                  onChange={(event, date) => date && setTempDate(date)}
+                  minimumDate={startDate}
+                  maximumDate={new Date()}
+                  locale="fr-FR"
+                  themeVariant="light"
+                  style={styles.datePicker}
+                />
+              </View>
+            </View>
+          </Modal>
+        ) : (
+          <DateTimePicker
+            value={endDate}
+            mode="date"
+            display="default"
+            onChange={(event, date) => {
+              setShowEndPicker(false);
+              if (event.type === 'set' && date) {
+                setEndDate(date);
+              }
+            }}
+            minimumDate={startDate}
+            maximumDate={new Date()}
+          />
+        )
+      )}
     </SafeAreaView>
   );
 };
@@ -621,6 +814,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     padding: spacing.md,
     gap: spacing.sm,
+  },
+  dateFiltersContainer: {
+    flexDirection: 'row',
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
+    gap: spacing.sm,
+  },
+  dateButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  dateButtonText: {
+    ...typography.body,
+    color: colors.text,
   },
   statCard: {
     flex: 1,
@@ -811,6 +1027,42 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     borderRadius: borderRadius.md,
     color: colors.text,
+  },
+  dateModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  dateModalContent: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: borderRadius.xl,
+    borderTopRightRadius: borderRadius.xl,
+    paddingBottom: spacing.xl,
+  },
+  dateModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  dateModalTitle: {
+    ...typography.h4,
+    color: colors.text,
+  },
+  dateModalCancel: {
+    ...typography.body,
+    color: colors.textLight,
+  },
+  dateModalConfirm: {
+    ...typography.body,
+    color: colors.primary,
+    fontWeight: '600',
+  },
+  datePicker: {
+    height: 200,
+    backgroundColor: colors.surface,
   },
 });
 

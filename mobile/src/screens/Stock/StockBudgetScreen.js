@@ -8,7 +8,7 @@ import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl,
   StatusBar, Modal, ScrollView, ActivityIndicator,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { Icon, Card, Badge, Input, Button, DatePicker } from '../../components/ui';
@@ -36,6 +36,7 @@ const PERIODS = [
 ];
 
 const StockBudgetScreen = ({ navigation }) => {
+  const insets = useSafeAreaInsets();
   const currency = useCurrency();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -473,8 +474,8 @@ const StockBudgetScreen = ({ navigation }) => {
       </TouchableOpacity>
 
       {/* Modal de creation de budget */}
-      <Modal visible={showCreateModal} animationType="slide">
-        <SafeAreaView style={styles.modalContainer} edges={['top']}>
+      <Modal visible={showCreateModal} animationType="slide" statusBarTranslucent={true}>
+        <View style={[styles.modalContainer, { paddingTop: insets.top }]}>
           <View style={styles.modalHeader}>
             <TouchableOpacity
               onPress={() => {
@@ -560,7 +561,7 @@ const StockBudgetScreen = ({ navigation }) => {
               />
             </View>
           </ScrollView>
-        </SafeAreaView>
+        </View>
       </Modal>
     </SafeAreaView>
   );

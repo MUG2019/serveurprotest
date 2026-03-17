@@ -314,6 +314,14 @@ module.exports = function(db, io, { authenticate }) {
       const updatedOrder = db.updateOrder(req.params.id, req.body);
       io.emit('order_updated', updatedOrder);
 
+      // Émettre la mise à jour de la session pour actualiser le total
+      if (updatedOrder.bill_session_id) {
+        const session = db.getBillSessionById(updatedOrder.bill_session_id);
+        if (session) {
+          io.emit('bill_session_updated', session);
+        }
+      }
+
       res.json({ success: true, data: updatedOrder });
     } catch (error) {
       console.error('Erreur lors de la modification de la commande:', error);

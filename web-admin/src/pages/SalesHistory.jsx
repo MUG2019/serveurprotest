@@ -1,18 +1,49 @@
-import { useState } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
-import { getOrders, getOrderById, getPayments } from '../api/restaurant';
+import { getOrders, getOrderById, getPayments, getPaymentStats, getOrderTypeStats, getOrderPayments, getBillSessionPayments } from '../api/restaurant';
 import {
   ShoppingCart, DollarSign, Clock, CheckCircle, XCircle, Eye, X,
-  User, MapPin, CreditCard, Receipt, Package
+  User, MapPin, CreditCard, Receipt, Package, PieChart, TrendingUp
 } from 'lucide-react';
 import DateRangePicker, { getDateRange } from '../components/DateRangePicker';
+import { formatDate } from '../utils/dateUtils';
 
 export default function SalesHistory() {
   const { selectedRestaurant } = useAuth();
   const [dateFilter, setDateFilter] = useState({ filter: 'today' });
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [orderPayments, setOrderPayments] = useState([]);
+  const [loadingPayments, setLoadingPayments] = useState(false);
+
+  // Charger les paiements quand une commande est sélectionnée
+  useEffect(() => {
+    if (selectedOrder && selectedRestaurant) {
+      setLoadingPayments(true);
+      // Essayer d'abord par bill_session_id, sinon par order_id
+      const fetchPayments = async () => {
+        try {
+          let payments = [];
+          if (selectedOrder.bill_session_id) {
+            payments = await getBillSessionPayments(selectedRestaurant, selectedOrder.bill_session_id);
+          }
+          if (!payments || payments.length === 0) {
+            payments = await getOrderPayments(selectedRestaurant, selectedOrder.id);
+          }
+          setOrderPayments(payments || []);
+        } catch (error) {
+          console.error('Erreur chargement paiements:', error);
+          setOrderPayments([]);
+        } finally {
+          setLoadingPayments(false);
+        }
+      };
+      fetchPayments();
+    } else {
+      setOrderPayments([]);
+    }
+  }, [selectedOrder, selectedRestaurant]);
 
   const dateRange = getDateRange(dateFilter.filter, dateFilter.customStart, dateFilter.customEnd);
 
@@ -20,17 +51,35 @@ export default function SalesHistory() {
     queryKey: ['orders', selectedRestaurant, dateRange.start, dateRange.end],
     queryFn: () => getOrders(selectedRestaurant, { start: dateRange.start, end: dateRange.end, limit: 500 }),
     enabled: !!selectedRestaurant,
+    refetchInterval: 30000, // Rafraîchir toutes les 30 secondes
   });
 
   const { data: payments = [] } = useQuery({
     queryKey: ['payments', selectedRestaurant, dateRange.start, dateRange.end],
     queryFn: () => getPayments(selectedRestaurant, { start: dateRange.start, end: dateRange.end }),
     enabled: !!selectedRestaurant,
+    refetchInterval: 30000,
+  });
+
+  // Stats de paiement par méthode (comme le mobile)
+  const { data: paymentStats = [] } = useQuery({
+    queryKey: ['payment-stats', selectedRestaurant, dateRange.start, dateRange.end],
+    queryFn: () => getPaymentStats(selectedRestaurant, dateRange.start, dateRange.end),
+    enabled: !!selectedRestaurant,
+    refetchInterval: 30000,
+  });
+
+  // Stats par type de commande (comme le mobile)
+  const { data: orderTypeStats = [] } = useQuery({
+    queryKey: ['order-type-stats', selectedRestaurant, dateRange.start, dateRange.end],
+    queryFn: () => getOrderTypeStats(selectedRestaurant, dateRange.start, dateRange.end),
+    enabled: !!selectedRestaurant,
+    refetchInterval: 30000,
   });
 
   if (!selectedRestaurant) return <p className="text-gray-500">Sélectionnez un restaurant</p>;
 
-  const orders = ordersData?.data || [];
+  const orders = useMemo(() => ordersData?.data || [], [ordersData]);
 
   // Filter by status
   const filteredOrders = statusFilter === 'all'
@@ -140,6 +189,71 @@ export default function SalesHistory() {
         </div>
       </div>
 
+      {/* Stats breakdown - Payment and Order Type */}
+      {(paymentStats.length > 0 || orderTypeStats.length > 0) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+          {/* Payment Stats */}
+          {paymentStats.length > 0 && (
+            <div className="bg-white rounded-lg border border-gray-200 p-4">
+              <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-indigo-600" />
+                Par mode de paiement
+              </h3>
+              <div className="space-y-2">
+                {paymentStats.map((stat, idx) => {
+                  const total = paymentStats.reduce((s, p) => s + (p.total || p.amount || 0), 0);
+                  const pct = total > 0 ? Math.round(((stat.total || stat.amount || 0) / total) * 100) : 0;
+                  return (
+                    <div key={idx} className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className={`w-3 h-3 rounded-full ${['bg-indigo-500', 'bg-green-500', 'bg-orange-500', 'bg-blue-500'][idx % 4]}`} />
+                        <span className="text-sm text-gray-700">{stat.payment_method || stat.method || 'Autre'}</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-sm font-bold">{formatCurrency(stat.total || stat.amount || 0)}</span>
+                        <span className="text-xs text-gray-400 ml-2">({pct}%)</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Order Type Stats */}
+          {orderTypeStats.length > 0 && (
+            <div className="bg-white rounded-lg border border-gray-200 p-4">
+              <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                <PieChart className="w-4 h-4 text-blue-600" />
+                Par type de commande
+              </h3>
+              <div className="space-y-2">
+                {orderTypeStats.map((stat, idx) => {
+                  const total = orderTypeStats.reduce((s, t) => s + (t.count || 0), 0);
+                  const pct = total > 0 ? Math.round(((stat.count || 0) / total) * 100) : 0;
+                  const typeLabel = stat.order_type === 'dine_in' ? 'Sur place' :
+                                    stat.order_type === 'takeaway' ? 'À emporter' :
+                                    stat.order_type === 'delivery' ? 'Livraison' :
+                                    stat.order_type || 'Autre';
+                  return (
+                    <div key={idx} className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className={`w-3 h-3 rounded-full ${['bg-blue-500', 'bg-yellow-500', 'bg-purple-500', 'bg-green-500'][idx % 4]}`} />
+                        <span className="text-sm text-gray-700">{typeLabel}</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-sm font-bold">{stat.count || 0}</span>
+                        <span className="text-xs text-gray-400 ml-2">({pct}%)</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Status filter */}
       <div className="flex gap-2 mb-4 flex-wrap">
         {[
@@ -185,9 +299,7 @@ export default function SalesHistory() {
                 {filteredOrders.map((o, i) => (
                   <tr key={o.id || i} className="hover:bg-gray-50">
                     <td className="px-4 py-3 text-sm whitespace-nowrap">
-                      {o.created_at ? new Date(o.created_at).toLocaleString('fr-FR', {
-                        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
-                      }) : '-'}
+                      {formatDate(o.created_at, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                     </td>
                     <td className="px-4 py-3 text-sm font-medium text-indigo-600">
                       #{o.order_number || o.id?.slice(0, 8) || i + 1}
@@ -247,7 +359,7 @@ export default function SalesHistory() {
               <div className="grid grid-cols-2 gap-4 mb-4">
                 <div className="flex items-center gap-2 text-sm">
                   <Clock className="w-4 h-4 text-gray-400" />
-                  <span>{selectedOrder.created_at ? new Date(selectedOrder.created_at).toLocaleString('fr-FR') : '-'}</span>
+                  <span>{formatDate(selectedOrder.created_at)}</span>
                 </div>
                 <div className="flex items-center gap-2 text-sm">
                   <MapPin className="w-4 h-4 text-gray-400" />
@@ -293,10 +405,6 @@ export default function SalesHistory() {
                 </h4>
                 <div className="bg-gray-50 rounded-lg p-3 space-y-2">
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-500">Mode de paiement</span>
-                    <span className="font-medium">{selectedOrder.payment_method || '-'}</span>
-                  </div>
-                  <div className="flex justify-between text-sm">
                     <span className="text-gray-500">Sous-total</span>
                     <span>{formatCurrency(selectedOrder.subtotal || selectedOrder.total_amount || selectedOrder.total)}</span>
                   </div>
@@ -317,6 +425,52 @@ export default function SalesHistory() {
                     <span className="font-bold text-lg">{formatCurrency(selectedOrder.total_amount || selectedOrder.total)}</span>
                   </div>
                 </div>
+
+                {/* Détail des paiements */}
+                {loadingPayments ? (
+                  <div className="mt-3 flex justify-center py-2">
+                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-indigo-600"></div>
+                  </div>
+                ) : orderPayments.length > 0 ? (
+                  <div className="mt-3">
+                    <p className="text-xs font-medium text-gray-500 mb-2 uppercase">Paiements effectués ({orderPayments.length})</p>
+                    <div className="space-y-2">
+                      {orderPayments.map((payment, idx) => (
+                        <div key={idx} className="flex items-center justify-between bg-green-50 rounded-lg p-2">
+                          <div className="flex items-center gap-2">
+                            <div className="w-6 h-6 rounded-full bg-green-100 flex items-center justify-center">
+                              <CreditCard className="w-3 h-3 text-green-600" />
+                            </div>
+                            <div>
+                              <p className="text-sm font-medium text-green-700">{payment.payment_method_name || payment.method || 'Paiement'}</p>
+                              <p className="text-xs text-gray-500">
+                                {formatDate(payment.created_at, { hour: '2-digit', minute: '2-digit' })}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="font-bold text-green-600">{formatCurrency(payment.amount)}</span>
+                        </div>
+                      ))}
+                      <div className="flex justify-between pt-2 border-t border-gray-200">
+                        <span className="text-sm text-gray-500">Total payé</span>
+                        <span className="font-bold text-green-600">
+                          {formatCurrency(orderPayments.reduce((s, p) => s + (p.amount || 0), 0))}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ) : selectedOrder.payment_method ? (
+                  <div className="mt-3">
+                    <p className="text-xs font-medium text-gray-500 mb-2 uppercase">Mode de paiement</p>
+                    <div className="flex items-center justify-between bg-green-50 rounded-lg p-2">
+                      <div className="flex items-center gap-2">
+                        <CreditCard className="w-4 h-4 text-green-600" />
+                        <span className="font-medium text-green-700">{selectedOrder.payment_method}</span>
+                      </div>
+                      <span className="font-bold text-green-600">{formatCurrency(selectedOrder.total_amount || selectedOrder.total)}</span>
+                    </div>
+                  </div>
+                ) : null}
               </div>
 
               {/* Notes */}

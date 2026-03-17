@@ -16,22 +16,45 @@ export const getServerUrl = async () => {
     // Si ConnectionManager est initialisé, l'utiliser
     if (ConnectionManager.isInitialized) {
       const url = ConnectionManager.getCurrentServerUrl();
-      if (url) return url;
+      if (url) {
+        console.log('[API] URL from ConnectionManager:', url);
+        return url;
+      }
     }
 
-    // Fallback: utiliser la config AsyncStorage
+    console.log('[API] ConnectionManager not ready, using fallback');
+
+    // Vérifier d'abord si on est en mode cloud
+    const cloudConfigStr = await AsyncStorage.getItem(STORAGE_KEYS.CLOUD_SERVER_URL);
+    const connectionMode = await AsyncStorage.getItem(STORAGE_KEYS.CONNECTION_MODE);
+    const forcedMode = await AsyncStorage.getItem(STORAGE_KEYS.FORCED_CONNECTION_MODE);
+
+    // En mode cloud, utiliser la config cloud
+    if (forcedMode === 'cloud' || connectionMode === 'cloud') {
+      if (cloudConfigStr) {
+        const cloudConfig = JSON.parse(cloudConfigStr);
+        if (cloudConfig.host) {
+          const protocol = cloudConfig.protocol || 'https';
+          // Le host peut déjà contenir le port (ex: 192.168.1.147:4000)
+          const url = `${protocol}://${cloudConfig.host}`;
+          console.log('[API] Fallback cloud URL:', url);
+          return url;
+        }
+      }
+    }
+
+    // Fallback: utiliser la config locale AsyncStorage
     const configStr = await AsyncStorage.getItem(STORAGE_KEYS.SERVER_CONFIG);
     let config = configStr ? JSON.parse(configStr) : DEFAULT_SERVER_CONFIG;
 
-    // Si l'IP stockée est ancienne, utiliser la config par défaut
-    if (config.host === '172.16.9.146' || config.host === '192.168.1.100' || config.host === '172.20.10.6') {
-      config = DEFAULT_SERVER_CONFIG;
-      // Mettre à jour le cache avec la nouvelle config
-      await AsyncStorage.setItem(STORAGE_KEYS.SERVER_CONFIG, JSON.stringify(config));
+    // Vérifier que le host n'est pas vide
+    if (!config.host) {
+      console.warn('[API] No server configured');
+      return null;
     }
 
     const protocol = config.protocol || 'http';
-    const host = config.host || DEFAULT_SERVER_CONFIG.host;
+    const host = config.host;
     const port = config.port || '3000';
 
     // En mode distant (HTTPS sur port 443), pas besoin d'ajouter le port
@@ -42,7 +65,7 @@ export const getServerUrl = async () => {
     return `${protocol}://${host}:${port}`;
   } catch (error) {
     console.error('Erreur lors de la récupération de l\'URL du serveur:', error);
-    return `http://${DEFAULT_SERVER_CONFIG.host}:3000`;
+    return null;
   }
 };
 
@@ -62,9 +85,29 @@ export const isRemoteMode = async () => {
 
 /**
  * Récupère le token JWT stocké
+ * Vérifie d'abord le token cloud, puis le token local
  */
 export const getAuthToken = async () => {
   try {
+    // Vérifier si on est en mode cloud (via ConnectionManager ou AsyncStorage)
+    let isCloud = ConnectionManager.isCloudMode();
+
+    // Si ConnectionManager n'est pas initialisé, vérifier AsyncStorage
+    if (!ConnectionManager.isInitialized) {
+      const connectionMode = await AsyncStorage.getItem(STORAGE_KEYS.CONNECTION_MODE);
+      const forcedMode = await AsyncStorage.getItem(STORAGE_KEYS.FORCED_CONNECTION_MODE);
+      isCloud = forcedMode === 'cloud' || connectionMode === 'cloud';
+    }
+
+    // En mode cloud, utiliser le token cloud
+    if (isCloud) {
+      const cloudToken = await AsyncStorage.getItem('@cloud_auth_token');
+      if (cloudToken) {
+        console.log('[API] Using cloud token');
+        return cloudToken;
+      }
+    }
+    // Sinon, utiliser le token local
     return await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
   } catch (error) {
     console.error('Erreur lors de la récupération du token:', error);
@@ -127,20 +170,21 @@ export const isTokenExpired = async () => {
  */
 export const fetchFromServer = async (endpoint, options = {}) => {
   let baseUrl = await getServerUrl();
-  const isCloudMode = ConnectionManager.isCloudMode();
 
-  // En mode cloud, préfixer l'endpoint avec /api/mobile si pas déjà fait
-  let finalEndpoint = endpoint;
-  if (isCloudMode && !endpoint.startsWith('/api/mobile') && !endpoint.startsWith('/health')) {
-    // Remplacer /api/ par /api/mobile/ pour les endpoints cloud
-    if (endpoint.startsWith('/api/')) {
-      finalEndpoint = endpoint.replace('/api/', '/api/mobile/');
-    } else {
-      finalEndpoint = `/api/mobile${endpoint}`;
-    }
+  // Vérifier que l'URL est disponible
+  if (!baseUrl) {
+    console.error('[API] No server URL available');
+    throw new Error('Serveur non configuré');
   }
 
+  const isCloudMode = ConnectionManager.isCloudMode();
+
+  // En mode cloud, les routes sont directement sur /api/ (cloudSync.js)
+  // Plus besoin de transformer en /api/mobile/
+  let finalEndpoint = endpoint;
+
   const url = `${baseUrl}${finalEndpoint}`;
+  console.log(`[API] ${options.method || 'GET'} ${url}`);
 
   try {
     // Récupérer le token JWT

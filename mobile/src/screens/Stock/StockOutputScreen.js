@@ -17,7 +17,7 @@ import {
   Platform,
   StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { Icon, Button, Card, Badge, Input } from '../../components/ui';
@@ -29,6 +29,7 @@ import { spacing, borderRadius, shadows } from '../../theme/spacing';
 import { fetchFromServer } from '../../utils/api';
 
 const StockOutputScreen = ({ navigation }) => {
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [ingredients, setIngredients] = useState([]);
@@ -281,7 +282,7 @@ const StockOutputScreen = ({ navigation }) => {
         <ScrollView
           ref={scrollViewRef}
           style={styles.content}
-          contentContainerStyle={styles.contentContainer}
+          contentContainerStyle={[styles.contentContainer, { paddingBottom: spacing.lg + insets.bottom }]}
           keyboardShouldPersistTaps="handled"
         >
           {/* Informations de sortie */}

@@ -1,18 +1,20 @@
 /**
  * Bouton de déconnexion universel
  * Permet de réinitialiser la configuration et retourner à l'écran de setup
+ * Compact sur petits écrans (icône seulement)
  */
 
 import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, Alert } from 'react-native';
+import { TouchableOpacity, Text, StyleSheet, Alert, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from '../utils/constants';
 import { clearAuthToken } from '../utils/api';
+import { Icon } from './ui';
 import colors from '../theme/colors';
 import typography from '../theme/typography';
-import { isSmallScreen } from '../utils/responsive';
+import { isCompactHeader } from '../utils/responsive';
 
-const LogoutButton = ({ onLogout }) => {
+const LogoutButton = ({ onLogout, compact = isCompactHeader }) => {
   const handleLogout = () => {
     Alert.alert(
       'Déconnecter la tablette',
@@ -56,25 +58,45 @@ const LogoutButton = ({ onLogout }) => {
     );
   };
 
+  // Mode compact: icône avec fond
+  if (compact) {
+    return (
+      <TouchableOpacity style={styles.compactButton} onPress={handleLogout}>
+        <Icon name="logOut" size={18} color={colors.textWhite} />
+      </TouchableOpacity>
+    );
+  }
+
   return (
     <TouchableOpacity style={styles.button} onPress={handleLogout}>
-      <Text style={styles.buttonText}>🔓 Déconnecter</Text>
+      <Icon name="logOut" size={16} color={colors.textWhite} />
+      <Text style={styles.buttonText}>Déconnecter</Text>
     </TouchableOpacity>
   );
 };
 
 const styles = StyleSheet.create({
   button: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     backgroundColor: colors.error,
-    paddingHorizontal: isSmallScreen ? 8 : 16,
-    paddingVertical: isSmallScreen ? 4 : 8,
-    borderRadius: isSmallScreen ? 6 : 8,
-    marginRight: isSmallScreen ? 6 : 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  compactButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 8,
+    backgroundColor: colors.error,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   buttonText: {
     ...typography.button,
     color: colors.textWhite,
-    fontSize: isSmallScreen ? 10 : 14,
+    fontSize: 14,
   },
 });
 

@@ -15,7 +15,7 @@ import {
   Modal,
   StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import SocketService from '../../services/SocketService';
@@ -29,12 +29,12 @@ import { fetchFromServer } from '../../utils/api';
 import { isSmallScreen } from '../../utils/responsive';
 
 const MOVEMENT_TYPES = [
-  { key: 'all', label: 'Tous', icon: 'list', color: colors.textSecondary },
-  { key: 'purchase', label: 'Achats', icon: 'download', color: colors.success },
-  { key: 'output', label: 'Sorties', icon: 'upload', color: colors.warning },
-  { key: 'usage', label: 'Utilisations', icon: 'activity', color: colors.primary },
-  { key: 'waste', label: 'Pertes', icon: 'trash', color: colors.error },
-  { key: 'adjustment', label: 'Ajustements', icon: 'edit', color: colors.info },
+  { key: 'all', label: 'Tous', icon: 'list', color: colors.primary, bgColor: colors.primaryBg },
+  { key: 'purchase', label: 'Achats', icon: 'download', color: colors.success, bgColor: colors.successBg },
+  { key: 'output', label: 'Sorties', icon: 'upload', color: colors.warning, bgColor: colors.warningBg },
+  { key: 'usage', label: 'Utilisations', icon: 'activity', color: colors.accent, bgColor: colors.accentBg },
+  { key: 'waste', label: 'Pertes', icon: 'trash', color: colors.error, bgColor: colors.errorBg },
+  { key: 'adjustment', label: 'Ajustements', icon: 'edit', color: colors.info, bgColor: colors.infoBg },
 ];
 
 const PERIODS = [
@@ -46,6 +46,7 @@ const PERIODS = [
 
 const StockMovementsScreen = ({ navigation }) => {
   const currency = useCurrency();
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [movements, setMovements] = useState([]);
@@ -77,6 +78,9 @@ const StockMovementsScreen = ({ navigation }) => {
 
     return () => {
       SocketService.off('stock_updated', handleStockUpdated);
+      SocketService.off('stock_movement', handleStockUpdated);
+      SocketService.off('stock_purchase', handleStockUpdated);
+      SocketService.off('stock_waste', handleStockUpdated);
     };
   }, []);
 
@@ -86,6 +90,9 @@ const StockMovementsScreen = ({ navigation }) => {
 
   const setupListeners = () => {
     SocketService.on('stock_updated', handleStockUpdated);
+    SocketService.on('stock_movement', handleStockUpdated);
+    SocketService.on('stock_purchase', handleStockUpdated);
+    SocketService.on('stock_waste', handleStockUpdated);
   };
 
   const handleStockUpdated = () => {
@@ -639,6 +646,7 @@ const StockMovementsScreen = ({ navigation }) => {
             key={type.key}
             style={[
               styles.filterChip,
+              { backgroundColor: type.bgColor, borderColor: type.color },
               selectedType === type.key && { backgroundColor: type.color, borderColor: type.color }
             ]}
             onPress={() => setSelectedType(type.key)}
@@ -650,6 +658,7 @@ const StockMovementsScreen = ({ navigation }) => {
             />
             <Text style={[
               styles.filterText,
+              { color: type.color },
               selectedType === type.key && styles.filterTextActive
             ]}>
               {type.label}
@@ -682,7 +691,7 @@ const StockMovementsScreen = ({ navigation }) => {
         data={groupMovementsByDate().slice(0, Math.ceil(displayCount / 10))}
         keyExtractor={([date]) => date}
         renderItem={renderDateGroup}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom: spacing.lg + insets.bottom }]}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
@@ -846,28 +855,27 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
-    maxHeight: 56,
   },
   filterContent: {
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.lg,
+    alignItems: 'center',
   },
   filterChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
     borderRadius: borderRadius.full,
-    backgroundColor: colors.background,
-    borderWidth: 1.5,
-    borderColor: colors.border,
+    borderWidth: 2,
     marginRight: spacing.sm,
-    gap: spacing.xs,
+    gap: spacing.sm,
+    minHeight: 44,
   },
   filterText: {
     ...typography.caption,
-    color: colors.textSecondary,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   filterTextActive: {
     color: '#FFF',

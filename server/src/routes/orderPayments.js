@@ -7,6 +7,25 @@ const router = express.Router();
 
 module.exports = function(db, { authenticate }) {
 
+  // Récupérer tous les paiements (avec filtres optionnels)
+  router.get('/', authenticate, (req, res) => {
+    try {
+      const { start, end } = req.query;
+      let payments;
+
+      if (start && end) {
+        payments = db.getOrderPaymentsByPeriod(parseInt(start), parseInt(end));
+      } else {
+        payments = db.getAllOrderPayments();
+      }
+
+      res.json({ success: true, data: payments || [] });
+    } catch (error) {
+      console.error('Erreur récupération paiements:', error);
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
   // Créer un paiement pour une commande
   router.post('/', authenticate, (req, res) => {
     try {

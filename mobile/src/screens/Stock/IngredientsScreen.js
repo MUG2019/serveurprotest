@@ -18,7 +18,7 @@ import {
   ScrollView,
   StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import SocketService from '../../services/SocketService';
@@ -50,6 +50,7 @@ const CATEGORIES = CATEGORIES_CONFIG.map(c => c.name);
 
 const IngredientsScreen = ({ navigation }) => {
   const currency = useCurrency();
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [ingredients, setIngredients] = useState([]);
@@ -86,6 +87,9 @@ const IngredientsScreen = ({ navigation }) => {
 
     return () => {
       SocketService.off('stock_updated', handleStockUpdated);
+      SocketService.off('stock_movement', handleStockUpdated);
+      SocketService.off('ingredient_created', handleStockUpdated);
+      SocketService.off('ingredient_updated', handleStockUpdated);
     };
   }, []);
 
@@ -95,6 +99,9 @@ const IngredientsScreen = ({ navigation }) => {
 
   const setupListeners = () => {
     SocketService.on('stock_updated', handleStockUpdated);
+    SocketService.on('stock_movement', handleStockUpdated);
+    SocketService.on('ingredient_created', handleStockUpdated);
+    SocketService.on('ingredient_updated', handleStockUpdated);
   };
 
   const handleStockUpdated = () => {
@@ -565,7 +572,7 @@ const IngredientsScreen = ({ navigation }) => {
         data={filteredIngredients}
         keyExtractor={(item) => item.id}
         renderItem={renderIngredient}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom: spacing.lg + insets.bottom }]}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }

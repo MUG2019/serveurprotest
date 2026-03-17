@@ -5,7 +5,9 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js"
+    "dev": "nodemon src/server.js",
+    "dev:auto": "../scripts/update-ip.sh && nodemon src/server.js",
+    "start:auto": "../scripts/update-ip.sh && node src/server.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -13,6 +15,7 @@
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^4.18.2",
+    "express-rate-limit": "^7.1.5",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.0.2",
     "node-machine-id": "^1.1.12",

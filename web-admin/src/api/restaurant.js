@@ -1,85 +1,15 @@
 import client from './client';
 
-// Factory pour créer des fonctions CRUD par entité
-function createCRUD(entity) {
-  return {
-    getAll: (restaurantId) =>
-      client.get(`/r/${restaurantId}/${entity}`).then((r) => r.data.data),
-    getById: (restaurantId, id) =>
-      client.get(`/r/${restaurantId}/${entity}/${id}`).then((r) => r.data.data),
-    create: (restaurantId, data) =>
-      client.post(`/r/${restaurantId}/${entity}`, data).then((r) => r.data.data),
-    update: (restaurantId, id, data) =>
-      client.put(`/r/${restaurantId}/${entity}/${id}`, data).then((r) => r.data.data),
-    remove: (restaurantId, id) =>
-      client.delete(`/r/${restaurantId}/${entity}/${id}`).then((r) => r.data),
-  };
-}
+// =====================================================
+// API UNIFIÉE - MÊMES ENDPOINTS QUE LE MOBILE
+// Le restaurantId n'est plus nécessaire dans l'URL car il est
+// extrait du token JWT par le middleware cloudAuth du serveur
+// =====================================================
 
-export const menuAPI = createCRUD('menu');
-export const categoriesAPI = createCRUD('categories');
-export const usersAPI = createCRUD('users');
-export const zonesAPI = createCRUD('zones');
-export const tablesAPI = createCRUD('tables');
-export const paymentMethodsAPI = createCRUD('payment-methods');
-export const expenseCategoriesAPI = createCRUD('expense-categories');
-export const expensesAPI = createCRUD('expenses');
-export const stockAPI = createCRUD('stock');
-export const modifierGroupsAPI = createCRUD('modifier-groups');
-export const modifiersAPI = createCRUD('modifiers');
-export const allergensAPI = createCRUD('allergens');
+// =====================================================
+// COMMANDES
+// =====================================================
 
-export const getStats = (restaurantId) =>
-  client.get(`/r/${restaurantId}/stats`).then((r) => r.data.data);
-
-export const getSettings = (restaurantId) =>
-  client.get(`/r/${restaurantId}/settings`).then((r) => r.data.data);
-
-export const updateSettings = (restaurantId, data) =>
-  client.put(`/r/${restaurantId}/settings`, data).then((r) => r.data.data);
-
-export const getAuditLogs = (restaurantId) =>
-  client.get(`/r/${restaurantId}/audit-logs`).then((r) => r.data.data);
-
-export const getCashMovements = (restaurantId) =>
-  client.get(`/r/${restaurantId}/cash-movements`).then((r) => r.data.data);
-
-export const getSyncStatus = (restaurantId) =>
-  client.get(`/r/${restaurantId}/sync-status`).then((r) => r.data.data);
-
-// Stock Purchases (lecture seule)
-export const getStockPurchases = (restaurantId) =>
-  client.get(`/r/${restaurantId}/stock-purchases`).then((r) => r.data.data);
-
-export const getStockPurchaseById = (restaurantId, id) =>
-  client.get(`/r/${restaurantId}/stock-purchases/${id}`).then((r) => r.data.data);
-
-export const getStockPurchaseItems = (restaurantId, purchaseId = null) => {
-  const url = purchaseId
-    ? `/r/${restaurantId}/stock-purchase-items?purchase_id=${purchaseId}`
-    : `/r/${restaurantId}/stock-purchase-items`;
-  return client.get(url).then((r) => r.data.data);
-};
-
-// Stock Outputs (lecture seule)
-export const getStockOutputs = (restaurantId) =>
-  client.get(`/r/${restaurantId}/stock-outputs`).then((r) => r.data.data);
-
-export const getStockOutputById = (restaurantId, id) =>
-  client.get(`/r/${restaurantId}/stock-outputs/${id}`).then((r) => r.data.data);
-
-export const getStockOutputItems = (restaurantId, outputId = null) => {
-  const url = outputId
-    ? `/r/${restaurantId}/stock-output-items?output_id=${outputId}`
-    : `/r/${restaurantId}/stock-output-items`;
-  return client.get(url).then((r) => r.data.data);
-};
-
-// Dashboard avec stats du jour
-export const getDashboard = (restaurantId) =>
-  client.get(`/r/${restaurantId}/dashboard`).then((r) => r.data.data);
-
-// Orders avec filtres
 export const getOrders = (restaurantId, { start, end, status, limit = 100, offset = 0 } = {}) => {
   const params = new URLSearchParams();
   if (start) params.append('start', start);
@@ -87,218 +17,564 @@ export const getOrders = (restaurantId, { start, end, status, limit = 100, offse
   if (status) params.append('status', status);
   params.append('limit', limit);
   params.append('offset', offset);
-  return client.get(`/r/${restaurantId}/orders?${params}`).then((r) => r.data);
+  return client.get(`/orders?${params}`).then((r) => r.data);
 };
 
-export const getOrderById = (restaurantId, id) =>
-  client.get(`/r/${restaurantId}/orders/${id}`).then((r) => r.data.data);
+export const getActiveOrders = () =>
+  client.get(`/orders/active`).then((r) => r.data.data || r.data || []);
 
-// Bill Sessions
+export const getOrderById = (restaurantId, id) =>
+  client.get(`/orders/${id}`).then((r) => r.data.data || r.data);
+
+export const updateOrderStatus = (restaurantId, id, status) =>
+  client.patch(`/orders/${id}/status`, { status }).then((r) => r.data);
+
+export const cancelOrder = (restaurantId, id) =>
+  client.patch(`/orders/${id}/cancel`).then((r) => r.data);
+
+export const getOrderPayments = (restaurantId, orderId) =>
+  client.get(`/orders/${orderId}/payments`).then((r) => r.data.data || r.data || []);
+
+// =====================================================
+// SESSIONS DE FACTURATION
+// =====================================================
+
 export const getBillSessions = (restaurantId, { start, end, status } = {}) => {
   const params = new URLSearchParams();
   if (start) params.append('start', start);
   if (end) params.append('end', end);
   if (status) params.append('status', status);
-  return client.get(`/r/${restaurantId}/bill-sessions?${params}`).then((r) => r.data.data);
+  return client.get(`/bill-sessions?${params}`).then((r) => r.data.data || r.data || []);
 };
 
 export const getBillSessionById = (restaurantId, id) =>
-  client.get(`/r/${restaurantId}/bill-sessions/${id}`).then((r) => r.data.data);
+  client.get(`/bill-sessions/${id}`).then((r) => r.data.data || r.data);
 
-// Payments
+export const getBillSessionByTable = (tableName) =>
+  client.get(`/bill-sessions/table/${encodeURIComponent(tableName)}`).then((r) => r.data.data || r.data);
+
+export const getBillSessionPayments = (restaurantId, sessionId) =>
+  client.get(`/bill-sessions/${sessionId}/payments`).then((r) => r.data.data || r.data || []);
+
+// =====================================================
+// PAIEMENTS
+// =====================================================
+
 export const getPayments = (restaurantId, { start, end } = {}) => {
   const params = new URLSearchParams();
   if (start) params.append('start', start);
   if (end) params.append('end', end);
-  return client.get(`/r/${restaurantId}/payments?${params}`).then((r) => r.data.data);
+  return client.get(`/order-payments?${params}`).then((r) => r.data.data || r.data || []);
 };
 
-// Sales Report
-export const getSalesReport = (restaurantId, { start, end, groupBy = 'day' }) =>
-  client.get(`/r/${restaurantId}/sales-report?start=${start}&end=${end}&groupBy=${groupBy}`).then((r) => r.data.data);
+export const createOrderPayment = (restaurantId, data) =>
+  client.post(`/order-payments`, data).then((r) => r.data.data || r.data);
 
-// Staff Performance
-export const getStaffPerformance = (restaurantId, { start, end }) =>
-  client.get(`/r/${restaurantId}/staff-performance?start=${start}&end=${end}`).then((r) => r.data.data);
+// =====================================================
+// STATISTIQUES
+// =====================================================
 
-// Alerts
-export const getAlerts = (restaurantId, { is_read, severity, type } = {}) => {
-  const params = new URLSearchParams();
-  if (is_read !== undefined) params.append('is_read', is_read);
-  if (severity) params.append('severity', severity);
-  if (type) params.append('type', type);
-  const query = params.toString();
-  return client.get(`/r/${restaurantId}/alerts${query ? '?' + query : ''}`).then((r) => r.data.data);
-};
+export const getStats = (restaurantId) =>
+  client.get(`/stats/daily`).then((r) => r.data.data || r.data);
 
-export const markAlertAsRead = (restaurantId, alertId) =>
-  client.put(`/r/${restaurantId}/alerts/${alertId}/read`).then((r) => r.data);
+export const getDashboard = (restaurantId) =>
+  client.get(`/stats/dashboard`).then((r) => r.data.data || r.data);
 
-export const markAllAlertsAsRead = async (restaurantId) => {
-  const alerts = await getAlerts(restaurantId, { is_read: 0 });
-  await Promise.all(alerts.map(alert => markAlertAsRead(restaurantId, alert.id)));
-  return { success: true };
-};
-
-// Connected Devices
-export const getConnectedDevices = (restaurantId) =>
-  client.get(`/r/${restaurantId}/connected-devices`).then((r) => r.data.data);
-
-// Tips
-export const getTips = (restaurantId, { start, end } = {}) => {
+export const getFilteredStats = (restaurantId, start, end) => {
   const params = new URLSearchParams();
   if (start) params.append('start', start);
   if (end) params.append('end', end);
-  return client.get(`/r/${restaurantId}/tips?${params}`).then((r) => r.data.data);
+  return client.get(`/stats/filtered?${params}`).then((r) => r.data.data || r.data);
 };
 
-// Reservations
-export const getReservations = (restaurantId, { start, end, status } = {}) => {
+export const getPaymentStats = (restaurantId, start, end) => {
+  const params = new URLSearchParams();
+  if (start) params.append('start', start);
+  if (end) params.append('end', end);
+  return client.get(`/stats/payment-stats?${params}`).then((r) => r.data.data || r.data);
+};
+
+export const getOrderTypeStats = (restaurantId, start, end) => {
+  const params = new URLSearchParams();
+  if (start) params.append('start', start);
+  if (end) params.append('end', end);
+  return client.get(`/stats/order-type-stats?${params}`).then((r) => r.data.data || r.data);
+};
+
+export const getFinanceReport = (restaurantId, start, end) => {
+  const params = new URLSearchParams();
+  if (start) params.append('start', start);
+  if (end) params.append('end', end);
+  return client.get(`/stats/finance/report?${params}`).then((r) => r.data.data || r.data);
+};
+
+export const getStaffPerformance = (restaurantId, start, end) => {
+  const params = new URLSearchParams();
+  if (start) params.append('start', start);
+  if (end) params.append('end', end);
+  return client.get(`/stats/staff-performance?${params}`).then((r) => r.data.data || r.data);
+};
+
+export const getTopItems = (restaurantId, limit = 10, start, end) => {
+  const params = new URLSearchParams();
+  params.append('limit', limit);
+  if (start) params.append('start', start);
+  if (end) params.append('end', end);
+  return client.get(`/stats/top-items?${params}`).then((r) => r.data.data || r.data);
+};
+
+// =====================================================
+// CAISSE
+// =====================================================
+
+export const getCashBalance = (restaurantId) =>
+  client.get(`/cash/balance`).then((r) => r.data.data || r.data);
+
+export const getCashMovements = (restaurantId, limit = 500) =>
+  client.get(`/cash/movements?limit=${limit}`).then((r) => r.data.data || r.data || []);
+
+export const createCashMovement = (restaurantId, data) =>
+  client.post(`/cash/movements`, data).then((r) => r.data.data || r.data);
+
+export const transferToStockCash = (restaurantId, data) =>
+  client.post(`/cash/transfer-to-stock`, data).then((r) => r.data.data || r.data);
+
+export const getStockCashData = (restaurantId) =>
+  client.get(`/stock/cash`).then((r) => r.data.data || r.data).catch(() => ({ balance: 0, movements: [] }));
+
+// =====================================================
+// TABLES
+// =====================================================
+
+export const tablesAPI = {
+  getAll: (restaurantId) => client.get(`/tables`).then((r) => r.data.data || r.data || []),
+  getById: (restaurantId, id) => client.get(`/tables/${id}`).then((r) => r.data.data || r.data),
+  create: (restaurantId, data) => client.post(`/tables`, data).then((r) => r.data.data || r.data),
+  update: (restaurantId, id, data) => client.put(`/tables/${id}`, data).then((r) => r.data.data || r.data),
+  remove: (restaurantId, id) => client.delete(`/tables/${id}`).then((r) => r.data),
+};
+
+export const updateTableStatus = (restaurantId, tableId, status) =>
+  client.patch(`/tables/${tableId}/status`, { status }).then((r) => r.data.data || r.data);
+
+export const resetAllTables = (restaurantId) =>
+  client.post(`/tables/reset`).then((r) => r.data.data || r.data);
+
+export const getTableByName = (tableName) =>
+  client.get(`/tables/by-name/${encodeURIComponent(tableName)}`).then((r) => r.data.data || r.data);
+
+// =====================================================
+// ZONES
+// =====================================================
+
+export const zonesAPI = {
+  getAll: (restaurantId) => client.get(`/zones`).then((r) => r.data.data || r.data || []),
+  getById: (restaurantId, id) => client.get(`/zones/${id}`).then((r) => r.data.data || r.data),
+  create: (restaurantId, data) => client.post(`/zones`, data).then((r) => r.data.data || r.data),
+  update: (restaurantId, id, data) => client.put(`/zones/${id}`, data).then((r) => r.data.data || r.data),
+  remove: (restaurantId, id) => client.delete(`/zones/${id}`).then((r) => r.data),
+};
+
+// =====================================================
+// MENU
+// =====================================================
+
+export const menuAPI = {
+  getAll: (restaurantId) => client.get(`/menu`).then((r) => r.data.data || r.data || []),
+  getById: (restaurantId, id) => client.get(`/menu/${id}`).then((r) => r.data.data || r.data),
+  getWithModifiers: (restaurantId, id) => client.get(`/menu/${id}/with-modifiers`).then((r) => r.data.data || r.data),
+  create: (restaurantId, data) => client.post(`/menu`, data).then((r) => r.data.data || r.data),
+  update: (restaurantId, id, data) => client.put(`/menu/${id}`, data).then((r) => r.data.data || r.data),
+  updateStock: (restaurantId, id, data) => client.put(`/menu/${id}/stock`, data).then((r) => r.data.data || r.data),
+  remove: (restaurantId, id) => client.delete(`/menu/${id}`).then((r) => r.data),
+};
+
+// =====================================================
+// CATEGORIES
+// =====================================================
+
+export const categoriesAPI = {
+  getAll: (restaurantId) => client.get(`/categories`).then((r) => r.data.data || r.data || []),
+  getById: (restaurantId, id) => client.get(`/categories/${id}`).then((r) => r.data.data || r.data),
+  create: (restaurantId, data) => client.post(`/categories`, data).then((r) => r.data.data || r.data),
+  update: (restaurantId, id, data) => client.put(`/categories/${id}`, data).then((r) => r.data.data || r.data),
+  remove: (restaurantId, id) => client.delete(`/categories/${id}`).then((r) => r.data),
+};
+
+// =====================================================
+// UTILISATEURS
+// =====================================================
+
+export const usersAPI = {
+  getAll: (restaurantId) => client.get(`/users`).then((r) => r.data.data || r.data || []),
+  getById: (restaurantId, id) => client.get(`/users/${id}`).then((r) => r.data.data || r.data),
+  create: (restaurantId, data) => client.post(`/users`, data).then((r) => r.data.data || r.data),
+  update: (restaurantId, id, data) => client.put(`/users/${id}`, data).then((r) => r.data.data || r.data),
+  remove: (restaurantId, id) => client.delete(`/users/${id}`).then((r) => r.data),
+};
+
+// =====================================================
+// MODES DE PAIEMENT
+// =====================================================
+
+export const paymentMethodsAPI = {
+  getAll: (restaurantId, includeInactive = false) =>
+    client.get(`/payment-methods${includeInactive ? '?includeInactive=true' : ''}`).then((r) => r.data.data || r.data || []),
+  getById: (restaurantId, id) => client.get(`/payment-methods/${id}`).then((r) => r.data.data || r.data),
+  create: (restaurantId, data) => client.post(`/payment-methods`, data).then((r) => r.data.data || r.data),
+  update: (restaurantId, id, data) => client.put(`/payment-methods/${id}`, data).then((r) => r.data.data || r.data),
+  remove: (restaurantId, id) => client.delete(`/payment-methods/${id}`).then((r) => r.data),
+};
+
+// =====================================================
+// DEPENSES
+// =====================================================
+
+export const expensesAPI = {
+  getAll: (restaurantId, limit = 100) => client.get(`/expenses?limit=${limit}`).then((r) => r.data.data || r.data || []),
+  getById: (restaurantId, id) => client.get(`/expenses/${id}`).then((r) => r.data.data || r.data),
+  create: (restaurantId, data) => client.post(`/expenses`, data).then((r) => r.data.data || r.data),
+  update: (restaurantId, id, data) => client.put(`/expenses/${id}`, data).then((r) => r.data.data || r.data),
+  remove: (restaurantId, id) => client.delete(`/expenses/${id}`).then((r) => r.data),
+  getStats: (restaurantId) => client.get(`/expenses/stats`).then((r) => r.data.data || r.data),
+};
+
+export const expenseCategoriesAPI = {
+  getAll: (restaurantId) => client.get(`/expense-categories`).then((r) => r.data.data || r.data || []),
+  getById: (restaurantId, id) => client.get(`/expense-categories/${id}`).then((r) => r.data.data || r.data),
+  create: (restaurantId, data) => client.post(`/expense-categories`, data).then((r) => r.data.data || r.data),
+  update: (restaurantId, id, data) => client.put(`/expense-categories/${id}`, data).then((r) => r.data.data || r.data),
+  remove: (restaurantId, id) => client.delete(`/expense-categories/${id}`).then((r) => r.data),
+};
+
+// =====================================================
+// STOCK - GENERAL
+// =====================================================
+
+export const getStockStats = (restaurantId) =>
+  client.get(`/stock/stats`).then((r) => r.data.data || r.data || {});
+
+export const getLowStock = (restaurantId) =>
+  client.get(`/stock/low-stock`).then((r) => r.data.data || r.data || []);
+
+export const stockAPI = {
+  getAll: (restaurantId) => client.get(`/stock/ingredients`).then((r) => r.data.data || r.data || []),
+  getById: (restaurantId, id) => client.get(`/stock/ingredients/${id}`).then((r) => r.data.data || r.data),
+  create: (restaurantId, data) => client.post(`/stock/ingredients`, data).then((r) => r.data.data || r.data),
+  update: (restaurantId, id, data) => client.put(`/stock/ingredients/${id}`, data).then((r) => r.data.data || r.data),
+  remove: (restaurantId, id) => client.delete(`/stock/ingredients/${id}`).then((r) => r.data),
+};
+
+// =====================================================
+// STOCK - INGREDIENTS
+// =====================================================
+
+export const getIngredients = (restaurantId) =>
+  client.get(`/stock/ingredients`).then((r) => r.data.data || r.data || []);
+
+export const getIngredientMovements = (restaurantId, ingredientId, limit = 50) =>
+  client.get(`/stock/ingredients/${ingredientId}/movements?limit=${limit}`).then((r) => r.data.data || r.data || []);
+
+export const getIngredientPurchases = (restaurantId, ingredientId, limit = 20) =>
+  client.get(`/stock/ingredients/${ingredientId}/purchases?limit=${limit}`).then((r) => r.data.data || r.data || []);
+
+export const getIngredientOutputs = (restaurantId, ingredientId, limit = 20) =>
+  client.get(`/stock/ingredients/${ingredientId}/outputs?limit=${limit}`).then((r) => r.data.data || r.data || []);
+
+export const getIngredientPriceHistory = (restaurantId, ingredientId) =>
+  client.get(`/stock/ingredients/${ingredientId}/price-history`).then((r) => r.data.data || r.data || []);
+
+// =====================================================
+// STOCK - MOUVEMENTS
+// =====================================================
+
+export const getStockMovements = (restaurantId, limit = 500) =>
+  client.get(`/stock/movements?limit=${limit}`).then((r) => r.data.data || r.data || []);
+
+// =====================================================
+// STOCK - ACHATS
+// =====================================================
+
+export const getStockPurchases = (restaurantId, { start, end, status } = {}) => {
   const params = new URLSearchParams();
   if (start) params.append('start', start);
   if (end) params.append('end', end);
   if (status) params.append('status', status);
-  return client.get(`/r/${restaurantId}/reservations?${params}`).then((r) => r.data.data);
+  const query = params.toString() ? `?${params}` : '';
+  return client.get(`/stock/purchases${query}`).then((r) => r.data.data || r.data || []);
 };
 
-export const reservationsAPI = createCRUD('reservations');
+export const getStockPurchaseById = (restaurantId, id) =>
+  client.get(`/stock/purchases/${id}`).then((r) => r.data.data || r.data);
 
-// Cash Movements avec filtres
-export const getCashMovementsFiltered = (restaurantId, { start, end, type } = {}) => {
-  // Pour l'instant, récupérer tout et filtrer côté client
-  // Le backend peut être étendu plus tard pour supporter les filtres
-  return getCashMovements(restaurantId);
+export const createStockPurchase = (restaurantId, data) =>
+  client.post(`/stock/purchases`, data).then((r) => r.data.data || r.data);
+
+export const deleteStockPurchase = (restaurantId, id) =>
+  client.delete(`/stock/purchases/${id}`).then((r) => r.data);
+
+export const payStockPurchase = (restaurantId, id, data) =>
+  client.post(`/stock/purchases/${id}/pay`, data).then((r) => r.data.data || r.data);
+
+// =====================================================
+// STOCK - SORTIES
+// =====================================================
+
+export const getStockOutputs = (restaurantId, { start, end, status } = {}) => {
+  const params = new URLSearchParams();
+  if (start) params.append('start', start);
+  if (end) params.append('end', end);
+  if (status) params.append('status', status);
+  const query = params.toString() ? `?${params}` : '';
+  return client.get(`/stock/outputs${query}`).then((r) => r.data.data || r.data || []);
 };
 
-// Expenses avec filtres (côté client pour l'instant)
-export const getExpensesFiltered = (restaurantId, { start, end, category_id } = {}) => {
-  return expensesAPI.getAll(restaurantId);
-};
+export const getStockOutputById = (restaurantId, id) =>
+  client.get(`/stock/outputs/${id}`).then((r) => r.data.data || r.data);
 
-// ==================== STOCK AUDIT API (lecture seule) ====================
+export const createStockOutput = (restaurantId, data) =>
+  client.post(`/stock/outputs`, data).then((r) => r.data.data || r.data);
 
-// Caisse stock
-export const getStockCashData = (restaurantId) =>
-  client.get(`/stock/cash?restaurant_id=${restaurantId}`).then((r) => r.data.data);
+export const cancelStockOutput = (restaurantId, id) =>
+  client.post(`/stock/outputs/${id}/cancel`).then((r) => r.data.data || r.data);
+
+// =====================================================
+// STOCK - CAISSE STOCK
+// =====================================================
+
+export const getStockCash = (restaurantId) =>
+  client.get(`/stock/cash`).then((r) => r.data.data || r.data);
 
 export const getStockCashMovements = (restaurantId) =>
-  client.get(`/stock/cash/movements?restaurant_id=${restaurantId}`).then((r) => r.data.data);
+  client.get(`/stock/cash/movements`).then((r) => r.data.data || r.data || []);
 
-// Fournisseurs
+export const createStockCashMovement = (restaurantId, data) =>
+  client.post(`/stock/cash/movement`, data).then((r) => r.data.data || r.data);
+
+// =====================================================
+// STOCK - FOURNISSEURS
+// =====================================================
+
+export const suppliersAPI = {
+  getAll: (restaurantId) => client.get(`/stock/suppliers`).then((r) => r.data.data || r.data || []),
+  getById: (restaurantId, id) => client.get(`/stock/suppliers/${id}`).then((r) => r.data.data || r.data),
+  create: (restaurantId, data) => client.post(`/stock/suppliers`, data).then((r) => r.data.data || r.data),
+  update: (restaurantId, id, data) => client.put(`/stock/suppliers/${id}`, data).then((r) => r.data.data || r.data),
+  remove: (restaurantId, id) => client.delete(`/stock/suppliers/${id}`).then((r) => r.data),
+  getScorecard: (restaurantId, id) => client.get(`/stock/suppliers/${id}/scorecard`).then((r) => r.data.data || r.data),
+  getEvaluations: (restaurantId, id) => client.get(`/stock/suppliers/${id}/evaluations`).then((r) => r.data.data || r.data || []),
+  addEvaluation: (restaurantId, id, data) => client.post(`/stock/suppliers/${id}/evaluations`, data).then((r) => r.data.data || r.data),
+};
+
 export const getStockSuppliers = (restaurantId) =>
-  client.get(`/stock/suppliers?restaurant_id=${restaurantId}`).then((r) => r.data.data);
+  client.get(`/stock/suppliers`).then((r) => r.data.data || r.data || []);
 
-// Pertes
+// =====================================================
+// STOCK - DECHETS
+// =====================================================
+
 export const getStockWaste = (restaurantId) =>
-  client.get(`/stock/waste?restaurant_id=${restaurantId}`).then((r) => r.data.data);
+  client.get(`/stock/waste`).then((r) => r.data.data || r.data || []);
 
-export const getStockWasteStats = (restaurantId) =>
-  client.get(`/stock/waste/stats?restaurant_id=${restaurantId}`).then((r) => r.data.data);
+// =====================================================
+// STOCK - INVENTAIRES
+// =====================================================
 
-// Mouvements de stock
-export const getStockMovements = (restaurantId, limit = 500) =>
-  client.get(`/stock/movements?restaurant_id=${restaurantId}&limit=${limit}`).then((r) => r.data.data);
+export const getStockInventories = (restaurantId) =>
+  client.get(`/stock/inventories`).then((r) => r.data.data || r.data || []);
 
-// Stats stock
-export const getStockStats = (restaurantId) =>
-  client.get(`/stock/stats?restaurant_id=${restaurantId}`).then((r) => r.data.data);
+export const createStockInventory = (restaurantId, data) =>
+  client.post(`/stock/inventory`, data).then((r) => r.data.data || r.data);
 
-// Alertes stock
-export const getStockAlerts = (restaurantId) =>
-  client.get(`/stock/alerts?restaurant_id=${restaurantId}`).then((r) => r.data.data);
+export const getInventorySession = (restaurantId, sessionId) =>
+  client.get(`/stock/inventory-sessions/${sessionId}`).then((r) => r.data.data || r.data);
 
-// Sessions d'inventaire
-export const getInventorySessions = (restaurantId) =>
-  client.get(`/stock/inventory-sessions?restaurant_id=${restaurantId}`).then((r) => r.data.data);
+export const completeInventorySession = (restaurantId, sessionId) =>
+  client.post(`/stock/inventory-sessions/${sessionId}/complete`).then((r) => r.data.data || r.data);
 
-// Lots expiration
-export const getExpiringBatches = (restaurantId) =>
-  client.get(`/stock/batches/expiring?restaurant_id=${restaurantId}`).then((r) => r.data.data);
+// =====================================================
+// STOCK - ENTREES
+// =====================================================
 
-// Transfert caisse admin -> stock
-export const transferToStockCash = (restaurantId, { amount, notes, created_by }) =>
-  client.post(`/cash/transfer-to-stock?restaurant_id=${restaurantId}`, { amount, notes, created_by }).then((r) => r.data);
+export const createStockEntry = (restaurantId, data) =>
+  client.post(`/stock/entries`, data).then((r) => r.data.data || r.data);
 
-// ==================== API AVEC PAGINATION ====================
+// =====================================================
+// STOCK - CATEGORIES D'INGREDIENTS
+// =====================================================
 
-/**
- * Récupère les achats avec pagination
- * @param {string} restaurantId
- * @param {Object} options - { page, limit, supplier, status, start_date, end_date }
- * @returns {Promise<{ data: Array, pagination: Object }>}
- */
-export const getStockPurchasesPaginated = (restaurantId, { page = 1, limit = 25, ...filters } = {}) => {
-  const params = new URLSearchParams();
-  params.append('restaurant_id', restaurantId);
-  params.append('page', page);
-  params.append('limit', limit);
-  if (filters.supplier) params.append('supplier', filters.supplier);
-  if (filters.status) params.append('status', filters.status);
-  if (filters.start_date) params.append('start_date', filters.start_date);
-  if (filters.end_date) params.append('end_date', filters.end_date);
-
-  return client.get(`/stock/purchases?${params}`).then((r) => ({
-    data: r.data.data,
-    pagination: r.data.pagination
-  }));
+export const stockCategoriesAPI = {
+  getAll: (restaurantId) => client.get(`/stock/categories`).then((r) => r.data.data || r.data || []),
+  remove: (restaurantId, id) => client.delete(`/stock/categories/${id}`).then((r) => r.data),
 };
 
-/**
- * Récupère les sorties avec pagination
- */
-export const getStockOutputsPaginated = (restaurantId, { page = 1, limit = 25, ...filters } = {}) => {
-  const params = new URLSearchParams();
-  params.append('restaurant_id', restaurantId);
-  params.append('page', page);
-  params.append('limit', limit);
-  if (filters.destination) params.append('destination', filters.destination);
-  if (filters.status) params.append('status', filters.status);
-  if (filters.start_date) params.append('start_date', filters.start_date);
-  if (filters.end_date) params.append('end_date', filters.end_date);
+// =====================================================
+// STOCK - LOTS
+// =====================================================
 
-  return client.get(`/stock/outputs?${params}`).then((r) => ({
-    data: r.data.data,
-    pagination: r.data.pagination
-  }));
+export const getStockBatch = (restaurantId, batchId) =>
+  client.get(`/stock/batches/${batchId}`).then((r) => r.data.data || r.data);
+
+export const getExpiringBatches = (restaurantId, days = 30) =>
+  client.get(`/stock/batches/expiring?days=${days}`).then((r) => r.data.data || r.data || []);
+
+// =====================================================
+// STOCK - AUDIT
+// =====================================================
+
+export const getStockAudit = (restaurantId, { start, end, type } = {}) => {
+  const params = new URLSearchParams();
+  if (start) params.append('start', start);
+  if (end) params.append('end', end);
+  if (type) params.append('type', type);
+  const query = params.toString() ? `?${params}` : '';
+  return client.get(`/stock/audit${query}`).then((r) => r.data.data || r.data || []);
 };
 
-/**
- * Récupère les pertes avec pagination
- */
-export const getStockWastePaginated = (restaurantId, { page = 1, limit = 25, ...filters } = {}) => {
-  const params = new URLSearchParams();
-  params.append('restaurant_id', restaurantId);
-  params.append('page', page);
-  params.append('limit', limit);
-  if (filters.ingredient_id) params.append('ingredient_id', filters.ingredient_id);
-  if (filters.waste_reason_id) params.append('waste_reason_id', filters.waste_reason_id);
-  if (filters.status) params.append('status', filters.status);
-  if (filters.start_date) params.append('start_date', filters.start_date);
-  if (filters.end_date) params.append('end_date', filters.end_date);
+// =====================================================
+// STOCK - AUTRES
+// =====================================================
 
-  return client.get(`/stock/waste?${params}`).then((r) => ({
-    data: r.data.data,
-    pagination: r.data.pagination
-  }));
+export const getStockValuation = (restaurantId, method = 'fifo') =>
+  client.get(`/stock/valuation?method=${method}`).then((r) => r.data.data || r.data);
+
+export const getStockAlerts = (restaurantId, { type } = {}) => {
+  const params = type ? `?type=${type}` : '';
+  return client.get(`/stock/alerts${params}`).then((r) => r.data.data || r.data || []);
 };
 
-/**
- * Récupère les logs d'audit avec pagination
- */
-export const getStockAuditLogsPaginated = (restaurantId, { page = 1, limit = 50, ...filters } = {}) => {
-  const params = new URLSearchParams();
-  params.append('restaurant_id', restaurantId);
-  params.append('page', page);
-  params.append('limit', limit);
-  if (filters.user_id) params.append('user_id', filters.user_id);
-  if (filters.action_category) params.append('action_category', filters.action_category);
-  if (filters.action_type) params.append('action_type', filters.action_type);
-  if (filters.entity_type) params.append('entity_type', filters.entity_type);
-  if (filters.start_date) params.append('start_date', filters.start_date);
-  if (filters.end_date) params.append('end_date', filters.end_date);
+export const resolveStockAlert = (restaurantId, alertId) =>
+  client.patch(`/stock/alerts/${alertId}/resolve`).then((r) => r.data.data || r.data);
 
-  return client.get(`/stock/audit?${params}`).then((r) => ({
-    data: r.data.data,
-    pagination: r.data.pagination
-  }));
+export const getPriceComparison = (restaurantId, ingredientId) =>
+  client.get(`/stock/price-comparison/${ingredientId}`).then((r) => r.data.data || r.data);
+
+export const getConsumptionTrends = (restaurantId, ingredientId) =>
+  client.get(`/stock/analytics/consumption-trends/${ingredientId}`).then((r) => r.data.data || r.data);
+
+export const getStockForecast = (restaurantId, ingredientId) =>
+  client.get(`/stock/analytics/forecast/${ingredientId}`).then((r) => r.data.data || r.data);
+
+// =====================================================
+// ALERTES
+// =====================================================
+
+export const getAlerts = (restaurantId, limit = 100) =>
+  client.get(`/alerts?limit=${limit}`).then((r) => r.data.data || r.data || []);
+
+export const getUnreadAlerts = (restaurantId) =>
+  client.get(`/alerts/unread`).then((r) => r.data.data || r.data || []);
+
+export const markAlertAsRead = (restaurantId, id) =>
+  client.patch(`/alerts/${id}/read`).then((r) => r.data);
+
+export const markAllAlertsAsRead = (restaurantId) =>
+  client.post(`/alerts/read-all`).then((r) => r.data);
+
+export const deleteAlert = (restaurantId, id) =>
+  client.delete(`/alerts/${id}`).then((r) => r.data);
+
+// =====================================================
+// APPAREILS CONNECTES
+// =====================================================
+
+export const devicesAPI = {
+  getAll: (restaurantId) => client.get(`/connected-devices`).then((r) => r.data.data || r.data || []),
+  updateType: (restaurantId, id, deviceType) => client.put(`/connected-devices/${id}/type`, { device_type: deviceType }).then((r) => r.data),
+  remove: (restaurantId, id) => client.delete(`/connected-devices/${id}`).then((r) => r.data),
+};
+
+// =====================================================
+// SAUVEGARDES
+// =====================================================
+
+export const backupsAPI = {
+  getAll: (restaurantId) => client.get(`/backups`).then((r) => r.data.data || r.data || []),
+  create: (restaurantId, data) => client.post(`/backups`, data).then((r) => r.data.data || r.data),
+  restore: (restaurantId, id) => client.post(`/backups/${id}/restore`).then((r) => r.data),
+  remove: (restaurantId, id) => client.delete(`/backups/${id}`).then((r) => r.data),
+};
+
+// =====================================================
+// RESERVATIONS
+// =====================================================
+
+export const reservationsAPI = {
+  getAll: (restaurantId, date) => {
+    const params = date ? `?date=${date}` : '';
+    return client.get(`/reservations${params}`).then((r) => r.data.data || r.data || []);
+  },
+  getById: (restaurantId, id) => client.get(`/reservations/${id}`).then((r) => r.data.data || r.data),
+  create: (restaurantId, data) => client.post(`/reservations`, data).then((r) => r.data.data || r.data),
+  update: (restaurantId, id, data) => client.put(`/reservations/${id}`, data).then((r) => r.data.data || r.data),
+  remove: (restaurantId, id) => client.delete(`/reservations/${id}`).then((r) => r.data),
+};
+
+// =====================================================
+// COMMANDES A EMPORTER
+// =====================================================
+
+export const takeawayAPI = {
+  getAll: (restaurantId) => client.get(`/takeaway-orders`).then((r) => r.data.data || r.data || []),
+  getById: (restaurantId, id) => client.get(`/takeaway-orders/${id}`).then((r) => r.data.data || r.data),
+  create: (restaurantId, data) => client.post(`/takeaway-orders`, data).then((r) => r.data.data || r.data),
+  updateStatus: (restaurantId, id, status) => client.patch(`/takeaway-orders/${id}/status`, { status }).then((r) => r.data),
+};
+
+// =====================================================
+// RESTAURANT SETTINGS
+// =====================================================
+
+export const getRestaurantInfo = (restaurantId) =>
+  client.get(`/restaurant`).then((r) => r.data.data || r.data);
+
+export const updateRestaurantInfo = (restaurantId, data) =>
+  client.put(`/restaurant`, data).then((r) => r.data.data || r.data);
+
+export const getSettings = (restaurantId) =>
+  client.get(`/restaurant`).then((r) => r.data.data || r.data || {});
+
+export const updateSettings = (restaurantId, data) =>
+  client.put(`/restaurant`, data).then((r) => r.data.data || r.data);
+
+// =====================================================
+// SYNC STATUS (garde l'ancien format car pas d'équivalent mobile)
+// =====================================================
+
+export const getSyncStatus = (restaurantId) =>
+  client.get(`/r/${restaurantId}/license/status`).then((r) => r.data.data || r.data || {});
+
+// =====================================================
+// AUDIT LOGS
+// =====================================================
+
+export const getAuditLogs = (restaurantId) =>
+  client.get(`/audit-logs`).then((r) => r.data.data || r.data || []);
+
+// =====================================================
+// ACTIVITY LOGS
+// =====================================================
+
+export const getActivityLogs = (restaurantId) =>
+  client.get(`/activity-logs`).then((r) => r.data.data || r.data || []);
+
+// =====================================================
+// PERSONNEL CLOUD (pour connexion directe mobile)
+// =====================================================
+
+export const cloudStaffAPI = {
+  getAll: (restaurantId) =>
+    client.get(`/cloud-staff/${restaurantId}`).then((r) => r.data.data || r.data || []),
+  getById: (restaurantId, id) =>
+    client.get(`/cloud-staff/${restaurantId}/${id}`).then((r) => r.data.data || r.data),
+  create: (restaurantId, data) =>
+    client.post(`/cloud-staff/${restaurantId}`, data).then((r) => r.data.data || r.data),
+  update: (restaurantId, id, data) =>
+    client.put(`/cloud-staff/${restaurantId}/${id}`, data).then((r) => r.data.data || r.data),
+  remove: (restaurantId, id) =>
+    client.delete(`/cloud-staff/${restaurantId}/${id}`).then((r) => r.data),
+  toggleActive: (restaurantId, id) =>
+    client.post(`/cloud-staff/${restaurantId}/${id}/toggle-active`).then((r) => r.data.data || r.data),
+  getLicenseInfo: (restaurantId) =>
+    client.get(`/cloud-staff/${restaurantId}/license-info`).then((r) => r.data.data || r.data),
 };

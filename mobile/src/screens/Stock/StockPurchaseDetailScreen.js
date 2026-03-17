@@ -14,7 +14,7 @@ import {
   StatusBar,
   Modal,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { Icon, Card, Badge, Button, Input } from '../../components/ui';
@@ -28,6 +28,7 @@ import { isSmallScreen } from '../../utils/responsive';
 const StockPurchaseDetailScreen = ({ navigation, route }) => {
   const { purchaseId } = route.params;
   const currency = useCurrency();
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [purchase, setPurchase] = useState(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -218,7 +219,7 @@ const StockPurchaseDetailScreen = ({ navigation, route }) => {
         {purchase.status === 'paid' && <View style={styles.placeholder} />}
       </View>
 
-      <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer}>
+      <ScrollView style={styles.content} contentContainerStyle={[styles.contentContainer, { paddingBottom: spacing.lg + insets.bottom }]}>
         {/* Informations generales */}
         <Card variant="elevated" style={styles.section}>
           <View style={styles.sectionHeader}>

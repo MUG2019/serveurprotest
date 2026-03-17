@@ -7,7 +7,7 @@ import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl,
   StatusBar, Modal, ScrollView, TextInput,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { Icon, Card, Badge } from '../../components/ui';
@@ -18,6 +18,7 @@ import { fetchFromServer } from '../../utils/api';
 import { isSmallScreen } from '../../utils/responsive';
 
 const SupplierEvaluationsScreen = ({ navigation, route }) => {
+  const insets = useSafeAreaInsets();
   const supplierId = route?.params?.supplierId;
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -222,8 +223,8 @@ const SupplierEvaluationsScreen = ({ navigation, route }) => {
         <Icon name="add" size={24} color={colors.surface} />
       </TouchableOpacity>
 
-      <Modal visible={showEvalModal} animationType="slide">
-        <SafeAreaView style={styles.modalContainer} edges={['top']}>
+      <Modal visible={showEvalModal} animationType="slide" statusBarTranslucent={true}>
+        <View style={[styles.modalContainer, { paddingTop: insets.top }]}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => { setShowEvalModal(false); resetForm(); }}>
               <Icon name="close" size={24} color={colors.textPrimary} />
@@ -244,7 +245,7 @@ const SupplierEvaluationsScreen = ({ navigation, route }) => {
               placeholderTextColor={colors.textMuted} multiline
             />
           </ScrollView>
-        </SafeAreaView>
+        </View>
       </Modal>
     </SafeAreaView>
   );

@@ -16,7 +16,7 @@ import {
   TextInput,
   ScrollView,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { Icon, Card, Badge, Button } from '../../components/ui';
@@ -30,6 +30,7 @@ import { fetchFromServer } from '../../utils/api';
 
 const LowStockScreen = ({ navigation }) => {
   const currency = useCurrency();
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState('alerts'); // alerts | reorder
@@ -122,10 +123,24 @@ const LowStockScreen = ({ navigation }) => {
         ? Math.round((item.current_stock / item.min_stock_level) * 100)
         : 0;
 
+    // Calculer la quantité suggérée pour atteindre le niveau optimal
+    const suggestedQty = Math.max(
+      (item.reorder_quantity || item.min_stock_level * 2 || 10) - item.current_stock,
+      item.min_stock_level || 1
+    );
+
     return (
       <TouchableOpacity
         style={styles.itemCard}
-        onPress={() => navigation.navigate('StockEntry')}
+        onPress={() => navigation.navigate('StockEntry', {
+          prefill: {
+            ingredient_id: item.id,
+            ingredient_name: item.name,
+            quantity: suggestedQty,
+            unit: item.unit,
+            supplier: item.supplier || item.supplier_name,
+          },
+        })}
       >
         <View style={styles.itemHeader}>
           <View style={styles.itemInfo}>
@@ -515,7 +530,7 @@ const LowStockScreen = ({ navigation }) => {
             data={getFilteredItems()}
             keyExtractor={(item) => item.id}
             renderItem={renderAlertItem}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[styles.listContent, { paddingBottom: spacing.lg + insets.bottom }]}
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
             }
@@ -564,7 +579,7 @@ const LowStockScreen = ({ navigation }) => {
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
             }
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[styles.listContent, { paddingBottom: spacing.lg + insets.bottom }]}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
                 <Icon name="checkCircle" size={48} color={colors.success} />

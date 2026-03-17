@@ -16,7 +16,7 @@ import {
   ScrollView,
   Alert,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { Icon, Card, Badge, Button, Input } from '../../components/ui';
@@ -39,6 +39,7 @@ const UNITS = [
 ];
 
 const UnitConversionsScreen = ({ navigation }) => {
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [conversions, setConversions] = useState([]);
@@ -509,8 +510,8 @@ const UnitConversionsScreen = ({ navigation }) => {
       </TouchableOpacity>
 
       {/* Create Modal */}
-      <Modal visible={showCreateModal} animationType="slide">
-        <SafeAreaView style={styles.modalContainer} edges={['top']}>
+      <Modal visible={showCreateModal} animationType="slide" statusBarTranslucent={true}>
+        <View style={[styles.modalContainer, { paddingTop: insets.top }]}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => { setShowCreateModal(false); resetCreateForm(); }}>
               <Icon name="close" size={24} color={colors.textPrimary} />
@@ -596,12 +597,12 @@ const UnitConversionsScreen = ({ navigation }) => {
               </View>
             )}
           </ScrollView>
-        </SafeAreaView>
+        </View>
       </Modal>
 
       {/* Convert Tool Modal */}
-      <Modal visible={showConvertModal} animationType="slide">
-        <SafeAreaView style={styles.modalContainer} edges={['top']}>
+      <Modal visible={showConvertModal} animationType="slide" statusBarTranslucent={true}>
+        <View style={[styles.modalContainer, { paddingTop: insets.top }]}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => { setShowConvertModal(false); resetConvertForm(); }}>
               <Icon name="close" size={24} color={colors.textPrimary} />
@@ -690,7 +691,7 @@ const UnitConversionsScreen = ({ navigation }) => {
               </Card>
             )}
           </ScrollView>
-        </SafeAreaView>
+        </View>
       </Modal>
 
       {/* Unit Picker Modal */}

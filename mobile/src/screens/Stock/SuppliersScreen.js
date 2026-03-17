@@ -16,8 +16,10 @@ import {
   TextInput,
   Alert,
   ScrollView,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import SocketService from '../../services/SocketService';
@@ -32,6 +34,7 @@ import { isSmallScreen } from '../../utils/responsive';
 import { exportToCSV, EXPORT_COLUMNS } from '../../utils/export';
 
 const SuppliersScreen = ({ navigation, onLogout, currentUser }) => {
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [connected, setConnected] = useState(false);
@@ -394,7 +397,7 @@ const SuppliersScreen = ({ navigation, onLogout, currentUser }) => {
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom: spacing.lg + insets.bottom }]}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Icon name="truck" size={48} color={colors.textLight} />
@@ -416,9 +419,14 @@ const SuppliersScreen = ({ navigation, onLogout, currentUser }) => {
         visible={modalVisible}
         animationType="slide"
         transparent={true}
+        statusBarTranslucent={true}
         onRequestClose={() => setModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+        >
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>
@@ -429,7 +437,12 @@ const SuppliersScreen = ({ navigation, onLogout, currentUser }) => {
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={styles.modalBody}>
+            <ScrollView
+              style={styles.modalBody}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={true}
+              contentContainerStyle={styles.modalBodyContent}
+            >
               <View style={styles.formGroup}>
                 <Text style={styles.label}>Nom *</Text>
                 <TextInput
@@ -564,7 +577,7 @@ const SuppliersScreen = ({ navigation, onLogout, currentUser }) => {
               />
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
@@ -801,6 +814,10 @@ const styles = StyleSheet.create({
   },
   modalBody: {
     padding: spacing.md,
+    maxHeight: '70%',
+  },
+  modalBodyContent: {
+    paddingBottom: spacing.xl,
   },
   modalFooter: {
     flexDirection: 'row',

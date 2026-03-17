@@ -1,19 +1,25 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
 import {
   getStats, getSyncStatus, getCashMovements, getDashboard, getOrders, getPayments, getAlerts,
-  menuAPI, usersAPI, zonesAPI, tablesAPI, stockAPI, expensesAPI
+  menuAPI, usersAPI, zonesAPI, tablesAPI, stockAPI, expensesAPI, getStockStats, devicesAPI,
+  getPaymentStats, getOrderTypeStats
 } from '../api/restaurant';
 import {
   ShoppingCart, DollarSign, Users, UtensilsCrossed, RefreshCw, Wifi, WifiOff,
   TrendingUp, TrendingDown, Package, AlertTriangle, Briefcase, CheckCircle,
   Clock, Settings, Bell, FileText, CreditCard, Smartphone, Database, BarChart2,
-  PieChart, Banknote, MapPin, Award, XCircle, Coffee, ShoppingBag, Truck
+  PieChart, Banknote, MapPin, Award, XCircle, Coffee, ShoppingBag, Truck, CalendarDays,
+  Download, Upload, Trash2, ArrowRightLeft, Monitor
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import DateRangePicker, { getDateRange } from '../components/DateRangePicker';
+import { isInDateRange, parseTimestamp } from '../utils/dateUtils';
 
+// ═══════════════════════════════════════════════════════════════
+// Stat Card Component
+// ═══════════════════════════════════════════════════════════════
 function StatCard({ icon: Icon, label, value, color = 'indigo', subtext, trend }) {
   const colors = {
     indigo: 'bg-indigo-50 text-indigo-600',
@@ -35,9 +41,9 @@ function StatCard({ icon: Icon, label, value, color = 'indigo', subtext, trend }
           <p className="text-xl font-bold text-gray-900">{value}</p>
           {subtext && <p className="text-xs text-gray-400">{subtext}</p>}
         </div>
-        {trend && (
-          <div className={`text-xs font-medium ${trend > 0 ? 'text-green-600' : 'text-red-600'}`}>
-            {trend > 0 ? '+' : ''}{trend}%
+        {trend !== undefined && trend !== null && (
+          <div className={`text-xs font-medium ${trend >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+            {trend >= 0 ? '+' : ''}{trend}%
           </div>
         )}
       </div>
@@ -45,6 +51,9 @@ function StatCard({ icon: Icon, label, value, color = 'indigo', subtext, trend }
   );
 }
 
+// ═══════════════════════════════════════════════════════════════
+// Quick Link Card Component
+// ═══════════════════════════════════════════════════════════════
 function QuickLinkCard({ to, icon: Icon, label, color = 'indigo', badge }) {
   const colors = {
     indigo: 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100',
@@ -73,45 +82,160 @@ function QuickLinkCard({ to, icon: Icon, label, color = 'indigo', badge }) {
   );
 }
 
-function BreakdownChart({ title, icon: Icon, data, colorMap }) {
-  const total = data.reduce((sum, item) => sum + item.value, 0);
+// ═══════════════════════════════════════════════════════════════
+// Order Type Stats Component
+// ═══════════════════════════════════════════════════════════════
+function OrderTypeStatsCard({ data, formatCurrency }) {
+  const typeConfig = {
+    'dine_in': { icon: UtensilsCrossed, label: 'Sur place', color: 'indigo' },
+    'takeaway': { icon: ShoppingBag, label: 'À emporter', color: 'orange' },
+    'delivery': { icon: Truck, label: 'Livraison', color: 'green' },
+    'Sur place': { icon: UtensilsCrossed, label: 'Sur place', color: 'indigo' },
+    'À emporter': { icon: ShoppingBag, label: 'À emporter', color: 'orange' },
+    'Livraison': { icon: Truck, label: 'Livraison', color: 'green' },
+  };
+
+  const borderColors = {
+    indigo: 'border-l-indigo-500',
+    orange: 'border-l-orange-500',
+    green: 'border-l-green-500',
+    purple: 'border-l-purple-500',
+  };
+
+  const iconColors = {
+    indigo: 'text-indigo-600',
+    orange: 'text-orange-600',
+    green: 'text-green-600',
+    purple: 'text-purple-600',
+  };
+
+  if (!data || data.length === 0) return null;
 
   return (
-    <div className="bg-white rounded-lg border border-gray-200 p-4">
+    <div className="bg-white rounded-lg border border-gray-200 p-5">
       <div className="flex items-center gap-2 mb-4">
-        <Icon className="w-5 h-5 text-indigo-600" />
-        <h3 className="font-semibold text-gray-900">{title}</h3>
+        <PieChart className="w-5 h-5 text-indigo-600" />
+        <h3 className="font-semibold text-gray-900">Ventes par Type</h3>
       </div>
       <div className="space-y-3">
-        {data.map((item, idx) => {
-          const percentage = total > 0 ? (item.value / total * 100).toFixed(1) : 0;
-          const color = colorMap[item.key] || colorMap.default || 'bg-gray-400';
+        {data.map((stat, idx) => {
+          const key = stat.order_type || stat.type || 'other';
+          const config = typeConfig[key] || { icon: Package, label: key, color: 'purple' };
+          const IconComp = config.icon;
+
           return (
-            <div key={idx}>
-              <div className="flex justify-between text-sm mb-1">
-                <span className="text-gray-600">{item.label}</span>
-                <span className="font-medium text-gray-900">{percentage}%</span>
+            <div key={idx} className={`flex items-center justify-between bg-gray-50 p-3 rounded-lg border-l-4 ${borderColors[config.color]}`}>
+              <div className="flex items-center gap-3">
+                <IconComp className={`w-5 h-5 ${iconColors[config.color]}`} />
+                <span className="font-medium text-gray-700">{config.label}</span>
               </div>
-              <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-                <div
-                  className={`h-full ${color} rounded-full transition-all duration-500`}
-                  style={{ width: `${percentage}%` }}
-                />
+              <div className="text-right">
+                <p className="font-bold text-indigo-600">{formatCurrency(stat.total)}</p>
+                <p className="text-xs text-gray-500">{stat.count} commande(s)</p>
               </div>
-              <p className="text-xs text-gray-400 mt-1">
-                {new Intl.NumberFormat('fr-FR').format(item.value)} GNF ({item.count || 0})
-              </p>
             </div>
           );
         })}
-        {data.length === 0 && (
-          <p className="text-sm text-gray-400 text-center py-4">Aucune donnée</p>
-        )}
       </div>
     </div>
   );
 }
 
+// ═══════════════════════════════════════════════════════════════
+// Payment Stats Component
+// ═══════════════════════════════════════════════════════════════
+function PaymentStatsCard({ data, formatCurrency }) {
+  const getIcon = (method) => {
+    const m = (method || '').toLowerCase();
+    if (m.includes('espece') || m.includes('cash')) return DollarSign;
+    if (m.includes('carte') || m.includes('card')) return CreditCard;
+    if (m.includes('mobile') || m.includes('orange') || m.includes('mtn')) return Smartphone;
+    return Banknote;
+  };
+
+  if (!data || data.length === 0) return null;
+
+  const total = data.reduce((sum, s) => sum + (s.total || 0), 0);
+
+  return (
+    <div className="bg-white rounded-lg border border-gray-200 p-5">
+      <div className="flex items-center gap-2 mb-4">
+        <CreditCard className="w-5 h-5 text-indigo-600" />
+        <h3 className="font-semibold text-gray-900">Paiements par Mode</h3>
+      </div>
+      <div className="space-y-3">
+        {data.map((stat, idx) => {
+          const IconComp = getIcon(stat.payment_method);
+          return (
+            <div key={idx} className="flex items-center justify-between bg-gray-50 p-3 rounded-lg">
+              <div className="flex items-center gap-3">
+                <IconComp className="w-5 h-5 text-indigo-600" />
+                <span className="font-medium text-gray-700">{stat.payment_method}</span>
+              </div>
+              <div className="text-right">
+                <p className="font-bold text-green-600">{formatCurrency(stat.total)}</p>
+                <p className="text-xs text-gray-500">{stat.count} transaction(s)</p>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-200">
+        <span className="font-semibold text-gray-700">Total encaissé</span>
+        <span className="text-xl font-bold text-indigo-600">{formatCurrency(total)}</span>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Stock Movements Component
+// ═══════════════════════════════════════════════════════════════
+function StockMovementsCard({ movements }) {
+  if (!movements || movements.length === 0) return null;
+
+  const getIcon = (type) => {
+    switch (type) {
+      case 'purchase': return Download;
+      case 'usage': return Upload;
+      case 'waste': return Trash2;
+      default: return ArrowRightLeft;
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-lg border border-gray-200 p-5">
+      <div className="flex items-center gap-2 mb-4">
+        <Package className="w-5 h-5 text-indigo-600" />
+        <h3 className="font-semibold text-gray-900">Derniers mouvements stock</h3>
+      </div>
+      <div className="space-y-2">
+        {movements.slice(0, 5).map((m, idx) => {
+          const IconComp = getIcon(m.type);
+          const isPositive = m.quantity > 0;
+          return (
+            <div key={idx} className="flex items-center gap-3 py-2 border-b border-gray-100 last:border-b-0">
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center ${isPositive ? 'bg-green-100' : 'bg-red-100'}`}>
+                <IconComp className={`w-4 h-4 ${isPositive ? 'text-green-600' : 'text-red-600'}`} />
+              </div>
+              <span className="flex-1 text-sm text-gray-700 truncate">{m.ingredient_name}</span>
+              <span className={`text-sm font-medium ${isPositive ? 'text-green-600' : 'text-red-600'}`}>
+                {isPositive ? '+' : ''}{m.quantity} {m.unit}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <Link to="/stock-audit" className="block text-center text-sm text-indigo-600 hover:text-indigo-700 mt-3">
+        Voir tout l'historique →
+      </Link>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Main Dashboard Component
+// ═══════════════════════════════════════════════════════════════
 export default function Dashboard() {
   const { selectedRestaurant, user } = useAuth();
   const [dateFilter, setDateFilter] = useState({ filter: 'today' });
@@ -127,16 +251,19 @@ export default function Dashboard() {
 
   const dateRange = getDateRange(dateFilter.filter, dateFilter.customStart, dateFilter.customEnd);
 
+  // Queries
   const { data: stats, isLoading } = useQuery({
     queryKey: ['stats', selectedRestaurant, lastRefresh],
     queryFn: () => getStats(selectedRestaurant),
     enabled: !!selectedRestaurant,
+    refetchInterval: 30000, // Rafraîchir toutes les 30 secondes
   });
 
   const { data: dashboardData } = useQuery({
     queryKey: ['dashboard', selectedRestaurant, lastRefresh],
     queryFn: () => getDashboard(selectedRestaurant),
     enabled: !!selectedRestaurant,
+    refetchInterval: 30000, // Rafraîchir toutes les 30 secondes
   });
 
   const { data: syncData } = useQuery({
@@ -175,6 +302,12 @@ export default function Dashboard() {
     enabled: !!selectedRestaurant,
   });
 
+  const { data: stockStats } = useQuery({
+    queryKey: ['stock-stats', selectedRestaurant, lastRefresh],
+    queryFn: () => getStockStats(selectedRestaurant),
+    enabled: !!selectedRestaurant,
+  });
+
   const { data: expenses = [] } = useQuery({
     queryKey: ['expenses', selectedRestaurant],
     queryFn: () => expensesAPI.getAll(selectedRestaurant),
@@ -191,18 +324,40 @@ export default function Dashboard() {
     queryKey: ['orders-filtered', selectedRestaurant, dateRange.start, dateRange.end, lastRefresh],
     queryFn: () => getOrders(selectedRestaurant, { start: dateRange.start, end: dateRange.end, limit: 1000 }),
     enabled: !!selectedRestaurant,
+    refetchInterval: 30000, // Rafraîchir toutes les 30 secondes
   });
 
   const { data: payments = [] } = useQuery({
     queryKey: ['payments', selectedRestaurant, dateRange.start, dateRange.end, lastRefresh],
     queryFn: () => getPayments(selectedRestaurant, { start: dateRange.start, end: dateRange.end }),
     enabled: !!selectedRestaurant,
+    refetchInterval: 30000, // Rafraîchir toutes les 30 secondes
   });
 
   const { data: alerts = [] } = useQuery({
     queryKey: ['alerts', selectedRestaurant, lastRefresh],
     queryFn: () => getAlerts(selectedRestaurant),
     enabled: !!selectedRestaurant,
+  });
+
+  const { data: devices = [] } = useQuery({
+    queryKey: ['devices', selectedRestaurant, lastRefresh],
+    queryFn: () => devicesAPI.getAll(selectedRestaurant),
+    enabled: !!selectedRestaurant,
+  });
+
+  const { data: paymentStatsData = [] } = useQuery({
+    queryKey: ['payment-stats', selectedRestaurant, dateRange.start, dateRange.end, lastRefresh],
+    queryFn: () => getPaymentStats(selectedRestaurant, dateRange.start, dateRange.end),
+    enabled: !!selectedRestaurant,
+    refetchInterval: 30000, // Rafraîchir toutes les 30 secondes
+  });
+
+  const { data: orderTypeStatsData = [] } = useQuery({
+    queryKey: ['order-type-stats', selectedRestaurant, dateRange.start, dateRange.end, lastRefresh],
+    queryFn: () => getOrderTypeStats(selectedRestaurant, dateRange.start, dateRange.end),
+    enabled: !!selectedRestaurant,
+    refetchInterval: 30000, // Rafraîchir toutes les 30 secondes
   });
 
   if (!selectedRestaurant) {
@@ -213,46 +368,66 @@ export default function Dashboard() {
   const formatCurrency = (amount) => new Intl.NumberFormat('fr-FR').format(amount || 0) + ' ' + currency;
 
   // Filter data by date range
-  const filteredOrders = ordersData?.data || [];
-  const filteredExpenses = expenses.filter(e => {
-    const ts = e.created_at;
-    return ts >= dateRange.start && ts <= dateRange.end;
-  });
-  const filteredCashMovements = cashMovements.filter(m => {
-    const ts = m.created_at;
-    return ts >= dateRange.start && ts <= dateRange.end;
-  });
+  const filteredOrders = useMemo(() => {
+    if (!ordersData) return [];
+    if (Array.isArray(ordersData)) return ordersData;
+    if (Array.isArray(ordersData.data)) return ordersData.data;
+    if (Array.isArray(ordersData.orders)) return ordersData.orders;
+    return [];
+  }, [ordersData]);
+
+  const filteredExpenses = useMemo(() =>
+    expenses.filter(e => isInDateRange(e.created_at || e.date, dateRange.start, dateRange.end)),
+    [expenses, dateRange.start, dateRange.end]
+  );
+
+  const filteredCashMovements = useMemo(() =>
+    cashMovements.filter(m => isInDateRange(m.created_at, dateRange.start, dateRange.end)),
+    [cashMovements, dateRange.start, dateRange.end]
+  );
 
   // Calculate stats
-  const servedOrders = filteredOrders.filter(o => o.status === 'served' || o.status === 'completed' || o.status === 'paid');
-  const pendingOrders = filteredOrders.filter(o => o.status === 'pending' || o.status === 'in_progress' || o.status === 'confirmed');
+  const servedOrders = filteredOrders.filter(o =>
+    o.status === 'served' || o.status === 'completed' ||
+    o.payment_status === 'paid' || o.payment_status === 'partial'
+  );
+  const pendingOrders = filteredOrders.filter(o =>
+    o.status === 'new' || o.status === 'preparing' || o.status === 'ready' ||
+    o.status === 'pending' || o.status === 'in_progress' || o.status === 'confirmed'
+  );
   const cancelledOrders = filteredOrders.filter(o => o.status === 'cancelled');
 
   const totalRevenue = servedOrders.reduce((s, o) => s + (o.total_amount || 0), 0);
   const totalExpenses = filteredExpenses.reduce((s, e) => s + (e.amount || 0), 0);
   const averageTicket = servedOrders.length > 0 ? totalRevenue / servedOrders.length : 0;
 
-  const cashIn = filteredCashMovements.filter(m => m.type === 'in' || m.type === 'open' || m.type === 'deposit').reduce((s, m) => s + (m.amount || 0), 0);
-  const cashOut = filteredCashMovements.filter(m => m.type === 'out' || m.type === 'close' || m.type === 'withdrawal').reduce((s, m) => s + (m.amount || 0), 0);
+  // Cash flow
+  const CASH_IN_TYPES = ['in', 'open', 'deposit', 'opening', 'sale', 'income', 'revenue'];
+  const CASH_OUT_TYPES = ['out', 'close', 'withdrawal', 'closing', 'expense', 'payment'];
+
+  const cashIn = filteredCashMovements.filter(m => CASH_IN_TYPES.includes(m.type)).reduce((s, m) => s + (m.amount || 0), 0);
+  const cashOut = filteredCashMovements.filter(m => CASH_OUT_TYPES.includes(m.type)).reduce((s, m) => s + (m.amount || 0), 0);
   const cashBalance = cashIn - cashOut;
 
   // Stock stats
-  const lowStockCount = stock.filter(s => {
+  const lowStockCount = stockStats?.lowStockCount ?? stock.filter(s => {
     const qty = s.current_stock ?? s.quantity ?? 0;
     const min = s.min_stock_level ?? s.min_quantity ?? 5;
     return qty > 0 && qty <= min;
   }).length;
 
-  const outOfStockCount = stock.filter(s => {
+  const outOfStockCount = stockStats?.outOfStockCount ?? stock.filter(s => {
     const qty = s.current_stock ?? s.quantity ?? 0;
     return qty <= 0;
   }).length;
 
-  const stockValue = stock.reduce((s, item) => {
+  const stockValue = stockStats?.totalValue ?? stock.reduce((s, item) => {
     const qty = item.current_stock ?? item.quantity ?? 0;
     const cost = item.cost_per_unit ?? 0;
     return s + (qty * cost);
   }, 0);
+
+  const recentStockMovements = stockStats?.recentMovements || [];
 
   // Alerts stats
   const unreadAlerts = alerts.filter(a => !a.is_read);
@@ -261,64 +436,8 @@ export default function Dashboard() {
   // Tables stats
   const occupiedTables = tables.filter(t => t.status === 'occupied' || t.status === 'busy').length;
 
-  // Payment breakdown
-  const paymentBreakdown = [];
-  const paymentsByMethod = {};
-  payments.forEach(p => {
-    const method = p.payment_method || p.method || 'Autre';
-    if (!paymentsByMethod[method]) {
-      paymentsByMethod[method] = { value: 0, count: 0 };
-    }
-    paymentsByMethod[method].value += p.amount || 0;
-    paymentsByMethod[method].count++;
-  });
-  Object.entries(paymentsByMethod).forEach(([key, data]) => {
-    paymentBreakdown.push({ key, label: key, value: data.value, count: data.count });
-  });
-
-  const paymentColors = {
-    'Espèces': 'bg-green-500',
-    'Cash': 'bg-green-500',
-    'cash': 'bg-green-500',
-    'Carte': 'bg-blue-500',
-    'Card': 'bg-blue-500',
-    'card': 'bg-blue-500',
-    'Mobile': 'bg-orange-500',
-    'mobile': 'bg-orange-500',
-    'Orange Money': 'bg-orange-500',
-    'default': 'bg-gray-400'
-  };
-
-  // Order type breakdown
-  const orderTypeBreakdown = [];
-  const ordersByType = {};
-  filteredOrders.forEach(o => {
-    const type = o.order_type || o.type || 'Sur place';
-    if (!ordersByType[type]) {
-      ordersByType[type] = { value: 0, count: 0 };
-    }
-    ordersByType[type].value += o.total_amount || 0;
-    ordersByType[type].count++;
-  });
-  Object.entries(ordersByType).forEach(([key, data]) => {
-    const labels = {
-      'dine_in': 'Sur place',
-      'takeaway': 'À emporter',
-      'delivery': 'Livraison',
-      'Sur place': 'Sur place'
-    };
-    orderTypeBreakdown.push({ key, label: labels[key] || key, value: data.value, count: data.count });
-  });
-
-  const orderTypeColors = {
-    'dine_in': 'bg-indigo-500',
-    'Sur place': 'bg-indigo-500',
-    'takeaway': 'bg-yellow-500',
-    'À emporter': 'bg-yellow-500',
-    'delivery': 'bg-purple-500',
-    'Livraison': 'bg-purple-500',
-    'default': 'bg-gray-400'
-  };
+  // Devices stats
+  const onlineDevices = devices.filter(d => d.status === 'online' || d.is_online).length;
 
   return (
     <div className="space-y-6">
@@ -366,7 +485,7 @@ export default function Dashboard() {
               </p>
             </div>
             <span className={`${criticalAlerts.length > 0 ? 'text-red-700' : 'text-yellow-700'}`}>
-              Voir &rarr;
+              Voir →
             </span>
           </div>
         </Link>
@@ -458,55 +577,49 @@ export default function Dashboard() {
                 </p>
               </div>
               <Link to="/stock" className="text-yellow-700 hover:text-yellow-900">
-                Voir &rarr;
+                Voir →
               </Link>
             </div>
           )}
 
-          {/* Breakdown charts */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <BreakdownChart
-              title="Par mode de paiement"
-              icon={CreditCard}
-              data={paymentBreakdown}
-              colorMap={paymentColors}
-            />
-            <BreakdownChart
-              title="Par type de commande"
-              icon={ShoppingBag}
-              data={orderTypeBreakdown}
-              colorMap={orderTypeColors}
-            />
-          </div>
-
-          {/* Details section */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Sales details */}
+          {/* Aperçu Financier - Week/Month comparison */}
+          {dashboardData && (
             <div className="bg-white rounded-lg border border-gray-200 p-5">
               <div className="flex items-center gap-2 mb-4">
-                <BarChart2 className="w-5 h-5 text-indigo-600" />
-                <h3 className="font-semibold text-gray-900">Détails</h3>
+                <TrendingUp className="w-5 h-5 text-indigo-600" />
+                <h3 className="font-semibold text-gray-900">Aperçu Financier</h3>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="bg-gray-50 rounded-lg p-3 text-center">
-                  <p className="text-xs text-gray-500">Articles menu</p>
-                  <p className="text-lg font-bold text-gray-900">{menuItems.length || stats?.total_menu_items || 0}</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-indigo-50 rounded-lg p-4 text-center">
+                  <p className="text-sm text-gray-600 mb-1">Cette semaine</p>
+                  <p className="text-2xl font-bold text-indigo-600">
+                    {formatCurrency(dashboardData.week?.served_revenue || dashboardData.week?.revenue || 0)}
+                  </p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {dashboardData.week?.served_orders || 0} servies / {dashboardData.week?.orders || 0} total
+                  </p>
                 </div>
-                <div className="bg-gray-50 rounded-lg p-3 text-center">
-                  <p className="text-xs text-gray-500">Utilisateurs</p>
-                  <p className="text-lg font-bold text-gray-900">{users.length || stats?.total_users || 0}</p>
-                </div>
-                <div className="bg-gray-50 rounded-lg p-3 text-center">
-                  <p className="text-xs text-gray-500">Zones</p>
-                  <p className="text-lg font-bold text-gray-900">{zones.length}</p>
-                </div>
-                <div className="bg-gray-50 rounded-lg p-3 text-center">
-                  <p className="text-xs text-gray-500">Tables</p>
-                  <p className="text-lg font-bold text-gray-900">{tables.length || stats?.total_tables || 0}</p>
+                <div className="bg-green-50 rounded-lg p-4 text-center">
+                  <p className="text-sm text-gray-600 mb-1">Ce mois</p>
+                  <p className="text-2xl font-bold text-green-600">
+                    {formatCurrency(dashboardData.month?.served_revenue || dashboardData.month?.revenue || 0)}
+                  </p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {dashboardData.month?.served_orders || 0} servies / {dashboardData.month?.orders || 0} total
+                  </p>
                 </div>
               </div>
             </div>
+          )}
 
+          {/* Order Type & Payment Stats */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <OrderTypeStatsCard data={orderTypeStatsData} formatCurrency={formatCurrency} />
+            <PaymentStatsCard data={paymentStatsData} formatCurrency={formatCurrency} />
+          </div>
+
+          {/* Details section */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Stock stats */}
             <div className="bg-white rounded-lg border border-gray-200 p-5">
               <div className="flex items-center gap-2 mb-4">
@@ -532,6 +645,58 @@ export default function Dashboard() {
                 </div>
               </div>
             </div>
+
+            {/* Stock movements */}
+            <StockMovementsCard movements={recentStockMovements} />
+
+            {/* Connected devices */}
+            <div className="bg-white rounded-lg border border-gray-200 p-5">
+              <div className="flex items-center gap-2 mb-4">
+                <Smartphone className="w-5 h-5 text-indigo-600" />
+                <h3 className="font-semibold text-gray-900">Appareils Connectés</h3>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-green-50 rounded-lg p-4 text-center">
+                  <Wifi className="w-6 h-6 text-green-600 mx-auto mb-1" />
+                  <p className="text-2xl font-bold text-green-600">{dashboardData?.devices?.online || onlineDevices}</p>
+                  <p className="text-xs text-gray-500">En ligne</p>
+                </div>
+                <div className="bg-gray-50 rounded-lg p-4 text-center">
+                  <Monitor className="w-6 h-6 text-gray-600 mx-auto mb-1" />
+                  <p className="text-2xl font-bold text-gray-900">{dashboardData?.devices?.total || devices.length}</p>
+                  <p className="text-xs text-gray-500">Total</p>
+                </div>
+              </div>
+              <Link to="/connected-devices" className="block text-center text-sm text-indigo-600 hover:text-indigo-700 mt-3">
+                Gérer les appareils →
+              </Link>
+            </div>
+          </div>
+
+          {/* Sales details */}
+          <div className="bg-white rounded-lg border border-gray-200 p-5">
+            <div className="flex items-center gap-2 mb-4">
+              <BarChart2 className="w-5 h-5 text-indigo-600" />
+              <h3 className="font-semibold text-gray-900">Configuration</h3>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="bg-gray-50 rounded-lg p-3 text-center">
+                <p className="text-xs text-gray-500">Articles menu</p>
+                <p className="text-lg font-bold text-gray-900">{menuItems.length || stats?.total_menu_items || 0}</p>
+              </div>
+              <div className="bg-gray-50 rounded-lg p-3 text-center">
+                <p className="text-xs text-gray-500">Utilisateurs</p>
+                <p className="text-lg font-bold text-gray-900">{users.length || stats?.total_users || 0}</p>
+              </div>
+              <div className="bg-gray-50 rounded-lg p-3 text-center">
+                <p className="text-xs text-gray-500">Zones</p>
+                <p className="text-lg font-bold text-gray-900">{zones.length}</p>
+              </div>
+              <div className="bg-gray-50 rounded-lg p-3 text-center">
+                <p className="text-xs text-gray-500">Tables</p>
+                <p className="text-lg font-bold text-gray-900">{tables.length || stats?.total_tables || 0}</p>
+              </div>
+            </div>
           </div>
 
           {/* Quick links - Admin menu */}
@@ -540,11 +705,13 @@ export default function Dashboard() {
               <Settings className="w-5 h-5 text-indigo-600" />
               <h3 className="font-semibold text-gray-900">Gestion</h3>
             </div>
-            <div className="grid grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
+            <div className="grid grid-cols-4 md:grid-cols-6 lg:grid-cols-9 gap-3">
               <QuickLinkCard to="/menu" icon={UtensilsCrossed} label="Menu" color="orange" />
               <QuickLinkCard to="/categories" icon={PieChart} label="Catégories" color="purple" />
               <QuickLinkCard to="/users" icon={Users} label="Utilisateurs" color="blue" />
               <QuickLinkCard to="/zones" icon={MapPin} label="Zones" color="green" />
+              <QuickLinkCard to="/reservations" icon={CalendarDays} label="Réservations" color="blue" />
+              <QuickLinkCard to="/takeaway" icon={ShoppingBag} label="À emporter" color="orange" />
               <QuickLinkCard to="/stock" icon={Package} label="Stock" color="yellow" />
               <QuickLinkCard to="/expenses" icon={TrendingDown} label="Dépenses" color="red" />
               <QuickLinkCard to="/cash-management" icon={Banknote} label="Caisse" color="green" />

@@ -18,12 +18,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { Icon, Button, Card, Badge } from '../../components/ui';
+import SocketService from '../../services/SocketService';
 import DateRangePickerModal from '../../components/DateRangePickerModal';
 import colors from '../../theme/colors';
 import typography from '../../theme/typography';
 import { spacing, borderRadius, shadows } from '../../theme/spacing';
 import { getServerUrl, fetchFromServer } from '../../utils/api';
-import { isSmallScreen } from '../../utils/responsive';
+import { isSmallScreen, isCompactHeader } from '../../utils/responsive';
 import { useEstablishmentInfo, useCurrency } from '../../context/AppContext';
 
 const AdminDashboardScreen = ({ navigation, onLogout, currentUser }) => {
@@ -48,12 +49,28 @@ const AdminDashboardScreen = ({ navigation, onLogout, currentUser }) => {
     loadStockStats();
     loadFilteredStats();
 
+    // Écouter les événements socket pour mise à jour immédiate
+    const handleUpdate = () => {
+      loadDashboard();
+      loadFilteredStats();
+    };
+
+    SocketService.on('order_created', handleUpdate);
+    SocketService.on('order_updated', handleUpdate);
+    SocketService.on('bill_session_paid', handleUpdate);
+
     const interval = setInterval(() => {
       loadDashboard();
       loadStockStats();
       loadFilteredStats();
     }, 30000);
-    return () => clearInterval(interval);
+
+    return () => {
+      clearInterval(interval);
+      SocketService.off('order_created', handleUpdate);
+      SocketService.off('order_updated', handleUpdate);
+      SocketService.off('bill_session_paid', handleUpdate);
+    };
   }, [filter, appliedDateRange]);
 
   
@@ -252,18 +269,28 @@ const AdminDashboardScreen = ({ navigation, onLogout, currentUser }) => {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <View style={styles.greetingRow}>
-            <Icon name="sliders" size={isSmallScreen ? 20 : 24} color={colors.accent} />
-            <Text style={styles.greeting}>Bonjour, {currentUser?.full_name || 'Admin'}</Text>
+            <Icon name="sliders" size={isCompactHeader ? 20 : 24} color={colors.accent} />
+            <Text style={styles.greeting} numberOfLines={1}>
+              {isCompactHeader ? `Bonjour, ${currentUser?.full_name?.split(' ')[0] || 'Admin'}` : `Bonjour, ${currentUser?.full_name || 'Admin'}`}
+            </Text>
           </View>
-          <Text style={styles.subtitle}>{establishmentName}</Text>
+          {!isCompactHeader && (
+            <Text style={styles.subtitle}>{establishmentName}</Text>
+          )}
         </View>
-        <Button
-          title="Deconnexion"
-          variant="ghost"
-          size="sm"
-          icon="logOut"
-          onPress={handleLogout}
-        />
+        {isCompactHeader ? (
+          <TouchableOpacity style={styles.logoutButtonCompact} onPress={handleLogout}>
+            <Icon name="logOut" size={18} color={colors.textWhite} />
+          </TouchableOpacity>
+        ) : (
+          <Button
+            title="Deconnexion"
+            variant="ghost"
+            size="sm"
+            icon="logOut"
+            onPress={handleLogout}
+          />
+        )}
       </View>
 
       {/* Filtres de période */}
@@ -734,8 +761,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: isSmallScreen ? spacing.md : spacing.xl,
-    paddingVertical: isSmallScreen ? spacing.sm : spacing.md,
+    paddingHorizontal: isCompactHeader ? spacing.md : spacing.xl,
+    paddingVertical: isCompactHeader ? spacing.sm : spacing.md,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
@@ -743,6 +770,7 @@ const styles = StyleSheet.create({
   },
   headerLeft: {
     flex: 1,
+    marginRight: spacing.sm,
   },
   greetingRow: {
     flexDirection: 'row',
@@ -751,13 +779,23 @@ const styles = StyleSheet.create({
   },
   greeting: {
     ...typography.h5,
+    fontSize: isCompactHeader ? 17 : typography.h5.fontSize,
     color: colors.textPrimary,
+    fontWeight: '700',
   },
   subtitle: {
     ...typography.caption,
     color: colors.textSecondary,
     marginTop: spacing.xs,
-    marginLeft: isSmallScreen ? 28 : 32,
+    marginLeft: 32,
+  },
+  logoutButtonCompact: {
+    width: 38,
+    height: 38,
+    borderRadius: 8,
+    backgroundColor: colors.error,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   content: {
     padding: spacing.lg,

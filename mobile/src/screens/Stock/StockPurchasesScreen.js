@@ -15,11 +15,12 @@ import {
   Modal,
   Alert,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { Icon, Card, Badge, Button, Input } from '../../components/ui';
 import { useCurrency } from '../../context/AppContext';
+import SocketService from '../../services/SocketService';
 import colors from '../../theme/colors';
 import typography from '../../theme/typography';
 import { spacing, borderRadius, shadows } from '../../theme/spacing';
@@ -28,6 +29,7 @@ import { isSmallScreen } from '../../utils/responsive';
 
 const StockPurchasesScreen = ({ navigation }) => {
   const currency = useCurrency();
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [purchases, setPurchases] = useState([]);
@@ -37,6 +39,16 @@ const StockPurchasesScreen = ({ navigation }) => {
 
   useEffect(() => {
     loadData();
+
+    // Écouter les événements socket pour mise à jour en temps réel
+    const handleUpdate = () => loadData();
+    SocketService.on('stock_updated', handleUpdate);
+    SocketService.on('stock_purchase', handleUpdate);
+
+    return () => {
+      SocketService.off('stock_updated', handleUpdate);
+      SocketService.off('stock_purchase', handleUpdate);
+    };
   }, [filter]);
 
   const loadData = async () => {
@@ -259,7 +271,7 @@ const StockPurchasesScreen = ({ navigation }) => {
         data={purchases}
         keyExtractor={(item) => item.id}
         renderItem={renderPurchaseItem}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom: spacing.lg + insets.bottom }]}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }

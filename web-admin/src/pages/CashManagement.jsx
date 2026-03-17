@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
-import { getCashMovements, getStockCashData, transferToStockCash } from '../api/restaurant';
+import { getCashMovements, getStockCashData, transferToStockCash, createCashMovement } from '../api/restaurant';
 import {
   Banknote, ArrowUpCircle, ArrowDownCircle, Clock, RefreshCw,
-  Send, X, Package, ArrowRight, AlertCircle, CheckCircle
+  Send, X, Package, ArrowRight, AlertCircle, CheckCircle, Plus
 } from 'lucide-react';
 import DateRangePicker, { getDateRange } from '../components/DateRangePicker';
 import toast from 'react-hot-toast';
@@ -17,6 +17,11 @@ export default function CashManagement() {
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [transferAmount, setTransferAmount] = useState('');
   const [transferNotes, setTransferNotes] = useState('');
+  // Nouveau: modal pour ajouter un mouvement
+  const [showMovementModal, setShowMovementModal] = useState(false);
+  const [movementType, setMovementType] = useState('deposit');
+  const [movementAmount, setMovementAmount] = useState('');
+  const [movementNotes, setMovementNotes] = useState('');
 
   const { data: movements = [], isLoading, refetch } = useQuery({
     queryKey: ['cash-movements', selectedRestaurant],
@@ -55,6 +60,30 @@ export default function CashManagement() {
     },
   });
 
+  // Mutation pour créer un mouvement de caisse (dépôt/retrait)
+  const movementMutation = useMutation({
+    mutationFn: async ({ type, amount, notes }) => {
+      const result = await createCashMovement(selectedRestaurant, {
+        type,
+        amount: parseFloat(amount),
+        notes,
+        created_by: user?.id,
+      });
+      if (result && !result.success) throw new Error(result.error || 'Erreur');
+      return result;
+    },
+    onSuccess: () => {
+      toast.success(movementType === 'deposit' ? 'Depot enregistre' : 'Retrait enregistre');
+      queryClient.invalidateQueries(['cash-movements', selectedRestaurant]);
+      setShowMovementModal(false);
+      setMovementAmount('');
+      setMovementNotes('');
+    },
+    onError: (error) => {
+      toast.error(error.message || 'Erreur lors de l\'enregistrement');
+    },
+  });
+
   if (!selectedRestaurant) return <p className="text-gray-500">Selectionnez un restaurant</p>;
 
   const dateRange = getDateRange(dateFilter.filter, dateFilter.customStart, dateFilter.customEnd);
@@ -70,11 +99,11 @@ export default function CashManagement() {
 
   // Calculate totals for the period
   const totalIn = dateFiltered
-    .filter((m) => m.type === 'in' || m.type === 'open' || m.type === 'deposit')
-    .reduce((s, m) => s + (m.amount || 0), 0);
+    .filter((m) => m.type === 'in' || m.type === 'open' || m.type === 'opening' || m.type === 'deposit')
+    .reduce((s, m) => s + Math.abs(m.amount || 0), 0);
   const totalOut = dateFiltered
-    .filter((m) => m.type === 'out' || m.type === 'close' || m.type === 'withdrawal')
-    .reduce((s, m) => s + (m.amount || 0), 0);
+    .filter((m) => m.type === 'out' || m.type === 'close' || m.type === 'closing' || m.type === 'withdrawal')
+    .reduce((s, m) => s + Math.abs(m.amount || 0), 0);
   const balance = totalIn - totalOut;
 
   // Solde actuel de la caisse admin (dernier mouvement)
@@ -84,19 +113,22 @@ export default function CashManagement() {
 
   const getTypeLabel = (type) => {
     switch (type) {
-      case 'open': return 'Ouverture';
-      case 'close': return 'Fermeture';
+      case 'open':
+      case 'opening': return 'Ouverture';
+      case 'close':
+      case 'closing': return 'Fermeture';
       case 'in':
       case 'deposit': return 'Depot';
       case 'out':
       case 'withdrawal': return 'Retrait';
-      case 'transfer': return 'Transfert';
+      case 'transfer':
+      case 'transfer_stock': return 'Transfert';
       default: return type || '-';
     }
   };
 
   const getTypeStyle = (type) => {
-    if (type === 'in' || type === 'open' || type === 'deposit') {
+    if (type === 'in' || type === 'open' || type === 'opening' || type === 'deposit') {
       return 'bg-green-100 text-green-700';
     }
     return 'bg-red-100 text-red-700';
@@ -115,24 +147,50 @@ export default function CashManagement() {
     transferMutation.mutate({ amount, notes: transferNotes });
   };
 
+  const handleMovement = () => {
+    const amount = parseFloat(movementAmount);
+    if (!amount || amount <= 0) {
+      toast.error('Montant invalide');
+      return;
+    }
+    if (movementType === 'withdrawal' && amount > currentAdminBalance) {
+      toast.error(`Solde insuffisant. Disponible: ${formatCurrency(currentAdminBalance)}`);
+      return;
+    }
+    movementMutation.mutate({ type: movementType, amount, notes: movementNotes });
+  };
+
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold">Gestion de caisse</h1>
         <div className="flex items-center gap-2">
           <button
+            onClick={() => { setMovementType('deposit'); setShowMovementModal(true); }}
+            className="flex items-center gap-2 px-4 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700"
+          >
+            <ArrowUpCircle className="w-4 h-4" />
+            Depot
+          </button>
+          <button
+            onClick={() => { setMovementType('withdrawal'); setShowMovementModal(true); }}
+            className="flex items-center gap-2 px-4 py-2 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700"
+          >
+            <ArrowDownCircle className="w-4 h-4" />
+            Retrait
+          </button>
+          <button
             onClick={() => setShowTransferModal(true)}
             className="flex items-center gap-2 px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700"
           >
             <Send className="w-4 h-4" />
-            Transfert vers Stock
+            Transfert Stock
           </button>
           <button
             onClick={() => refetch()}
             className="flex items-center gap-2 px-3 py-2 text-sm bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200"
           >
             <RefreshCw className="w-4 h-4" />
-            Actualiser
           </button>
         </div>
       </div>
@@ -264,12 +322,14 @@ export default function CashManagement() {
                       )}
                     </td>
                     <td className={`px-4 py-3 text-sm font-bold ${
-                      m.type === 'in' || m.type === 'open' || m.type === 'deposit' ? 'text-green-600' : 'text-red-600'
+                      m.type === 'in' || m.type === 'open' || m.type === 'opening' || m.type === 'deposit' ? 'text-green-600' : 'text-red-600'
                     }`}>
-                      {(m.type === 'in' || m.type === 'open' || m.type === 'deposit') ? '+' : '-'}
-                      {formatCurrency(m.amount)}
+                      {(m.type === 'in' || m.type === 'open' || m.type === 'opening' || m.type === 'deposit') && '+'}
+                      {formatCurrency(Math.abs(m.amount))}
                     </td>
-                    <td className="px-4 py-3 text-sm text-gray-700">{formatCurrency(m.balance)}</td>
+                    <td className={`px-4 py-3 text-sm font-medium ${m.balance < 0 ? 'text-red-600' : 'text-gray-700'}`}>
+                      {m.balance < 0 && '-'}{formatCurrency(Math.abs(m.balance))}
+                    </td>
                     <td className="px-4 py-3 text-sm">{m.username || m.user_id || '-'}</td>
                     <td className="px-4 py-3 text-sm text-gray-500 max-w-xs truncate" title={m.notes || m.note || m.reason || ''}>
                       {m.notes || m.note || m.reason || '-'}
@@ -364,6 +424,120 @@ export default function CashManagement() {
                     <>
                       <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                       Transfert...
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle className="w-4 h-4" />
+                      Confirmer
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal pour ajouter un mouvement (dépôt/retrait) */}
+      {showMovementModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setShowMovementModal(false)} />
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md mx-4">
+            <div className="flex items-center justify-between p-4 border-b">
+              <h3 className="text-lg font-semibold flex items-center gap-2">
+                {movementType === 'deposit' ? (
+                  <>
+                    <ArrowUpCircle className="w-5 h-5 text-green-600" />
+                    Nouveau depot
+                  </>
+                ) : (
+                  <>
+                    <ArrowDownCircle className="w-5 h-5 text-red-600" />
+                    Nouveau retrait
+                  </>
+                )}
+              </h3>
+              <button onClick={() => setShowMovementModal(false)} className="p-1 hover:bg-gray-100 rounded">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-4">
+              {/* Type selector */}
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setMovementType('deposit')}
+                  className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-colors ${
+                    movementType === 'deposit'
+                      ? 'bg-green-600 text-white'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  }`}
+                >
+                  <ArrowUpCircle className="w-4 h-4 inline mr-2" />
+                  Depot
+                </button>
+                <button
+                  onClick={() => setMovementType('withdrawal')}
+                  className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-colors ${
+                    movementType === 'withdrawal'
+                      ? 'bg-red-600 text-white'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  }`}
+                >
+                  <ArrowDownCircle className="w-4 h-4 inline mr-2" />
+                  Retrait
+                </button>
+              </div>
+
+              {/* Solde actuel */}
+              <div className="p-3 bg-gray-50 rounded-lg text-center">
+                <p className="text-xs text-gray-500">Solde actuel</p>
+                <p className="text-xl font-bold text-indigo-600">{formatCurrency(currentAdminBalance)}</p>
+              </div>
+
+              {/* Montant */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Montant</label>
+                <input
+                  type="number"
+                  value={movementAmount}
+                  onChange={(e) => setMovementAmount(e.target.value)}
+                  placeholder="0"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-lg"
+                />
+              </div>
+
+              {/* Notes */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Raison / Notes</label>
+                <textarea
+                  value={movementNotes}
+                  onChange={(e) => setMovementNotes(e.target.value)}
+                  placeholder="Ex: Ouverture de caisse, Retrait pour courses..."
+                  rows={2}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                />
+              </div>
+
+              {/* Actions */}
+              <div className="flex gap-3 pt-2">
+                <button
+                  onClick={() => setShowMovementModal(false)}
+                  className="flex-1 px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+                >
+                  Annuler
+                </button>
+                <button
+                  onClick={handleMovement}
+                  disabled={movementMutation.isPending || !movementAmount}
+                  className={`flex-1 px-4 py-2 text-white rounded-md disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${
+                    movementType === 'deposit' ? 'bg-green-600 hover:bg-green-700' : 'bg-red-600 hover:bg-red-700'
+                  }`}
+                >
+                  {movementMutation.isPending ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      Enregistrement...
                     </>
                   ) : (
                     <>

@@ -7,16 +7,88 @@ const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const { getDatabase } = require('../services/database');
 
-const PORTAL_JWT_SECRET = process.env.PORTAL_JWT_SECRET || process.env.JWT_SECRET || 'portal-secret-change-in-production';
+// Configuration du token portail
 const PORTAL_TOKEN_EXPIRY = '7d';
+const JWT_ALGORITHM = 'HS256';
 
-// Avertissement si ni PORTAL_JWT_SECRET ni JWT_SECRET n'est défini dans l'environnement
-if (!process.env.PORTAL_JWT_SECRET && !process.env.JWT_SECRET) {
-  console.warn('  ATTENTION: PORTAL_JWT_SECRET non défini! Utilisez une clé secrète en production.');
-}
+/**
+ * Récupère le secret JWT du portail de manière sécurisée
+ */
+const getPortalJwtSecret = () => {
+  const portalSecret = process.env.PORTAL_JWT_SECRET;
+  const jwtSecret = process.env.JWT_SECRET;
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  // Liste des secrets dangereux à rejeter
+  const DANGEROUS_DEFAULTS = [
+    'portal-secret-change-in-production',
+    'change-in-production',
+    'secret',
+    'password'
+  ];
+
+  if (isProduction) {
+    // En production, exiger PORTAL_JWT_SECRET ou JWT_SECRET
+    const secret = portalSecret || jwtSecret;
+
+    if (!secret) {
+      console.error('');
+      console.error('╔════════════════════════════════════════════════════════════╗');
+      console.error('║           ERREUR CRITIQUE DE SÉCURITÉ                      ║');
+      console.error('╠════════════════════════════════════════════════════════════╣');
+      console.error('║  PORTAL_JWT_SECRET non configuré en production!            ║');
+      console.error('║                                                            ║');
+      console.error('║  Générez un secret avec:                                   ║');
+      console.error('║  node -e "console.log(require(\'crypto\').randomBytes(64).toString(\'hex\'))"');
+      console.error('║                                                            ║');
+      console.error('║  Puis ajoutez dans .env:                                   ║');
+      console.error('║  PORTAL_JWT_SECRET=votre_secret                            ║');
+      console.error('╚════════════════════════════════════════════════════════════╝');
+      console.error('');
+      process.exit(1);
+    }
+
+    // Vérifier que le secret n'est pas une valeur par défaut
+    const secretLower = secret.toLowerCase();
+    for (const dangerous of DANGEROUS_DEFAULTS) {
+      if (secretLower.includes(dangerous)) {
+        console.error('❌ PORTAL_JWT_SECRET contient une valeur par défaut dangereuse!');
+        process.exit(1);
+      }
+    }
+
+    // Vérifier la longueur minimale
+    if (secret.length < 32) {
+      console.error('❌ PORTAL_JWT_SECRET trop court! Minimum 32 caractères requis.');
+      process.exit(1);
+    }
+
+    // Recommander d'utiliser un secret différent du JWT_SECRET principal
+    if (portalSecret && jwtSecret && portalSecret === jwtSecret) {
+      console.warn('⚠️  PORTAL_JWT_SECRET identique à JWT_SECRET. Recommandé: utilisez des secrets différents.');
+    }
+
+    return secret;
+  }
+
+  // En développement
+  if (!portalSecret && !jwtSecret) {
+    const devSecret = 'dev-portal-' + crypto.randomBytes(16).toString('hex');
+    console.warn('⚠️  MODE DEV: PORTAL_JWT_SECRET non défini, secret temporaire généré.');
+    return devSecret;
+  }
+
+  return portalSecret || jwtSecret;
+};
+
+const PORTAL_JWT_SECRET = getPortalJwtSecret();
+
+// Rate limiters
+const { loginLimiter, checkLoginBlock, resetLoginAttempts } = require('../config/rateLimiters');
 
 // Middleware d'authentification portail
 function authenticatePortal(req, res, next) {
@@ -50,20 +122,25 @@ function authorizeRestaurant(req, res, next) {
 /**
  * POST /api/portal/login
  * Connexion au portail (restaurant owner ou super admin)
+ * Accepte username OU email pour unifier avec la connexion mobile
+ * Rate limited: 5 tentatives par 15 minutes
  */
-router.post('/login', (req, res) => {
+router.post('/login', checkLoginBlock, loginLimiter, async (req, res) => {
   try {
     const { username, password } = req.body;
 
     if (!username || !password) {
-      return res.status(400).json({ error: 'Nom d\'utilisateur et mot de passe requis' });
+      return res.status(400).json({ error: 'Identifiant et mot de passe requis' });
     }
 
     const db = getDatabase();
+    const isEmail = username.includes('@');
 
     // 1. Vérifier si c'est un super admin du license server
     const admin = db.prepare('SELECT * FROM admins WHERE username = ? AND is_active = 1').get(username);
     if (admin && bcrypt.compareSync(password, admin.password_hash)) {
+      resetLoginAttempts(req);
+
       const token = jwt.sign(
         { id: admin.id, username: admin.username, role: admin.role, fullName: admin.full_name },
         PORTAL_JWT_SECRET,
@@ -71,6 +148,8 @@ router.post('/login', (req, res) => {
       );
 
       db.prepare('UPDATE admins SET last_login = ? WHERE id = ?').run(Date.now(), admin.id);
+
+      console.log(`✅ Login admin réussi: ${username}`);
 
       return res.json({
         success: true,
@@ -80,19 +159,70 @@ router.post('/login', (req, res) => {
           username: admin.username,
           fullName: admin.full_name,
           role: admin.role,
-          restaurantId: null // Super admin = accès à tous
+          restaurantId: null
         }
       });
     }
 
-    // 2. Vérifier si c'est un utilisateur portail (propriétaire restaurant)
+    // 2. Si c'est un email, vérifier dans restaurant_admins (même table que mobile)
+    if (isEmail) {
+      const restaurantAdmin = db.prepare(`
+        SELECT ra.*, r.name as restaurant_name, r.is_active as restaurant_active
+        FROM restaurant_admins ra
+        JOIN restaurants r ON ra.restaurant_id = r.id
+        WHERE ra.email = ? AND ra.is_active = 1
+      `).get(username.toLowerCase());
+
+      if (restaurantAdmin) {
+        const validPassword = await bcrypt.compare(password, restaurantAdmin.password_hash);
+        if (validPassword) {
+          if (!restaurantAdmin.restaurant_active) {
+            return res.status(403).json({ error: 'Restaurant inactif ou supprimé' });
+          }
+
+          resetLoginAttempts(req);
+
+          const token = jwt.sign(
+            {
+              id: restaurantAdmin.id,
+              username: restaurantAdmin.email,
+              role: 'restaurant_owner',
+              restaurantId: restaurantAdmin.restaurant_id,
+              fullName: restaurantAdmin.name
+            },
+            PORTAL_JWT_SECRET,
+            { expiresIn: PORTAL_TOKEN_EXPIRY }
+          );
+
+          db.prepare(`UPDATE restaurant_admins SET last_login = datetime('now') WHERE id = ?`).run(restaurantAdmin.id);
+
+          console.log(`✅ Login restaurant admin (email) réussi: ${username}`);
+
+          return res.json({
+            success: true,
+            token,
+            user: {
+              id: restaurantAdmin.id,
+              username: restaurantAdmin.email,
+              fullName: restaurantAdmin.name,
+              role: 'restaurant_owner',
+              restaurantId: restaurantAdmin.restaurant_id,
+              restaurantName: restaurantAdmin.restaurant_name
+            }
+          });
+        }
+      }
+    }
+
+    // 3. Vérifier si c'est un utilisateur portail (par username)
     const portalUser = db.prepare('SELECT * FROM restaurant_portal_users WHERE username = ? AND is_active = 1').get(username);
     if (portalUser && bcrypt.compareSync(password, portalUser.password_hash)) {
-      // Vérifier que le restaurant est actif
       const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ? AND is_active = 1').get(portalUser.restaurant_id);
       if (!restaurant) {
         return res.status(403).json({ error: 'Restaurant inactif ou supprimé' });
       }
+
+      resetLoginAttempts(req);
 
       const token = jwt.sign(
         {
@@ -108,6 +238,8 @@ router.post('/login', (req, res) => {
 
       db.prepare('UPDATE restaurant_portal_users SET last_login = ? WHERE id = ?').run(Date.now(), portalUser.id);
 
+      console.log(`✅ Login restaurant owner réussi: ${username}`);
+
       return res.json({
         success: true,
         token,
@@ -121,6 +253,8 @@ router.post('/login', (req, res) => {
         }
       });
     }
+
+    console.warn(`⚠️ Tentative de login échouée pour: ${username}`);
 
     return res.status(401).json({ error: 'Identifiants incorrects' });
   } catch (error) {

@@ -5,10 +5,19 @@
  */
 
 import { io } from 'socket.io-client';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS, DEFAULT_SERVER_CONFIG, CONNECTION_MODE } from '../utils/constants';
 import DatabaseService from './DatabaseService';
 import ConnectionManager from './ConnectionManager';
+
+// Générer un UUID simple sans dépendance crypto
+const generateUUID = () => {
+  const timestamp = Date.now().toString(36);
+  const randomPart = Math.random().toString(36).substring(2, 15);
+  const randomPart2 = Math.random().toString(36).substring(2, 15);
+  return `${timestamp}-${randomPart}-${randomPart2}`;
+};
 
 class SocketService {
   constructor() {
@@ -44,17 +53,55 @@ class SocketService {
       }
 
       // Charger les informations de l'appareil
-      const deviceStr = await AsyncStorage.getItem(STORAGE_KEYS.DEVICE_INFO);
+      let deviceStr = await AsyncStorage.getItem(STORAGE_KEYS.DEVICE_INFO);
+
+      // Si pas d'infos appareil, les créer automatiquement
       if (!deviceStr) {
-        console.log('⚠️ Aucune information d\'appareil trouvée');
-        return false;
+        console.log('📱 Création automatique des infos appareil...');
+
+        // Générer un deviceId unique
+        const deviceId = generateUUID();
+
+        // Déterminer le type d'appareil depuis le user connecté
+        const userStr = await AsyncStorage.getItem(STORAGE_KEYS.CURRENT_USER);
+        let deviceType = 'server'; // Par défaut
+        let deviceName = Platform.OS === 'ios' ? 'iPhone' : 'Android';
+
+        if (userStr) {
+          try {
+            const user = JSON.parse(userStr);
+            // Utiliser le rôle de l'utilisateur comme type d'appareil
+            if (user.role === 'kitchen' || user.role === 'cook') {
+              deviceType = 'kitchen';
+              deviceName = `Cuisine - ${deviceName}`;
+            } else if (user.role === 'admin') {
+              deviceType = 'admin';
+              deviceName = `Admin - ${deviceName}`;
+            } else {
+              deviceType = 'server';
+              deviceName = `Serveur - ${deviceName}`;
+            }
+          } catch (e) {}
+        }
+
+        const deviceInfo = {
+          deviceId,
+          deviceType,
+          deviceName,
+          createdAt: Date.now()
+        };
+
+        await AsyncStorage.setItem(STORAGE_KEYS.DEVICE_INFO, JSON.stringify(deviceInfo));
+        deviceStr = JSON.stringify(deviceInfo);
+        console.log(`📱 Infos appareil créées: ${deviceName} (${deviceType})`);
       }
 
       this.deviceInfo = JSON.parse(deviceStr);
 
-      // Charger les infos cloud
+      // Charger les infos cloud (essayer les deux clés possibles)
       this.licenseKey = await AsyncStorage.getItem(STORAGE_KEYS.LICENSE_KEY);
-      this.restaurantId = await AsyncStorage.getItem(STORAGE_KEYS.RESTAURANT_ID);
+      this.restaurantId = await AsyncStorage.getItem(STORAGE_KEYS.RESTAURANT_ID)
+        || await AsyncStorage.getItem('@cloud_restaurant_id');
 
       // Écouter les changements de mode connexion
       ConnectionManager.addListener((event, data) => {
@@ -109,16 +156,44 @@ class SocketService {
 
     // Obtenir l'URL et le mode depuis ConnectionManager
     this.isCloudMode = ConnectionManager.isCloudMode();
-    const serverUrl = ConnectionManager.getCurrentServerUrl();
-    const socketPath = ConnectionManager.getSocketPath();
+    let serverUrl = ConnectionManager.getCurrentServerUrl();
+    let socketPath = ConnectionManager.getSocketPath();
+
+    // Si pas d'URL ou serveur local indisponible, essayer le cloud
+    if (!serverUrl || (!this.isCloudMode && ConnectionManager.canUseCloud())) {
+      // Vérifier si le serveur local est accessible
+      const localUrl = ConnectionManager.getLocalUrl();
+      let localAvailable = false;
+
+      if (localUrl) {
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 3000);
+          const response = await fetch(`${localUrl}/health`, { signal: controller.signal });
+          clearTimeout(timeoutId);
+          localAvailable = response.ok;
+        } catch (e) {
+          localAvailable = false;
+        }
+      }
+
+      // Si local indisponible mais cloud disponible, utiliser le cloud
+      if (!localAvailable && ConnectionManager.canUseCloud()) {
+        console.log('📡 Serveur local indisponible, basculement socket vers cloud');
+        serverUrl = ConnectionManager.getCloudUrl();
+        socketPath = '/cloud-socket';
+        this.isCloudMode = true;
+      }
+    }
 
     if (!serverUrl) {
       console.log('⚠️ Aucun serveur configuré');
       return;
     }
 
-    console.log(`🔌 Connexion à ${serverUrl}...`);
+    console.log(`🔌 Connexion socket à ${serverUrl}...`);
     console.log(`📡 Mode: ${this.isCloudMode ? 'CLOUD' : 'LOCAL'}`);
+    console.log(`📡 Socket Path: ${socketPath}`);
 
     const socketOptions = {
       transports: ['websocket', 'polling'],
@@ -130,12 +205,8 @@ class SocketService {
       pingTimeout: 60000,
       pingInterval: 25000,
       secure: this.isCloudMode || serverUrl.startsWith('https'),
+      path: socketPath, // Toujours spécifier le path
     };
-
-    // En mode cloud, utiliser le path spécifique
-    if (this.isCloudMode) {
-      socketOptions.path = socketPath;
-    }
 
     this.socket = io(serverUrl, socketOptions);
 
@@ -147,13 +218,13 @@ class SocketService {
    */
   setupEventHandlers() {
     // Connexion établie
-    this.socket.on('connect', () => {
+    this.socket.on('connect', async () => {
       console.log('✅ Connecté au serveur WebSocket');
       this.connected = true;
       this.reconnectAttempts = 0;
 
-      // S'enregistrer auprès du serveur
-      this.registerDevice();
+      // S'enregistrer auprès du serveur (async pour recharger restaurantId)
+      await this.registerDevice();
 
       // Traiter la file de synchronisation
       this.processSyncQueue();
@@ -173,7 +244,10 @@ class SocketService {
 
     // Erreur de connexion
     this.socket.on('connect_error', (error) => {
-      console.error('❌ Erreur de connexion:', error.message);
+      console.error('❌🔥 ERREUR CONNEXION SOCKET:', error.message);
+      console.error('❌🔥 Détails:', JSON.stringify(error));
+      console.error('❌🔥 URL tentée:', ConnectionManager.getCurrentServerUrl());
+      console.error('❌🔥 Path:', ConnectionManager.getSocketPath());
       this.reconnectAttempts++;
 
       // Notifier les listeners
@@ -186,7 +260,9 @@ class SocketService {
 
     // Enregistrement confirmé
     this.socket.on('device_registered', (data) => {
-      console.log('✅ Appareil enregistré:', data);
+      console.log('✅🔥 APPAREIL ENREGISTRÉ:', JSON.stringify(data, null, 2));
+      console.log('✅🔥 Restaurant ID:', data.restaurantId);
+      console.log('✅🔥 DeviceType envoyé:', this.deviceInfo?.deviceType);
       this.emit('device_registered', data);
     });
 
@@ -194,8 +270,11 @@ class SocketService {
     this.socket.on('sync_data', async (data) => {
       console.log('🔄 Synchronisation complète reçue - menuItems:', data?.menuItems?.length || 0, ', categories:', data?.categories?.length || 0);
       try {
-        await DatabaseService.syncFromServer(data);
-        console.log('✅ syncFromServer terminé');
+        // En mode cloud, ne pas utiliser la base locale
+        if (!ConnectionManager.isCloudMode()) {
+          await DatabaseService.syncFromServer(data);
+          console.log('✅ syncFromServer terminé');
+        }
 
         // Si le serveur local envoie les infos cloud, les sauvegarder
         if (data.cloudInfo) {
@@ -218,10 +297,14 @@ class SocketService {
 
     // Nouvelle commande créée
     this.socket.on('order_created', async (order) => {
-      console.log('📝 Nouvelle commande reçue:', order.id);
+      console.log('📝🔥 NOUVELLE COMMANDE REÇUE VIA SOCKET:', order.id);
+      console.log('📝🔥 Détails commande:', JSON.stringify(order, null, 2));
       try {
-        await DatabaseService.createOrder({ ...order, synced: 1 });
+        if (!ConnectionManager.isCloudMode()) {
+          await DatabaseService.createOrder({ ...order, synced: 1 });
+        }
         this.emit('order_created', order);
+        console.log('📝🔥 Événement order_created émis aux listeners');
       } catch (error) {
         console.error('❌ Erreur lors de la sauvegarde de la commande:', error);
       }
@@ -231,7 +314,9 @@ class SocketService {
     this.socket.on('order_updated', async (order) => {
       console.log('🔄 Commande mise à jour:', order.id);
       try {
-        await DatabaseService.updateOrderStatus(order.id, order.status);
+        if (!ConnectionManager.isCloudMode()) {
+          await DatabaseService.updateOrderStatus(order.id, order.status);
+        }
         this.emit('order_updated', order);
       } catch (error) {
         console.error('❌ Erreur lors de la mise à jour de la commande:', error);
@@ -242,7 +327,9 @@ class SocketService {
     this.socket.on('menu_updated', async (item) => {
       console.log('🍽️ Menu mis à jour:', item.id);
       try {
-        await DatabaseService.updateMenuItem(item.id, item);
+        if (!ConnectionManager.isCloudMode()) {
+          await DatabaseService.updateMenuItem(item.id, item);
+        }
         this.emit('menu_updated', item);
       } catch (error) {
         console.error('❌ Erreur lors de la mise à jour du menu:', error);
@@ -253,7 +340,9 @@ class SocketService {
     this.socket.on('menu_item_created', async (item) => {
       console.log('🍽️ Article de menu créé:', item.id);
       try {
-        await DatabaseService.createMenuItem(item);
+        if (!ConnectionManager.isCloudMode()) {
+          await DatabaseService.createMenuItem(item);
+        }
         this.emit('menu_item_created', item);
       } catch (error) {
         console.error('❌ Erreur lors de la création de l\'article:', error);
@@ -264,7 +353,9 @@ class SocketService {
     this.socket.on('menu_item_deleted', async ({ itemId }) => {
       console.log('🗑️ Article de menu supprimé:', itemId);
       try {
-        await DatabaseService.deleteMenuItem(itemId);
+        if (!ConnectionManager.isCloudMode()) {
+          await DatabaseService.deleteMenuItem(itemId);
+        }
         this.emit('menu_item_deleted', { itemId });
       } catch (error) {
         console.error('❌ Erreur lors de la suppression de l\'article:', error);
@@ -275,7 +366,9 @@ class SocketService {
     this.socket.on('table_updated', async (table) => {
       console.log('🪑 Table mise à jour:', table.table_name || table.id);
       try {
-        await DatabaseService.updateTableStatus(table.id || table.table_name, table.status);
+        if (!ConnectionManager.isCloudMode()) {
+          await DatabaseService.updateTableStatus(table.id || table.table_name, table.status);
+        }
         this.emit('table_updated', table);
       } catch (error) {
         console.error('❌ Erreur lors de la mise à jour de la table:', error);
@@ -312,7 +405,9 @@ class SocketService {
     this.socket.on('bill_session_created', async (session) => {
       console.log('🧾 Session créée:', session.id);
       try {
-        await DatabaseService.upsertBillSession(session);
+        if (!ConnectionManager.isCloudMode()) {
+          await DatabaseService.upsertBillSession(session);
+        }
         this.emit('bill_session_created', session);
       } catch (error) {
         console.error('❌ Erreur lors de la sauvegarde de la session:', error);
@@ -323,7 +418,9 @@ class SocketService {
     this.socket.on('bill_session_updated', async (session) => {
       console.log('🧾 Session mise à jour:', session.id);
       try {
-        await DatabaseService.upsertBillSession(session);
+        if (!ConnectionManager.isCloudMode()) {
+          await DatabaseService.upsertBillSession(session);
+        }
         this.emit('bill_session_updated', session);
       } catch (error) {
         console.error('❌ Erreur lors de la mise à jour de la session:', error);
@@ -334,7 +431,9 @@ class SocketService {
     this.socket.on('bill_session_closed', async (session) => {
       console.log('🧾 Session fermée:', session.id);
       try {
-        await DatabaseService.upsertBillSession(session);
+        if (!ConnectionManager.isCloudMode()) {
+          await DatabaseService.upsertBillSession(session);
+        }
         this.emit('bill_session_closed', session);
       } catch (error) {
         console.error('❌ Erreur lors de la fermeture de la session:', error);
@@ -345,7 +444,9 @@ class SocketService {
     this.socket.on('bill_session_paid', async (session) => {
       console.log('💰 Session payée:', session.id);
       try {
-        await DatabaseService.upsertBillSession(session);
+        if (!ConnectionManager.isCloudMode()) {
+          await DatabaseService.upsertBillSession(session);
+        }
         this.emit('bill_session_paid', session);
       } catch (error) {
         console.error('❌ Erreur lors du paiement de la session:', error);
@@ -394,7 +495,7 @@ class SocketService {
   /**
    * Enregistre l'appareil auprès du serveur
    */
-  registerDevice() {
+  async registerDevice() {
     if (!this.deviceInfo) {
       console.error('❌ Aucune information d\'appareil disponible');
       return;
@@ -407,8 +508,17 @@ class SocketService {
       deviceType: this.deviceInfo.deviceType || 'server',
     };
 
-    // En mode cloud, ajouter la clé de licence pour l'authentification
+    // En mode cloud, ajouter le restaurantId pour l'authentification
     if (this.isCloudMode) {
+      // Recharger le restaurantId depuis ConnectionManager ou AsyncStorage
+      // (au cas où l'utilisateur vient de se connecter)
+      this.restaurantId = ConnectionManager.getRestaurantId()
+        || await AsyncStorage.getItem(STORAGE_KEYS.RESTAURANT_ID)
+        || await AsyncStorage.getItem('@cloud_restaurant_id');
+
+      this.licenseKey = ConnectionManager.getLicenseKey()
+        || await AsyncStorage.getItem(STORAGE_KEYS.LICENSE_KEY);
+
       registrationData.licenseKey = this.licenseKey;
       registrationData.restaurantId = this.restaurantId;
     }
@@ -436,16 +546,24 @@ class SocketService {
    */
   async createOrder(order) {
     try {
-      // Sauvegarder localement d'abord
-      await DatabaseService.createOrder({ ...order, synced: 0 });
+      // En mode cloud, ne pas utiliser la base de données locale
+      const isCloud = ConnectionManager.isCloudMode();
+
+      if (!isCloud) {
+        // Mode local: sauvegarder localement d'abord
+        await DatabaseService.createOrder({ ...order, synced: 0 });
+      }
 
       if (this.connected) {
-        // Envoyer au serveur
+        // Envoyer au serveur via socket
         this.socket.emit('create_order', { order });
-        // Marquer comme synchronisé
-        await DatabaseService.updateOrderStatus(order.id, order.status);
-      } else {
-        // Ajouter à la file de synchronisation
+
+        if (!isCloud) {
+          // Mode local: marquer comme synchronisé
+          await DatabaseService.updateOrderStatus(order.id, order.status);
+        }
+      } else if (!isCloud) {
+        // Mode local sans connexion: ajouter à la file de synchronisation
         await DatabaseService.addToSyncQueue('create_order', { order });
         console.log('📤 Commande ajoutée à la file de synchronisation');
       }
@@ -460,14 +578,18 @@ class SocketService {
    */
   async updateOrderStatus(orderId, status, timestamp = null) {
     try {
-      // Mettre à jour localement
-      await DatabaseService.updateOrderStatus(orderId, status, timestamp);
+      const isCloud = ConnectionManager.isCloudMode();
+
+      if (!isCloud) {
+        // Mode local: mettre à jour localement
+        await DatabaseService.updateOrderStatus(orderId, status, timestamp);
+      }
 
       if (this.connected) {
         // Envoyer au serveur
         this.socket.emit('update_order_status', { orderId, status, timestamp });
-      } else {
-        // Ajouter à la file de synchronisation
+      } else if (!isCloud) {
+        // Mode local sans connexion: ajouter à la file de synchronisation
         await DatabaseService.addToSyncQueue('update_order_status', { orderId, status, timestamp });
       }
     } catch (error) {
@@ -481,14 +603,18 @@ class SocketService {
    */
   async updateMenuItem(itemId, updates) {
     try {
-      // Mettre à jour localement
-      await DatabaseService.updateMenuItem(itemId, updates);
+      const isCloud = ConnectionManager.isCloudMode();
+
+      if (!isCloud) {
+        // Mode local: mettre à jour localement
+        await DatabaseService.updateMenuItem(itemId, updates);
+      }
 
       if (this.connected) {
         // Envoyer au serveur
         this.socket.emit('update_menu_item', { itemId, updates });
-      } else {
-        // Ajouter à la file de synchronisation
+      } else if (!isCloud) {
+        // Mode local sans connexion: ajouter à la file de synchronisation
         await DatabaseService.addToSyncQueue('update_menu_item', { itemId, updates });
       }
     } catch (error) {
@@ -547,6 +673,9 @@ class SocketService {
    */
   async processSyncQueue() {
     if (!this.connected) return;
+
+    // En mode cloud, pas de file de synchronisation locale
+    if (ConnectionManager.isCloudMode()) return;
 
     try {
       const queue = await DatabaseService.getSyncQueue();

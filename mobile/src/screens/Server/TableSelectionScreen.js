@@ -15,6 +15,7 @@ import {
   StatusBar,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import Toast from 'react-native-toast-message';
 
 import SocketService from '../../services/SocketService';
@@ -28,7 +29,7 @@ import colors from '../../theme/colors';
 import typography from '../../theme/typography';
 import { spacing, borderRadius } from '../../theme/spacing';
 import { fetchFromServer } from '../../utils/api';
-import { isSmallScreen, screenWidth, responsive, getGridColumns } from '../../utils/responsive';
+import { isSmallScreen, isCompactHeader, screenWidth, responsive, getGridColumns } from '../../utils/responsive';
 import { useCurrency } from '../../context/AppContext';
 
 const ALERT_INTERVAL_MS = 15000; // 15 secondes
@@ -50,6 +51,14 @@ const TableSelectionScreen = ({ navigation, onLogout, currentUser }) => {
   useEffect(() => {
     readyOrdersRef.current = readyOrders;
   }, [readyOrders]);
+
+  // Recharger les données quand l'écran revient au premier plan
+  // Ceci assure que les sessions (et totaux) sont toujours à jour après l'ajout d'articles
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+    }, [])
+  );
 
   const numColumns = getGridColumns(120);
 
@@ -311,14 +320,16 @@ const TableSelectionScreen = ({ navigation, onLogout, currentUser }) => {
       {/* En-tete */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <Text style={styles.title}>Tables</Text>
-          <View style={styles.statsRow}>
-            <Badge variant="success" size="sm" icon="check">
-              {freeTables} libre{freeTables > 1 ? 's' : ''}
-            </Badge>
-            <Badge variant="warning" size="sm" icon="users">
-              {occupiedTables} occupee{occupiedTables > 1 ? 's' : ''}
-            </Badge>
+          <View style={styles.titleRow}>
+            <Text style={styles.title}>Tables</Text>
+            <View style={styles.statsRow}>
+              <Badge variant="success" size="sm">
+                {freeTables}
+              </Badge>
+              <Badge variant="warning" size="sm">
+                {occupiedTables}
+              </Badge>
+            </View>
           </View>
         </View>
         <View style={styles.headerRight}>
@@ -337,7 +348,7 @@ const TableSelectionScreen = ({ navigation, onLogout, currentUser }) => {
               navigation.navigate('ActiveOrders');
             }}
           >
-            <Icon name="list" size={18} color={colors.textWhite} />
+            <Icon name="list" size={16} color={colors.textWhite} />
             <Text style={styles.ordersButtonText}>Commandes</Text>
             {readyOrders.length > 0 && (
               <View style={styles.readyBadge}>
@@ -345,14 +356,14 @@ const TableSelectionScreen = ({ navigation, onLogout, currentUser }) => {
               </View>
             )}
           </TouchableOpacity>
+          <ConnectionIndicator connected={connected} compact={isCompactHeader} />
           <TouchableOpacity
             style={styles.profileButton}
             onPress={() => navigation.navigate('Profile')}
           >
             <Icon name="user" size={18} color={colors.accent} />
           </TouchableOpacity>
-          <LogoutButton onLogout={onLogout} />
-          <ConnectionIndicator connected={connected} />
+          <LogoutButton onLogout={onLogout} compact={isCompactHeader} />
         </View>
       </View>
 
@@ -448,49 +459,57 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: isSmallScreen ? spacing.sm : spacing.lg,
-    paddingVertical: isSmallScreen ? spacing.sm : spacing.md,
+    paddingHorizontal: isCompactHeader ? spacing.md : spacing.lg,
+    paddingVertical: isCompactHeader ? spacing.sm : spacing.md,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
   headerLeft: {
-    flex: 1,
+    marginRight: spacing.sm,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   title: {
     ...typography.h4,
-    fontSize: isSmallScreen ? 18 : typography.h4.fontSize,
+    fontSize: isCompactHeader ? 17 : typography.h4.fontSize,
     color: colors.textPrimary,
-    marginBottom: spacing.xs,
+    fontWeight: '700',
   },
   statsRow: {
     flexDirection: 'row',
-    gap: spacing.sm,
+    gap: spacing.xs,
   },
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: isSmallScreen ? spacing.xs : spacing.sm,
+    gap: spacing.sm,
   },
   ordersButton: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: colors.accent,
-    paddingHorizontal: isSmallScreen ? spacing.sm : spacing.md,
-    paddingVertical: isSmallScreen ? spacing.xs : spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
     borderRadius: borderRadius.md,
     gap: spacing.xs,
     position: 'relative',
+    height: 38,
   },
   ordersButtonText: {
     ...typography.buttonSmall,
-    fontSize: isSmallScreen ? 11 : typography.buttonSmall.fontSize,
+    fontSize: isCompactHeader ? 12 : 14,
     color: colors.textWhite,
+    fontWeight: '600',
   },
   profileButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 8,
     backgroundColor: colors.accentBg,
     alignItems: 'center',
     justifyContent: 'center',

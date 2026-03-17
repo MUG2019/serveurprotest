@@ -10,9 +10,35 @@ const express = require('express');
 const http = require('http');
 const cors = require('cors');
 const path = require('path');
+const os = require('os');
 const { Server } = require('socket.io');
+
+// Fonction pour obtenir l'adresse IP locale
+function getLocalIP() {
+  const interfaces = os.networkInterfaces();
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name]) {
+      if (iface.family === 'IPv4' && !iface.internal) {
+        return iface.address;
+      }
+    }
+  }
+  return 'localhost';
+}
 const { initDatabase, getDatabase } = require('./services/database');
 const CloudSocketService = require('./services/cloudSocketService');
+
+// Rate Limiters
+const {
+  generalLimiter,
+  loginLimiter,
+  checkLoginBlock,
+  licenseLimiter,
+  syncLimiter,
+  webhookLimiter
+} = require('./config/rateLimiters');
+
+// Routes
 const licenseRoutes = require('./routes/licenses');
 const restaurantRoutes = require('./routes/restaurants');
 const adminRoutes = require('./routes/admin');
@@ -23,16 +49,44 @@ const { router: portalAuthRoutes } = require('./routes/portalAuth');
 const restaurantAdminRoutes = require('./routes/restaurantAdmin');
 const mobileApiRoutes = require('./routes/mobileApi');
 const deployRoutes = require('./routes/deploy');
+const cloudAuthRoutes = require('./routes/cloudAuth');
+const cloudSyncRoutes = require('./routes/cloudSync');
+const cloudStaffAdminRoutes = require('./routes/cloudStaffAdmin');
+const cloudAdminDashboardRoutes = require('./routes/cloudAdminDashboard');
+const cloudKitchenServerRoutes = require('./routes/cloudKitchenServer');
+const cloudStockRoutes = require('./routes/cloudStock');
+const cloudAlertsShiftsRoutes = require('./routes/cloudAlertsShifts');
+const cloudCashRoutes = require('./routes/cloudCash');
 
 const app = express();
 const server = http.createServer(app);
 const PORT = process.env.PORT || 4000;
 
+// Configuration CORS pour Socket.io
+const getSocketCorsOrigins = () => {
+  if (process.env.NODE_ENV !== 'production') {
+    // En développement, accepter localhost
+    return ['http://localhost:3000', 'http://localhost:5173', 'http://127.0.0.1:3000'];
+  }
+
+  // En production, utiliser la liste des origines autorisées
+  const origins = process.env.ALLOWED_ORIGINS
+    ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim())
+    : [];
+
+  if (origins.length === 0) {
+    console.warn('⚠️ ALLOWED_ORIGINS non défini pour Socket.io en production');
+  }
+
+  return origins;
+};
+
 // Initialiser Socket.io pour connexion directe des mobiles
 const io = new Server(server, {
   cors: {
-    origin: '*',
-    methods: ['GET', 'POST']
+    origin: getSocketCorsOrigins(),
+    methods: ['GET', 'POST'],
+    credentials: true
   },
   transports: ['websocket', 'polling'],
   path: '/cloud-socket',
@@ -40,9 +94,62 @@ const io = new Server(server, {
   pingInterval: 25000
 });
 
+// Configuration CORS sécurisée
+const corsOptions = {
+  origin: (origin, callback) => {
+    // En développement, autoriser les requêtes sans origin (Postman, curl, etc.)
+    if (process.env.NODE_ENV !== 'production' && !origin) {
+      return callback(null, true);
+    }
+
+    // Liste des origines autorisées depuis les variables d'environnement
+    const allowedOrigins = process.env.ALLOWED_ORIGINS
+      ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim())
+      : [];
+
+    // En développement, autoriser localhost
+    if (process.env.NODE_ENV !== 'production') {
+      allowedOrigins.push(
+        'http://localhost:3000',
+        'http://localhost:4000',
+        'http://localhost:5173',
+        'http://localhost:80',
+        'http://127.0.0.1:3000',
+        'http://127.0.0.1:4000',
+        'http://127.0.0.1:5173'
+      );
+    }
+
+    // Vérifier si l'origine est autorisée
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      console.warn(`⚠️ CORS: Origine non autorisée: ${origin}`);
+      callback(new Error('Non autorisé par CORS'));
+    }
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-License-Key', 'X-Hardware-Id', 'X-Requested-With'],
+  exposedHeaders: ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'],
+  maxAge: 86400 // Cache preflight pour 24h
+};
+
 // Middleware
-app.use(cors());
-app.use(express.json({ limit: '50mb' }));
+app.use(cors(corsOptions));
+app.use(express.json({ limit: '10mb' })); // Réduit de 50mb à 10mb pour éviter DoS
+
+// Rate limiting global (doit être avant les routes)
+app.use(generalLimiter);
+
+// Headers de sécurité
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-XSS-Protection', '1; mode=block');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 
 // Serve admin dashboard
 app.use('/admin', express.static(path.join(__dirname, '../admin-dashboard/public')));
@@ -55,23 +162,50 @@ app.get('/download', (req, res) => {
   res.sendFile(path.join(__dirname, '../admin-dashboard/public/download.html'));
 });
 
-// API Routes
-app.use('/api/licenses', licenseRoutes);
+// ============================================
+// MODE CLOUD - Connexion directe mobile (prioritaire)
+// ============================================
+// Authentification cloud (admin + staff)
+app.use('/auth/cloud', loginLimiter, cloudAuthRoutes);
+
+// API Cloud avec synchronisation (DOIT être avant les autres routes /api pour la priorité)
+app.use('/api', cloudSyncRoutes);
+
+// API Routes avec rate limiting approprié
+app.use('/api/licenses', licenseLimiter, licenseRoutes);
 app.use('/api/restaurants', restaurantRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/stats', statsRoutes);
 app.use('/api/updates', updateRoutes);
 
-// Portail Web Admin - Routes
-app.use('/api/sync', syncRoutes);
-app.use('/api/portal', portalAuthRoutes);
+// Portail Web Admin - Routes avec rate limiting
+app.use('/api/sync', syncLimiter, syncRoutes);
+app.use('/api/portal', portalAuthRoutes); // Login limiter appliqué dans la route
 app.use('/api/r', restaurantAdminRoutes);
 
 // API Mobile (connexion directe cloud)
-app.use('/api/mobile', mobileApiRoutes);
+app.use('/api/mobile', licenseLimiter, mobileApiRoutes);
+
+// Gestion du personnel cloud (via portail web-admin)
+app.use('/api/cloud-staff', cloudStaffAdminRoutes);
+
+// Dashboard Admin Cloud (stats temps réel, vue globale)
+app.use('/api/cloud-admin', cloudAdminDashboardRoutes);
+
+// Communication Cuisine-Serveur Cloud (notifications ciblées, workflow commandes)
+app.use('/api/cloud', cloudKitchenServerRoutes);
+
+// Gestion du stock Cloud (ingrédients, mouvements, achats, pertes)
+app.use('/api/cloud', cloudStockRoutes);
+
+// Alertes et Shifts Cloud (système d'alertes temps réel, pointage personnel)
+app.use('/api/cloud', cloudAlertsShiftsRoutes);
+
+// Gestion de la caisse Cloud (soldes, mouvements, transferts)
+app.use('/api/cloud', cloudCashRoutes);
 
 // Déploiement automatique via GitHub Webhook
-app.use('/api/deploy', deployRoutes);
+app.use('/api/deploy', webhookLimiter, deployRoutes);
 
 // Servir le portail web admin (SPA React)
 app.use('/portal', express.static(path.join(__dirname, '../../web-admin/dist')));
@@ -91,11 +225,28 @@ initDatabase();
 const db = getDatabase();
 const cloudSocketService = new CloudSocketService(io, db);
 
+// Exposer la base de données pour les routes
+app.locals.db = db;
+
 // Exposer cloudSocketService pour les routes si nécessaire
 app.set('cloudSocketService', cloudSocketService);
 
-server.listen(PORT, () => {
+// Endpoint de debug pour voir les appareils connectés
+app.get('/debug/connected-devices', (req, res) => {
+  const stats = cloudSocketService.getConnectedDevicesStats();
+  res.json({
+    success: true,
+    totalConnected: stats.total,
+    byRestaurant: stats.byRestaurant,
+    devices: stats.devices,
+    rooms: Array.from(io.sockets.adapter.rooms.keys()).filter(r => r.startsWith('restaurant:'))
+  });
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  const localIP = getLocalIP();
   console.log(`🔐 Serveur de Licences démarré sur le port ${PORT}`);
   console.log(`📊 Dashboard Admin: http://localhost:${PORT}/admin`);
   console.log(`📱 Socket.io Mobile: ws://localhost:${PORT}/cloud-socket`);
+  console.log(`📱 Accessible sur le réseau: http://${localIP}:${PORT}`);
 });

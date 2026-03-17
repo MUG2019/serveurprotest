@@ -3,7 +3,7 @@
  * Design moderne et épuré
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -18,6 +18,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Toast from 'react-native-toast-message';
 
 import SocketService from '../../services/SocketService';
+import SoundService from '../../services/SoundService';
 import { Icon, Button, Card, Badge } from '../../components/ui';
 import colors from '../../theme/colors';
 import typography from '../../theme/typography';
@@ -26,12 +27,22 @@ import { fetchFromServer } from '../../utils/api';
 import { formatPrice } from '../../utils/helpers';
 import { isSmallScreen } from '../../utils/responsive';
 
+const ALERT_INTERVAL_MS = 15000; // 15 secondes entre les alertes
+
 const ActiveOrdersScreen = ({ navigation, onLogout, currentUser }) => {
   const insets = useSafeAreaInsets();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState('all');
+  const alertIntervalRef = useRef(null);
+  const ordersRef = useRef(orders);
+  const manualStopRef = useRef(false);
+
+  // Mettre à jour la ref quand orders change
+  useEffect(() => {
+    ordersRef.current = orders;
+  }, [orders]);
 
   useEffect(() => {
     loadOrders();
@@ -42,12 +53,71 @@ const ActiveOrdersScreen = ({ navigation, onLogout, currentUser }) => {
 
     SocketService.on('order_created', handleOrderUpdate);
     SocketService.on('order_updated', handleOrderUpdate);
+    SocketService.on('bill_session_paid', handleOrderUpdate);
 
     return () => {
       SocketService.off('order_created', handleOrderUpdate);
       SocketService.off('order_updated', handleOrderUpdate);
+      SocketService.off('bill_session_paid', handleOrderUpdate);
+      if (alertIntervalRef.current) {
+        clearInterval(alertIntervalRef.current);
+      }
+      SoundService.cleanup();
     };
   }, []);
+
+  // Alerte sonore pour les commandes "ready" (prêtes à servir)
+  useEffect(() => {
+    const hasReadyOrders = orders.some(o => o.status === 'ready');
+
+    if (manualStopRef.current) {
+      return;
+    }
+
+    if (hasReadyOrders && !alertIntervalRef.current) {
+      // Jouer le son immédiatement
+      console.log('🔔 ALERTE: Commande prête!');
+      SoundService.playAlarm();
+
+      // Alerte répétitive toutes les 15 secondes
+      alertIntervalRef.current = setInterval(() => {
+        const currentOrders = ordersRef.current;
+        const stillHasReady = currentOrders.some(o => o.status === 'ready');
+        if (stillHasReady && !manualStopRef.current) {
+          console.log('🔔 Alerte répétitive: commandes prêtes à servir');
+          SoundService.playAlarm();
+        } else if (!stillHasReady) {
+          clearInterval(alertIntervalRef.current);
+          alertIntervalRef.current = null;
+        }
+      }, ALERT_INTERVAL_MS);
+    } else if (!hasReadyOrders && alertIntervalRef.current) {
+      clearInterval(alertIntervalRef.current);
+      alertIntervalRef.current = null;
+      SoundService.stopAlarm();
+    }
+
+    return () => {
+      if (alertIntervalRef.current) {
+        clearInterval(alertIntervalRef.current);
+        alertIntervalRef.current = null;
+      }
+    };
+  }, [orders]);
+
+  // Fonction pour arrêter l'alarme manuellement (quand on clique sur une commande)
+  const stopAlarmManually = () => {
+    manualStopRef.current = true;
+    SoundService.stopAlarm();
+    if (alertIntervalRef.current) {
+      clearInterval(alertIntervalRef.current);
+      alertIntervalRef.current = null;
+    }
+    // Réactiver après 30 secondes
+    setTimeout(() => {
+      manualStopRef.current = false;
+    }, 30000);
+  };
 
   const loadOrders = async () => {
     try {
@@ -83,6 +153,11 @@ const ActiveOrdersScreen = ({ navigation, onLogout, currentUser }) => {
   }, []);
 
   const handleMarkAsServed = async (order) => {
+    // Arrêter l'alarme si commande prête
+    if (order.status === 'ready') {
+      stopAlarmManually();
+    }
+
     const total = order.items?.reduce((sum, item) => sum + (item.unit_price * item.quantity), 0) || 0;
 
     Alert.alert(
@@ -105,6 +180,11 @@ const ActiveOrdersScreen = ({ navigation, onLogout, currentUser }) => {
   };
 
   const handleGoToTable = async (order) => {
+    // Arrêter l'alarme si commande prête
+    if (order.status === 'ready') {
+      stopAlarmManually();
+    }
+
     try {
       // Récupérer la session de facturation pour cette table
       const response = await fetchFromServer(`/api/bill-sessions/table/${order.table_name || order.table_number}`);

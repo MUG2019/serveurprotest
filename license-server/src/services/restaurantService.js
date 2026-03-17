@@ -36,7 +36,9 @@ function createRestaurant(data) {
     currency,
     notes,
     adminUsername,
-    adminPassword
+    adminPassword,
+    adminEmail, // Email pour connexion cloud
+    maxDevices  // Nombre max de tablettes/appareils
   } = data;
 
   // Valider le type d'établissement
@@ -56,16 +58,19 @@ function createRestaurant(data) {
     }
   }
 
-  // Créer le restaurant et l'utilisateur portail dans une transaction
-  const createWithPortalUser = db.transaction(() => {
-    // Créer le restaurant
+  // Email admin pour connexion cloud (utilise adminEmail si fourni, sinon email du restaurant)
+  const cloudAdminEmail = (adminEmail || email || '').toLowerCase().trim();
+
+  // Créer le restaurant et les utilisateurs dans une transaction
+  const createWithUsers = db.transaction(() => {
+    // Créer le restaurant avec max_devices
     db.prepare(`
       INSERT INTO restaurants (
         id, name, owner_name, establishment_type, email, phone, address,
         country, city, currency, notes, admin_username, admin_password_hash,
-        is_active, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-    `).run(id, name, ownerName, type, email, phone, address, country, city, currency || 'GNF', notes, adminUsername || null, adminPasswordHash, now, now);
+        max_devices, is_active, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+    `).run(id, name, ownerName, type, email, phone, address, country, city, currency || 'GNF', notes, adminUsername || null, adminPasswordHash, maxDevices || 5, now, now);
 
     // Créer automatiquement l'utilisateur portail avec les mêmes identifiants
     if (adminUsername && adminPasswordHash) {
@@ -75,11 +80,39 @@ function createRestaurant(data) {
         VALUES (?, ?, ?, ?, ?, 1, ?)
       `).run(portalUserId, id, adminUsername, adminPasswordHash, ownerName || adminUsername, now);
     }
+
+    // Créer l'admin cloud pour connexion mobile (si email fourni)
+    if (cloudAdminEmail && adminPasswordHash) {
+      const cloudAdminId = uuidv4();
+      try {
+        db.prepare(`
+          INSERT INTO restaurant_admins (id, restaurant_id, email, password_hash, name, is_active, created_at)
+          VALUES (?, ?, ?, ?, ?, 1, datetime('now'))
+        `).run(cloudAdminId, id, cloudAdminEmail, adminPasswordHash, ownerName || adminUsername || 'Admin');
+      } catch (e) {
+        // Email peut être déjà utilisé, continuer sans erreur
+        console.log('[RestaurantService] Note: restaurant_admins email déjà utilisé ou table non migrée:', e.message);
+      }
+    }
   });
 
-  createWithPortalUser();
+  createWithUsers();
 
-  return { id, name, ownerName, establishmentType: type, email, phone, address, country, city, currency: currency || 'GNF', adminUsername };
+  return {
+    id,
+    name,
+    ownerName,
+    establishmentType: type,
+    email,
+    phone,
+    address,
+    country,
+    city,
+    currency: currency || 'GNF',
+    adminUsername,
+    adminEmail: cloudAdminEmail,
+    maxDevices: maxDevices || 5
+  };
 }
 
 // Obtenir les types d'établissements disponibles
@@ -92,11 +125,19 @@ function getAllRestaurants(options = {}) {
   const db = getDatabase();
   const { includeInactive = false, search = '', country = '' } = options;
 
+  // Vérifier si la table active_cloud_devices existe
+  let hasDevicesTable = false;
+  try {
+    db.prepare("SELECT 1 FROM active_cloud_devices LIMIT 1").get();
+    hasDevicesTable = true;
+  } catch (e) {
+    // Table n'existe pas
+  }
+
   let query = `
     SELECT r.*,
-      (SELECT COUNT(*) FROM licenses WHERE restaurant_id = r.id) as license_count,
-      (SELECT COUNT(*) FROM licenses WHERE restaurant_id = r.id AND status = 'active') as active_license_count,
-      (SELECT MAX(expiration_date) FROM licenses WHERE restaurant_id = r.id) as latest_expiration,
+      COALESCE(r.max_devices, 5) as max_devices,
+      ${hasDevicesTable ? '(SELECT COUNT(*) FROM active_cloud_devices WHERE restaurant_id = r.id AND is_online = 1) as active_devices,' : '0 as active_devices,'}
       (SELECT total_users FROM restaurant_stats WHERE restaurant_id = r.id ORDER BY last_sync DESC LIMIT 1) as total_users,
       (SELECT total_orders FROM restaurant_stats WHERE restaurant_id = r.id ORDER BY last_sync DESC LIMIT 1) as total_orders,
       (SELECT total_revenue FROM restaurant_stats WHERE restaurant_id = r.id ORDER BY last_sync DESC LIMIT 1) as total_revenue
@@ -302,13 +343,33 @@ function blockRestaurant(id, reason) {
   const db = getDatabase();
   const now = Date.now();
 
-  db.prepare('UPDATE restaurants SET is_active = 0, updated_at = ? WHERE id = ?').run(now, id);
+  // Transaction pour bloquer et déconnecter tous les appareils
+  const blockAll = db.transaction(() => {
+    // Bloquer le restaurant
+    db.prepare('UPDATE restaurants SET is_active = 0, updated_at = ? WHERE id = ?').run(now, id);
 
-  // Log l'action
-  db.prepare(`
-    INSERT INTO activity_logs (id, entity_type, entity_id, action, details, created_at)
-    VALUES (?, 'restaurant', ?, 'block', ?, ?)
-  `).run(uuidv4(), id, reason || 'Blocked by admin', now);
+    // Marquer tous les appareils comme déconnectés
+    try {
+      db.prepare('UPDATE active_cloud_devices SET is_online = 0 WHERE restaurant_id = ?').run(id);
+    } catch (e) {
+      // Table peut ne pas exister encore
+    }
+
+    // Supprimer tous les refresh tokens du restaurant
+    try {
+      db.prepare('DELETE FROM cloud_refresh_tokens WHERE license_id = ?').run(id);
+    } catch (e) {
+      // Table peut ne pas exister
+    }
+
+    // Log l'action
+    db.prepare(`
+      INSERT INTO activity_logs (id, entity_type, entity_id, action, details, created_at)
+      VALUES (?, 'restaurant', ?, 'block', ?, ?)
+    `).run(uuidv4(), id, reason || 'Blocked by admin', now);
+  });
+
+  blockAll();
 
   return { success: true };
 }
@@ -338,10 +399,14 @@ function deleteRestaurant(id) {
     return { success: false, error: 'Restaurant non trouvé' };
   }
 
-  // Supprimer dans une transaction pour garantir l'intégrité
-  const deleteAll = db.transaction(() => {
-    // Supprimer les utilisateurs portail du restaurant
-    db.prepare('DELETE FROM restaurant_portal_users WHERE restaurant_id = ?').run(id);
+  // Désactiver les contraintes FK temporairement pour permettre la suppression
+  db.pragma('foreign_keys = OFF');
+
+  try {
+    // Supprimer dans une transaction pour garantir l'intégrité
+    const deleteAll = db.transaction(() => {
+      // Supprimer les utilisateurs portail du restaurant
+      db.prepare('DELETE FROM restaurant_portal_users WHERE restaurant_id = ?').run(id);
 
     // Supprimer les statistiques du restaurant
     db.prepare('DELETE FROM restaurant_stats WHERE restaurant_id = ?').run(id);
@@ -355,11 +420,93 @@ function deleteRestaurant(id) {
     // Supprimer les logs d'activité liés au restaurant
     db.prepare("DELETE FROM activity_logs WHERE entity_type = 'restaurant' AND entity_id = ?").run(id);
 
+    // Supprimer toutes les données de stock et autres tables liées
+    // L'ordre est important pour respecter les contraintes FK (enfants avant parents)
+    const tablesToDelete = [
+      // Cloud tables
+      'cloud_refresh_tokens',
+      'cloud_sync_log',
+      'cloud_stock_movements',
+      'cloud_payments',
+      'cloud_orders',
+      'cloud_ingredients',
+      'cloud_menu_items',
+      'cloud_categories',
+      'cloud_tables',
+      'cloud_zones',
+      'cloud_users',
+      'cloud_staff',
+      'cloud_cash_movements',
+      'active_cloud_devices',
+      // Sync tables
+      'sync_changelog',
+      'sync_state',
+      // Stock tables (enfants d'abord)
+      'restaurant_stock_cash',
+      'restaurant_stock_movements',
+      'restaurant_stock_purchase_items',
+      'restaurant_stock_purchases',
+      'restaurant_stock_output_items',
+      'restaurant_stock_outputs',
+      'restaurant_stock_inventories',
+      'restaurant_stock_inventory_items',
+      'restaurant_waste_reasons',
+      // Bills and payments
+      'restaurant_bill_session_payments',
+      'restaurant_bill_sessions',
+      'restaurant_order_payments',
+      'restaurant_order_items',
+      'restaurant_orders',
+      'restaurant_tips',
+      'restaurant_cash_movements',
+      'restaurant_payment_methods',
+      // Menu
+      'restaurant_modifiers',
+      'restaurant_modifier_groups',
+      'restaurant_allergens',
+      'restaurant_menu_items',
+      'restaurant_categories',
+      // Expenses
+      'restaurant_expenses',
+      'restaurant_expense_categories',
+      // Reservations & takeaway
+      'restaurant_reservations',
+      'restaurant_takeaway_orders',
+      // Infrastructure
+      'restaurant_tables',
+      'restaurant_zones',
+      'restaurant_connected_devices',
+      'restaurant_alerts',
+      // Users and settings
+      'restaurant_users',
+      'restaurant_admins',
+      'restaurant_settings',
+      'restaurant_audit_logs',
+      // Suppliers and ingredients (après stock movements)
+      'restaurant_suppliers',
+      'restaurant_ingredients',
+      'restaurant_ingredient_categories',
+      // License activations
+      'license_activations',
+    ];
+
+    for (const table of tablesToDelete) {
+      try {
+        db.prepare(`DELETE FROM ${table} WHERE restaurant_id = ?`).run(id);
+      } catch (e) {
+        // Table n'existe peut-être pas, ignorer silencieusement
+      }
+    }
+
     // Supprimer le restaurant
     db.prepare('DELETE FROM restaurants WHERE id = ?').run(id);
   });
 
-  deleteAll();
+    deleteAll();
+  } finally {
+    // Réactiver les contraintes FK
+    db.pragma('foreign_keys = ON');
+  }
 
   return { success: true, deletedRestaurant: restaurant.name };
 }

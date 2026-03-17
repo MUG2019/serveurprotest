@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
-import { zonesAPI, tablesAPI } from '../api/restaurant';
-import { MapPin, Plus, Edit2, Trash2, X, Filter, LayoutGrid } from 'lucide-react';
+import { zonesAPI, tablesAPI, resetAllTables, updateTableStatus } from '../api/restaurant';
+import { MapPin, Plus, Edit2, Trash2, X, Filter, LayoutGrid, RotateCcw, CheckCircle, XCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function Zones() {
@@ -58,6 +58,20 @@ export default function Zones() {
   const deleteTable = useMutation({
     mutationFn: (id) => tablesAPI.remove(selectedRestaurant, id),
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['tables'] }); toast.success('Table supprimee'); },
+    onError: () => toast.error('Erreur'),
+  });
+
+  // Changer le statut d'une table
+  const changeTableStatus = useMutation({
+    mutationFn: ({ id, status }) => updateTableStatus(selectedRestaurant, id, status),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['tables'] }); toast.success('Statut mis a jour'); },
+    onError: () => toast.error('Erreur'),
+  });
+
+  // Reset toutes les tables
+  const resetTables = useMutation({
+    mutationFn: () => resetAllTables(selectedRestaurant),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['tables'] }); toast.success('Toutes les tables sont libres'); },
     onError: () => toast.error('Erreur'),
   });
 
@@ -167,6 +181,13 @@ export default function Zones() {
               ))}
             </div>
             <button
+              onClick={() => { if (confirm('Remettre toutes les tables en statut "Libre" ?')) resetTables.mutate(); }}
+              className="flex items-center gap-2 px-4 py-2 bg-orange-500 text-white text-sm rounded-lg hover:bg-orange-600"
+              disabled={resetTables.isPending}
+            >
+              <RotateCcw className="w-4 h-4" /> Reset tables
+            </button>
+            <button
               onClick={() => { setEditTable(null); setTableModal(true); }}
               className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700"
             >
@@ -205,19 +226,39 @@ export default function Zones() {
                         </p>
                       )}
                     </div>
-                    <div className="flex justify-end gap-1 mt-3">
-                      <button
-                        onClick={() => { setEditTable(t); setTableModal(true); }}
-                        className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => { if (confirm(`Supprimer "${t.table_name || t.name}" ?`)) deleteTable.mutate(t.id); }}
-                        className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                    <div className="flex items-center justify-between mt-3 pt-2 border-t">
+                      {/* Boutons de statut */}
+                      <div className="flex gap-1">
+                        <button
+                          onClick={() => changeTableStatus.mutate({ id: t.id, status: 'free' })}
+                          className={`p-1.5 rounded ${t.status === 'free' || t.status === 'available' ? 'bg-green-100 text-green-600' : 'text-gray-400 hover:text-green-600 hover:bg-green-50'}`}
+                          title="Marquer libre"
+                        >
+                          <CheckCircle className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => changeTableStatus.mutate({ id: t.id, status: 'occupied' })}
+                          className={`p-1.5 rounded ${t.status === 'occupied' ? 'bg-red-100 text-red-600' : 'text-gray-400 hover:text-red-600 hover:bg-red-50'}`}
+                          title="Marquer occupee"
+                        >
+                          <XCircle className="w-4 h-4" />
+                        </button>
+                      </div>
+                      {/* Boutons actions */}
+                      <div className="flex gap-1">
+                        <button
+                          onClick={() => { setEditTable(t); setTableModal(true); }}
+                          className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => { if (confirm(`Supprimer "${t.table_name || t.name}" ?`)) deleteTable.mutate(t.id); }}
+                          className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );

@@ -23,6 +23,7 @@ import Toast from 'react-native-toast-message';
 
 import { Icon, Button, Card, Badge, Input } from '../../components/ui';
 import { isSmallScreen } from '../../utils/responsive';
+import SocketService from '../../services/SocketService';
 import colors from '../../theme/colors';
 import typography from '../../theme/typography';
 import { spacing, borderRadius, shadows } from '../../theme/spacing';
@@ -42,15 +43,18 @@ const StockStatsScreen = ({ navigation }) => {
     totalOutputs: 0,
     totalExpenses: 0,
     totalDeposits: 0,
+    totalWaste: 0,
     ingredientsCount: 0,
     lowStockCount: 0,
     purchasesCount: 0,
     outputsCount: 0,
+    wasteCount: 0,
   });
   const [cashMovements, setCashMovements] = useState([]);
   const [stockMovements, setStockMovements] = useState([]);
   const [purchases, setPurchases] = useState([]);
   const [outputs, setOutputs] = useState([]);
+  const [waste, setWaste] = useState([]);
   const [ingredients, setIngredients] = useState([]);
   const [inventories, setInventories] = useState([]);
 
@@ -59,6 +63,7 @@ const StockStatsScreen = ({ navigation }) => {
   const [filteredStockMovements, setFilteredStockMovements] = useState([]);
   const [filteredPurchases, setFilteredPurchases] = useState([]);
   const [filteredOutputs, setFilteredOutputs] = useState([]);
+  const [filteredWaste, setFilteredWaste] = useState([]);
 
   // Search
   const [searchQuery, setSearchQuery] = useState('');
@@ -87,6 +92,7 @@ const StockStatsScreen = ({ navigation }) => {
         purchasesRes,
         outputsRes,
         inventoriesRes,
+        wasteRes,
       ] = await Promise.all([
         fetchFromServer(`/api/stock/cash`),
         fetchFromServer(`/api/stock/ingredients`),
@@ -95,6 +101,7 @@ const StockStatsScreen = ({ navigation }) => {
         fetchFromServer(`/api/stock/purchases`),
         fetchFromServer(`/api/stock/outputs`),
         fetchFromServer(`/api/stock/inventories`),
+        fetchFromServer(`/api/stock/waste`),
       ]);
 
       const cashData = await cashRes.json();
@@ -104,6 +111,7 @@ const StockStatsScreen = ({ navigation }) => {
       const purchasesData = await purchasesRes.json();
       const outputsData = await outputsRes.json();
       const inventoriesData = await inventoriesRes.json();
+      const wasteData = await wasteRes.json();
 
       const ingredientsList = ingredientsData.data || [];
       const movements = movementsData.data || [];
@@ -111,6 +119,7 @@ const StockStatsScreen = ({ navigation }) => {
       const purchasesList = purchasesData.data || [];
       const outputsList = outputsData.data || [];
       const inventoriesList = inventoriesData.data || [];
+      const wasteList = wasteData.data || [];
 
       // Trier par date décroissante
       cashMvts.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
@@ -118,12 +127,14 @@ const StockStatsScreen = ({ navigation }) => {
       purchasesList.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
       outputsList.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
       inventoriesList.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      wasteList.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
       ingredientsList.sort((a, b) => a.name.localeCompare(b.name));
 
       setCashMovements(cashMvts);
       setStockMovements(movements);
       setPurchases(purchasesList);
       setOutputs(outputsList);
+      setWaste(wasteList);
       setIngredients(ingredientsList);
       setInventories(inventoriesList);
 
@@ -137,6 +148,7 @@ const StockStatsScreen = ({ navigation }) => {
         lowStockCount,
         purchasesCount: purchasesList.length,
         outputsCount: outputsList.length,
+        wasteCount: wasteList.length,
       });
 
     } catch (error) {
@@ -197,21 +209,24 @@ const StockStatsScreen = ({ navigation }) => {
     const filteredStock = filterByDate(stockMovements);
     const filteredPurch = filterByDate(purchases);
     const filteredOut = filterByDate(outputs);
+    const filteredWst = filterByDate(waste);
 
     setFilteredCashMovements(filteredCash);
     setFilteredStockMovements(filteredStock);
     setFilteredPurchases(filteredPurch);
     setFilteredOutputs(filteredOut);
+    setFilteredWaste(filteredWst);
 
     // Calculer les totaux
     const totalPurchases = filteredPurch.reduce((sum, p) => sum + (p.total_amount || 0), 0);
     const totalOutputs = filteredOut.reduce((sum, o) => sum + (o.total_cost || 0), 0);
     const totalExpenses = filteredCash
       .filter(m => m.type === 'expense')
-      .reduce((sum, m) => sum + m.amount, 0);
+      .reduce((sum, m) => sum + Math.abs(m.amount), 0);
     const totalDeposits = filteredCash
-      .filter(m => m.type === 'deposit')
-      .reduce((sum, m) => sum + m.amount, 0);
+      .filter(m => m.type === 'deposit' || m.type === 'credit')
+      .reduce((sum, m) => sum + Math.abs(m.amount), 0);
+    const totalWaste = filteredWst.reduce((sum, w) => sum + (w.total_cost || 0), 0);
 
     setStats(prev => ({
       ...prev,
@@ -219,12 +234,36 @@ const StockStatsScreen = ({ navigation }) => {
       totalOutputs,
       totalExpenses,
       totalDeposits,
+      totalWaste,
+      wasteCount: filteredWst.length,
     }));
 
-  }, [period, appliedDateRange, cashMovements, stockMovements, purchases, outputs]);
+  }, [period, appliedDateRange, cashMovements, stockMovements, purchases, outputs, waste]);
 
   useEffect(() => {
     loadData();
+
+    // Écouter les événements socket pour mise à jour en temps réel
+    const handleStockUpdate = () => {
+      console.log('[StockStats] Stock updated, refreshing...');
+      loadData();
+    };
+
+    SocketService.on('stock_updated', handleStockUpdate);
+    SocketService.on('stock_movement', handleStockUpdate);
+    SocketService.on('stock_purchase', handleStockUpdate);
+    SocketService.on('stock_waste', handleStockUpdate);
+    SocketService.on('ingredient_created', handleStockUpdate);
+    SocketService.on('ingredient_updated', handleStockUpdate);
+
+    return () => {
+      SocketService.off('stock_updated', handleStockUpdate);
+      SocketService.off('stock_movement', handleStockUpdate);
+      SocketService.off('stock_purchase', handleStockUpdate);
+      SocketService.off('stock_waste', handleStockUpdate);
+      SocketService.off('ingredient_created', handleStockUpdate);
+      SocketService.off('ingredient_updated', handleStockUpdate);
+    };
   }, [loadData]);
 
   const handleRefresh = () => {
@@ -629,6 +668,7 @@ const StockStatsScreen = ({ navigation }) => {
                 {detailType === 'stock' && 'Détail Mouvement Stock'}
                 {detailType === 'purchase' && 'Détail Bon d\'Achat'}
                 {detailType === 'output' && 'Détail Bon de Sortie'}
+                {detailType === 'waste' && 'Détail Perte'}
                 {detailType === 'inventory' && 'Détail Ingrédient'}
               </Text>
               <TouchableOpacity onPress={closeDetail} style={styles.closeButton}>
@@ -933,6 +973,60 @@ const StockStatsScreen = ({ navigation }) => {
                     </View>
                   )}
 
+                  {/* Waste Detail */}
+                  {detailType === 'waste' && (
+                    <View style={styles.detailSection}>
+                      <View style={[styles.detailBanner, { backgroundColor: colors.errorBg }]}>
+                        <Text style={styles.detailBannerIngredient}>{selectedItem.ingredient_name}</Text>
+                        <Text style={[styles.detailBannerAmount, { color: colors.error }]}>
+                          -{selectedItem.quantity} {selectedItem.unit || 'unité(s)'}
+                        </Text>
+                        <Badge variant="error" size="sm">{selectedItem.reference || selectedItem.reason || 'Perte'}</Badge>
+                      </View>
+
+                      <View style={styles.detailGrid}>
+                        <View style={styles.detailItem}>
+                          <Text style={styles.detailLabel}>Date d'enregistrement</Text>
+                          <Text style={styles.detailValue}>{formatDateLong(selectedItem.created_at)}</Text>
+                        </View>
+                        <View style={styles.detailItem}>
+                          <Text style={styles.detailLabel}>Raison</Text>
+                          <Text style={styles.detailValue}>{selectedItem.reference || selectedItem.reason || 'Non spécifié'}</Text>
+                        </View>
+                        <View style={styles.detailItem}>
+                          <Text style={styles.detailLabel}>Quantité perdue</Text>
+                          <Text style={[styles.detailValue, { color: colors.error }]}>
+                            {selectedItem.quantity} {selectedItem.unit || 'unité(s)'}
+                          </Text>
+                        </View>
+                        {selectedItem.cost_per_unit > 0 && (
+                          <View style={styles.detailItem}>
+                            <Text style={styles.detailLabel}>Coût unitaire</Text>
+                            <Text style={styles.detailValue}>{formatCurrency(selectedItem.cost_per_unit)}</Text>
+                          </View>
+                        )}
+                        <View style={styles.detailItem}>
+                          <Text style={styles.detailLabel}>Valeur de la perte</Text>
+                          <Text style={[styles.detailValue, { color: colors.error, fontWeight: 'bold' }]}>
+                            -{formatCurrency(selectedItem.total_cost)}
+                          </Text>
+                        </View>
+                        {selectedItem.notes && (
+                          <View style={styles.detailItem}>
+                            <Text style={styles.detailLabel}>Notes</Text>
+                            <Text style={styles.detailValue}>{selectedItem.notes}</Text>
+                          </View>
+                        )}
+                        {selectedItem.created_by_name && (
+                          <View style={styles.detailItem}>
+                            <Text style={styles.detailLabel}>Enregistré par</Text>
+                            <Text style={styles.detailValue}>{selectedItem.created_by_name}</Text>
+                          </View>
+                        )}
+                      </View>
+                    </View>
+                  )}
+
                   {/* Inventory/Ingredient Detail */}
                   {detailType === 'inventory' && (
                     <View style={styles.detailSection}>
@@ -1070,6 +1164,7 @@ const StockStatsScreen = ({ navigation }) => {
           { key: 'overview', label: 'Résumé', icon: 'grid' },
           { key: 'purchases', label: 'Achats', icon: 'file', count: filteredPurchases.length },
           { key: 'outputs', label: 'Sorties', icon: 'upload', count: filteredOutputs.length },
+          { key: 'waste', label: 'Pertes', icon: 'trash', count: filteredWaste.length },
           { key: 'cashMovements', label: 'Caisse', icon: 'dollarSign', count: filteredCashMovements.length },
           { key: 'stockMovements', label: 'Mvts Stock', icon: 'activity', count: filteredStockMovements.length },
           { key: 'inventory', label: 'Inventaire', icon: 'package', count: ingredients.length },
@@ -1204,6 +1299,15 @@ const StockStatsScreen = ({ navigation }) => {
               <Text style={styles.statValue}>{formatCurrency(stats.totalOutputs)}</Text>
               <Text style={styles.statLabel}>Sorties ({filteredOutputs.length})</Text>
             </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.statCard, styles.statCardWaste]}
+              onPress={() => setActiveTab('waste')}
+            >
+              <Icon name="trash" size={24} color={colors.error} />
+              <Text style={styles.statValue}>{formatCurrency(stats.totalWaste)}</Text>
+              <Text style={styles.statLabel}>Pertes ({filteredWaste.length})</Text>
+            </TouchableOpacity>
           </View>
 
           {/* Summary */}
@@ -1231,6 +1335,12 @@ const StockStatsScreen = ({ navigation }) => {
               <Text style={styles.summaryLabel}>Valeur sorties:</Text>
               <Text style={[styles.summaryValue, { color: colors.warning }]}>
                 {formatCurrency(stats.totalOutputs)}
+              </Text>
+            </View>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Valeur pertes:</Text>
+              <Text style={[styles.summaryValue, { color: colors.error }]}>
+                -{formatCurrency(stats.totalWaste)}
               </Text>
             </View>
             <View style={[styles.summaryRow, styles.summaryRowTotal]}>
@@ -1297,6 +1407,93 @@ const StockStatsScreen = ({ navigation }) => {
                 <Icon name="upload" size={48} color={colors.textMuted} />
                 <Text style={styles.emptyText}>Aucune sortie pour cette période</Text>
               </View>
+            }
+          />
+        </View>
+      )}
+
+      {activeTab === 'waste' && (
+        <View style={styles.listContainer}>
+          <View style={styles.listHeader}>
+            <Text style={styles.listTitle}>Pertes enregistrées ({filteredWaste.length})</Text>
+            <Text style={styles.listSubtitle}>{getPeriodLabel()}</Text>
+          </View>
+          {/* Stats par raison */}
+          {filteredWaste.length > 0 && (
+            <View style={styles.wasteStatsBar}>
+              {(() => {
+                const byReason = filteredWaste.reduce((acc, w) => {
+                  const reason = w.reference || w.reason || 'Non spécifié';
+                  acc[reason] = (acc[reason] || 0) + (w.total_cost || 0);
+                  return acc;
+                }, {});
+                return Object.entries(byReason).map(([reason, total]) => (
+                  <View key={reason} style={styles.wasteStatItem}>
+                    <Text style={styles.wasteStatReason}>{reason}</Text>
+                    <Text style={styles.wasteStatValue}>{formatCurrency(total)}</Text>
+                  </View>
+                ));
+              })()}
+            </View>
+          )}
+          <FlatList
+            data={filteredWaste}
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                style={styles.wasteCard}
+                onPress={() => openDetail('waste', item)}
+                activeOpacity={0.7}
+              >
+                <View style={styles.wasteHeader}>
+                  <View style={styles.wasteInfo}>
+                    <View style={styles.wasteRefRow}>
+                      <Icon name="trash" size={16} color={colors.error} />
+                      <Text style={styles.wasteName}>{item.ingredient_name}</Text>
+                    </View>
+                    <Text style={styles.wasteDate}>{formatDate(item.created_at)}</Text>
+                  </View>
+                  <Badge variant="error" size="sm">{item.reference || item.reason || 'Perte'}</Badge>
+                </View>
+                <View style={styles.wasteDetails}>
+                  <View style={styles.wasteDetailRow}>
+                    <Icon name="package" size={14} color={colors.textSecondary} />
+                    <Text style={styles.wasteDetailText}>
+                      {item.quantity} {item.unit || 'unité(s)'}
+                    </Text>
+                  </View>
+                  {item.notes && (
+                    <View style={styles.wasteDetailRow}>
+                      <Icon name="info" size={14} color={colors.textSecondary} />
+                      <Text style={styles.wasteDetailText} numberOfLines={1}>{item.notes}</Text>
+                    </View>
+                  )}
+                </View>
+                <View style={styles.wasteFooter}>
+                  <Text style={[styles.wasteTotal, { color: colors.error }]}>
+                    -{formatCurrency(item.total_cost)}
+                  </Text>
+                  <Icon name="chevronRight" size={18} color={colors.textMuted} />
+                </View>
+              </TouchableOpacity>
+            )}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.listContent}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+            ListEmptyComponent={
+              <View style={styles.emptyState}>
+                <Icon name="trash" size={48} color={colors.textMuted} />
+                <Text style={styles.emptyText}>Aucune perte pour cette période</Text>
+              </View>
+            }
+            ListFooterComponent={
+              filteredWaste.length > 0 ? (
+                <View style={styles.wasteTotalFooter}>
+                  <Text style={styles.wasteTotalLabel}>Total des pertes</Text>
+                  <Text style={styles.wasteTotalValue}>
+                    -{formatCurrency(stats.totalWaste)}
+                  </Text>
+                </View>
+              ) : null
             }
           />
         </View>
@@ -1409,6 +1606,7 @@ const StockStatsScreen = ({ navigation }) => {
         visible={showDatePicker}
         animationType="fade"
         transparent
+        statusBarTranslucent={true}
         onRequestClose={() => setShowDatePicker(false)}
       >
         <KeyboardAvoidingView
@@ -1659,6 +1857,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.warningBg,
     borderWidth: 1,
     borderColor: colors.warning + '30',
+  },
+  statCardWaste: {
+    backgroundColor: colors.errorBg,
+    borderWidth: 1,
+    borderColor: colors.error + '30',
   },
   statValue: {
     ...typography.h6,
@@ -2209,6 +2412,116 @@ const styles = StyleSheet.create({
   historyQty: {
     ...typography.body2,
     fontWeight: '700',
+  },
+  // Waste styles
+  wasteStatsBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.errorBg,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.error + '30',
+  },
+  wasteStatItem: {
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  wasteStatReason: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '600',
+  },
+  wasteStatValue: {
+    ...typography.caption,
+    color: colors.error,
+    fontWeight: '700',
+  },
+  wasteCard: {
+    backgroundColor: colors.surface,
+    padding: spacing.md,
+    borderRadius: borderRadius.md,
+    marginBottom: spacing.sm,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.error,
+    ...shadows.sm,
+  },
+  wasteHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: spacing.sm,
+  },
+  wasteInfo: {
+    flex: 1,
+  },
+  wasteRefRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  wasteName: {
+    ...typography.body1,
+    color: colors.textPrimary,
+    fontWeight: '700',
+  },
+  wasteDate: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginTop: 2,
+    marginLeft: 20,
+  },
+  wasteDetails: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  wasteDetailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  wasteDetailText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  wasteFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  wasteTotal: {
+    ...typography.body1,
+    fontWeight: 'bold',
+  },
+  wasteTotalFooter: {
+    backgroundColor: colors.errorBg,
+    padding: spacing.lg,
+    borderRadius: borderRadius.lg,
+    marginTop: spacing.md,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.error + '30',
+  },
+  wasteTotalLabel: {
+    ...typography.body2,
+    color: colors.textSecondary,
+    marginBottom: spacing.xs,
+  },
+  wasteTotalValue: {
+    ...typography.h4,
+    color: colors.error,
+    fontWeight: 'bold',
   },
 });
 

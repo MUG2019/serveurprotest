@@ -14,6 +14,7 @@ import { ORDER_STATUS } from '../../utils/constants';
 import { getServerUrl, fetchFromServer } from '../../utils/api';
 import { Icon, Button, Card, Badge } from '../../components/ui';
 import { useCurrency } from '../../context/AppContext';
+import SocketService from '../../services/SocketService';
 import DateRangePickerModal from '../../components/DateRangePickerModal';
 import { isSmallScreen } from '../../utils/responsive';
 
@@ -45,8 +46,20 @@ const SalesHistoryScreen = () => {
 
   useEffect(() => {
     loadData();
-    const interval = setInterval(loadData, 5000);
-    return () => clearInterval(interval);
+
+    // Écouter les événements socket pour mise à jour immédiate
+    SocketService.on('order_created', loadData);
+    SocketService.on('order_updated', loadData);
+    SocketService.on('bill_session_paid', loadData);
+
+    const interval = setInterval(loadData, 30000); // Réduit à 30 secondes
+
+    return () => {
+      clearInterval(interval);
+      SocketService.off('order_created', loadData);
+      SocketService.off('order_updated', loadData);
+      SocketService.off('bill_session_paid', loadData);
+    };
   }, [filter]);
 
   const loadData = async () => {

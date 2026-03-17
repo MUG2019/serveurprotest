@@ -7,7 +7,7 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, StatusBar,
   Modal, FlatList,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { Icon, Card, Badge } from '../../components/ui';
@@ -27,6 +27,7 @@ const TABS = [
 ];
 
 const StockAnalyticsScreen = ({ navigation }) => {
+  const insets = useSafeAreaInsets();
   const currency = useCurrency();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -334,8 +335,8 @@ const StockAnalyticsScreen = ({ navigation }) => {
   };
 
   const renderTrendsModal = () => (
-    <Modal visible={showTrendsModal} animationType="slide">
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
+    <Modal visible={showTrendsModal} animationType="slide" statusBarTranslucent={true}>
+      <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: insets.top }}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => setShowTrendsModal(false)} style={styles.backButton}>
             <Icon name="close" size={24} color={colors.textPrimary} />
@@ -387,7 +388,7 @@ const StockAnalyticsScreen = ({ navigation }) => {
             </View>
           )}
         </ScrollView>
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 

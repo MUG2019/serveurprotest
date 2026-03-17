@@ -17,7 +17,7 @@ import {
   ScrollView,
   TextInput,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { Icon, Card, Badge, Button } from '../../components/ui';
@@ -28,6 +28,7 @@ import { spacing, borderRadius, shadows } from '../../theme/spacing';
 import { fetchFromServer } from '../../utils/api';
 
 const RecipesScreen = ({ navigation }) => {
+  const insets = useSafeAreaInsets();
   const currency = useCurrency();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -367,8 +368,8 @@ const RecipesScreen = ({ navigation }) => {
     const selectedMenuItem = menuItems.find((m) => m.id === formMenuItemId);
 
     return (
-      <Modal visible={showFormModal} animationType="slide">
-        <SafeAreaView style={styles.modalContainer} edges={['top']}>
+      <Modal visible={showFormModal} animationType="slide" statusBarTranslucent={true}>
+        <View style={[styles.modalContainer, { paddingTop: insets.top }]}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => { setShowFormModal(false); resetForm(); }}>
               <Icon name="close" size={24} color={colors.textPrimary} />
@@ -546,7 +547,7 @@ const RecipesScreen = ({ navigation }) => {
               </View>
             </TouchableOpacity>
           </Modal>
-        </SafeAreaView>
+        </View>
       </Modal>
     );
   };

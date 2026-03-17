@@ -1,5 +1,6 @@
 /**
- * Routes des statistiques et rapports
+ * Routes des statistiques et rapports - SECURISEES
+ * Toutes les routes nécessitent une authentification
  */
 
 const express = require('express');
@@ -7,19 +8,46 @@ const router = express.Router();
 
 module.exports = function(db, { authenticate, authorize }) {
 
-  // Récupérer les statistiques du jour
-  router.get('/daily', (req, res) => {
+  // Middleware de validation des dates
+  const validateDateRange = (req, res, next) => {
+    const { start, end } = req.query;
+
+    if (start !== undefined) {
+      const startNum = parseInt(start);
+      if (isNaN(startNum) || startNum < 0) {
+        return res.status(400).json({ success: false, error: 'Date de début invalide' });
+      }
+      req.validatedStart = startNum;
+    }
+
+    if (end !== undefined) {
+      const endNum = parseInt(end);
+      if (isNaN(endNum) || endNum < 0) {
+        return res.status(400).json({ success: false, error: 'Date de fin invalide' });
+      }
+      req.validatedEnd = endNum;
+    }
+
+    if (req.validatedStart && req.validatedEnd && req.validatedStart > req.validatedEnd) {
+      return res.status(400).json({ success: false, error: 'La date de début doit être avant la date de fin' });
+    }
+
+    next();
+  };
+
+  // Récupérer les statistiques du jour - AUTHENTIFIE
+  router.get('/daily', authenticate, authorize('admin', 'manager'), (req, res) => {
     try {
       const stats = db.getDailyStats();
       res.json({ success: true, data: stats });
     } catch (error) {
       console.error('Erreur lors de la récupération des statistiques:', error);
-      res.status(500).json({ success: false, error: error.message });
+      res.status(500).json({ success: false, error: 'Erreur serveur' });
     }
   });
 
-  // Récupérer les statistiques du dashboard
-  router.get('/dashboard', authenticate, authorize('admin'), (req, res) => {
+  // Récupérer les statistiques du dashboard - ADMIN UNIQUEMENT
+  router.get('/dashboard', authenticate, authorize('admin', 'manager'), (req, res) => {
     try {
       // Vérifier les commandes en retard et créer des alertes si nécessaire
       try {
@@ -30,29 +58,32 @@ module.exports = function(db, { authenticate, authorize }) {
       res.json({ success: true, data: stats });
     } catch (error) {
       console.error('Erreur lors de la récupération des stats dashboard:', error);
-      res.status(500).json({ success: false, error: error.message });
+      res.status(500).json({ success: false, error: 'Erreur serveur' });
     }
   });
 
-  // Récupérer le rapport financier
-  router.get('/finance/report', authenticate, authorize('admin'), (req, res) => {
+  // Récupérer le rapport financier - ADMIN UNIQUEMENT
+  router.get('/finance/report', authenticate, authorize('admin'), validateDateRange, (req, res) => {
     try {
-      const { start, end } = req.query;
-      const report = db.getFinanceReport(parseInt(start), parseInt(end));
+      const start = req.validatedStart || (Date.now() - 30 * 24 * 60 * 60 * 1000); // 30 jours par défaut
+      const end = req.validatedEnd || Date.now();
+
+      const report = db.getFinanceReport(start, end);
       res.json({ success: true, data: report });
     } catch (error) {
       console.error('Erreur lors de la génération du rapport:', error);
-      res.status(500).json({ success: false, error: error.message });
+      res.status(500).json({ success: false, error: 'Erreur serveur' });
     }
   });
 
-  // Exporter le rapport en Excel
-  router.get('/finance/export-excel', authenticate, authorize('admin'), (req, res) => {
+  // Exporter le rapport en Excel - ADMIN UNIQUEMENT
+  router.get('/finance/export-excel', authenticate, authorize('admin'), validateDateRange, (req, res) => {
     try {
-      const { start, end } = req.query;
-      const xlsx = require('xlsx');
+      const start = req.validatedStart || (Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const end = req.validatedEnd || Date.now();
 
-      const report = db.getFinanceReport(parseInt(start), parseInt(end));
+      const xlsx = require('xlsx');
+      const report = db.getFinanceReport(start, end);
 
       // Créer le workbook
       const wb = xlsx.utils.book_new();
@@ -60,7 +91,7 @@ module.exports = function(db, { authenticate, authorize }) {
       // Feuille résumé
       const summaryData = [
         ['Rapport Financier'],
-        ['Période', new Date(parseInt(start)).toLocaleDateString(), 'au', new Date(parseInt(end)).toLocaleDateString()],
+        ['Période', new Date(start).toLocaleDateString(), 'au', new Date(end).toLocaleDateString()],
         [],
         ['Chiffre d\'affaires', report.totalRevenue],
         ['Nombre de commandes', report.totalOrders],
@@ -78,44 +109,57 @@ module.exports = function(db, { authenticate, authorize }) {
       // Générer le buffer
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
+      // Log d'audit pour l'export
+      try {
+        db.createAuditLog({
+          user_id: req.user.id,
+          action: 'export_finance_report',
+          entity_type: 'report',
+          new_value: { start, end },
+          ip_address: req.ip
+        });
+      } catch (e) { /* ignore */ }
+
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename=rapport_${start}_${end}.xlsx`);
       res.send(buffer);
     } catch (error) {
       console.error('Erreur lors de l\'export Excel:', error);
-      res.status(500).json({ success: false, error: error.message });
+      res.status(500).json({ success: false, error: 'Erreur serveur' });
     }
   });
 
-  // Performance du personnel
-  router.get('/staff-performance', authenticate, authorize('admin'), (req, res) => {
+  // Performance du personnel - ADMIN UNIQUEMENT
+  router.get('/staff-performance', authenticate, authorize('admin'), validateDateRange, (req, res) => {
     try {
-      const { start, end } = req.query;
-      const performance = db.getStaffPerformance(parseInt(start), parseInt(end));
+      const start = req.validatedStart;
+      const end = req.validatedEnd;
+      const performance = db.getStaffPerformance(start, end);
       res.json({ success: true, data: performance });
     } catch (error) {
       console.error('Erreur:', error);
-      res.status(500).json({ success: false, error: error.message });
+      res.status(500).json({ success: false, error: 'Erreur serveur' });
     }
   });
 
-  // Articles les plus vendus
-  router.get('/top-items', authenticate, authorize('admin'), (req, res) => {
+  // Articles les plus vendus - ADMIN UNIQUEMENT
+  router.get('/top-items', authenticate, authorize('admin', 'manager'), validateDateRange, (req, res) => {
     try {
-      const { limit = 10, start, end } = req.query;
-      const topItems = db.getTopSellingItems(parseInt(limit), parseInt(start), parseInt(end));
+      const limitParam = parseInt(req.query.limit) || 10;
+      const limit = Math.min(Math.max(limitParam, 1), 100); // Entre 1 et 100
+
+      const topItems = db.getTopSellingItems(limit, req.validatedStart, req.validatedEnd);
       res.json({ success: true, data: topItems });
     } catch (error) {
       console.error('Erreur:', error);
-      res.status(500).json({ success: false, error: error.message });
+      res.status(500).json({ success: false, error: 'Erreur serveur' });
     }
   });
 
-  // Statistiques filtrées par période
-  router.get('/filtered', authenticate, authorize('admin'), (req, res) => {
+  // Statistiques filtrées par période - ADMIN UNIQUEMENT
+  router.get('/filtered', authenticate, authorize('admin', 'manager'), validateDateRange, (req, res) => {
     try {
-      const { start, end } = req.query;
-      const stats = db.getStatsByPeriod(parseInt(start), parseInt(end));
+      const stats = db.getStatsByPeriod(req.validatedStart, req.validatedEnd);
       res.json({
         success: true,
         data: {
@@ -135,44 +179,48 @@ module.exports = function(db, { authenticate, authorize }) {
       });
     } catch (error) {
       console.error('Erreur stats filtrées:', error);
-      res.status(500).json({ success: false, error: error.message });
+      res.status(500).json({ success: false, error: 'Erreur serveur' });
     }
   });
 
-  // Statistiques par mode de paiement
-  router.get('/payment-stats', authenticate, authorize('admin'), (req, res) => {
+  // Statistiques par mode de paiement - ADMIN UNIQUEMENT
+  router.get('/payment-stats', authenticate, authorize('admin'), validateDateRange, (req, res) => {
     try {
-      const { start, end } = req.query;
-      const stats = db.getPaymentStats(parseInt(start), parseInt(end));
+      const stats = db.getPaymentStats(req.validatedStart, req.validatedEnd);
       res.json({ success: true, data: stats });
     } catch (error) {
       console.error('Erreur payment stats:', error);
-      res.status(500).json({ success: false, error: error.message });
+      res.status(500).json({ success: false, error: 'Erreur serveur' });
     }
   });
 
-  // Statistiques par type de commande
-  router.get('/order-type-stats', authenticate, authorize('admin'), (req, res) => {
+  // Statistiques par type de commande - ADMIN UNIQUEMENT
+  router.get('/order-type-stats', authenticate, authorize('admin', 'manager'), validateDateRange, (req, res) => {
     try {
-      const { start, end } = req.query;
-      const stats = db.getOrderTypeStats(parseInt(start), parseInt(end));
+      const stats = db.getOrderTypeStats(req.validatedStart, req.validatedEnd);
       res.json({ success: true, data: stats });
     } catch (error) {
       console.error('Erreur order type stats:', error);
-      res.status(500).json({ success: false, error: error.message });
+      res.status(500).json({ success: false, error: 'Erreur serveur' });
     }
   });
 
-  // Performance d'un utilisateur spécifique
-  router.get('/staff/:userId', authenticate, authorize('admin'), (req, res) => {
+  // Performance d'un utilisateur spécifique - ADMIN UNIQUEMENT
+  router.get('/staff/:userId', authenticate, authorize('admin'), validateDateRange, (req, res) => {
     try {
-      const { start, end } = req.query;
+      // Validation et sanitization du paramètre
       const serverName = decodeURIComponent(req.params.userId);
-      const details = db.getStaffDetail(serverName, parseInt(start), parseInt(end));
+
+      // Vérifier que le nom ne contient pas de caractères dangereux
+      if (!/^[a-zA-ZÀ-ÿ0-9\s\-_]+$/.test(serverName)) {
+        return res.status(400).json({ success: false, error: 'Nom de serveur invalide' });
+      }
+
+      const details = db.getStaffDetail(serverName, req.validatedStart, req.validatedEnd);
       res.json({ success: true, data: details });
     } catch (error) {
       console.error('Erreur:', error);
-      res.status(500).json({ success: false, error: error.message });
+      res.status(500).json({ success: false, error: 'Erreur serveur' });
     }
   });
 

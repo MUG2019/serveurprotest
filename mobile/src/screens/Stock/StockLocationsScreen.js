@@ -13,7 +13,7 @@ import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl,
   StatusBar, Modal, ScrollView, TextInput, Alert, Switch, ActivityIndicator,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { Icon, Card, Badge, Button, Input } from '../../components/ui';
@@ -43,6 +43,7 @@ const getTypeIcon = (type) => {
 };
 
 const StockLocationsScreen = ({ navigation }) => {
+  const insets = useSafeAreaInsets();
   const currency = useCurrency();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -790,8 +791,8 @@ const StockLocationsScreen = ({ navigation }) => {
       </TouchableOpacity>
 
       {/* ============ STOCK DETAIL MODAL ============ */}
-      <Modal visible={showStockModal} animationType="slide">
-        <SafeAreaView style={styles.modalContainer} edges={['top']}>
+      <Modal visible={showStockModal} animationType="slide" statusBarTranslucent={true}>
+        <View style={[styles.modalContainer, { paddingTop: insets.top }]}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => setShowStockModal(false)}>
               <Icon name="close" size={24} color={colors.textPrimary} />
@@ -840,12 +841,12 @@ const StockLocationsScreen = ({ navigation }) => {
               }
             />
           )}
-        </SafeAreaView>
+        </View>
       </Modal>
 
       {/* ============ CREATE/EDIT LOCATION MODAL ============ */}
-      <Modal visible={showCreateLocation} animationType="slide">
-        <SafeAreaView style={styles.modalContainer} edges={['top']}>
+      <Modal visible={showCreateLocation} animationType="slide" statusBarTranslucent={true}>
+        <View style={[styles.modalContainer, { paddingTop: insets.top }]}>
           <View style={styles.modalHeader}>
             <TouchableOpacity
               onPress={() => {
@@ -969,12 +970,12 @@ const StockLocationsScreen = ({ navigation }) => {
               style={styles.submitButton}
             />
           </View>
-        </SafeAreaView>
+        </View>
       </Modal>
 
       {/* ============ CREATE TRANSFER MODAL ============ */}
-      <Modal visible={showCreateTransfer} animationType="slide">
-        <SafeAreaView style={styles.modalContainer} edges={['top']}>
+      <Modal visible={showCreateTransfer} animationType="slide" statusBarTranslucent={true}>
+        <View style={[styles.modalContainer, { paddingTop: insets.top }]}>
           <View style={styles.modalHeader}>
             <TouchableOpacity
               onPress={() => {
@@ -1153,7 +1154,7 @@ const StockLocationsScreen = ({ navigation }) => {
               </View>
             </TouchableOpacity>
           </Modal>
-        </SafeAreaView>
+        </View>
       </Modal>
     </SafeAreaView>
   );

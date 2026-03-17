@@ -25,6 +25,9 @@ const Alerts = lazy(() => import('./pages/Alerts'));
 const ConnectedDevices = lazy(() => import('./pages/ConnectedDevices'));
 const Backups = lazy(() => import('./pages/Backups'));
 const StockAudit = lazy(() => import('./pages/StockAudit'));
+const Reservations = lazy(() => import('./pages/Reservations'));
+const TakeawayOrders = lazy(() => import('./pages/TakeawayOrders'));
+const CloudStaff = lazy(() => import('./pages/CloudStaff'));
 
 export default function App() {
   return (
@@ -37,7 +40,10 @@ export default function App() {
             <Route path="menu" element={<Menu />} />
             <Route path="categories" element={<Categories />} />
             <Route path="users" element={<Users />} />
+            <Route path="cloud-staff" element={<CloudStaff />} />
             <Route path="zones" element={<Zones />} />
+            <Route path="reservations" element={<Reservations />} />
+            <Route path="takeaway" element={<TakeawayOrders />} />
             <Route path="stock" element={<Stock />} />
             <Route path="stock-audit" element={<StockAudit />} />
             <Route path="expenses" element={<Expenses />} />

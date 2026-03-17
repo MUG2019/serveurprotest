@@ -20,7 +20,8 @@ class CloudSocketService {
    */
   setupSocketHandlers() {
     this.io.on('connection', (socket) => {
-      console.log(`☁️ Nouveau client cloud connecté: ${socket.id}`);
+      console.log(`☁️🔥 NOUVEAU CLIENT SOCKET CONNECTÉ: ${socket.id}`);
+      console.log(`☁️🔥 Handshake:`, socket.handshake.address, socket.handshake.headers['user-agent']);
 
       // L'appareil doit s'enregistrer avec sa clé de licence
       socket.on('register_device', (data) => this.handleRegisterDevice(socket, data));
@@ -50,63 +51,77 @@ class CloudSocketService {
       // Stock
       socket.on('stock_change', (data) => this.handleStockChange(socket, data));
 
+      // Annulation de commande
+      socket.on('cancel_order', (data) => this.handleCancelOrder(socket, data));
+
+      // Tables CRUD
+      socket.on('create_table', (data) => this.handleCreateTable(socket, data));
+      socket.on('delete_table', (data) => this.handleDeleteTable(socket, data));
+
+      // Réservations
+      socket.on('create_reservation', (data) => this.handleCreateReservation(socket, data));
+      socket.on('update_reservation', (data) => this.handleUpdateReservation(socket, data));
+      socket.on('cancel_reservation', (data) => this.handleCancelReservation(socket, data));
+
+      // Fournisseurs
+      socket.on('create_supplier', (data) => this.handleCreateSupplier(socket, data));
+      socket.on('update_supplier', (data) => this.handleUpdateSupplier(socket, data));
+      socket.on('delete_supplier', (data) => this.handleDeleteSupplier(socket, data));
+
+      // Pertes/gaspillage
+      socket.on('create_waste', (data) => this.handleCreateWaste(socket, data));
+
+      // Liste des appareils
+      socket.on('request_device_list', () => this.handleRequestDeviceList(socket));
+
       // Déconnexion
       socket.on('disconnect', () => this.handleDisconnect(socket));
     });
   }
 
   /**
-   * Valide la clé de licence et retourne les infos du restaurant
+   * Valide l'accès au restaurant par restaurantId
    */
-  validateLicenseKey(licenseKey) {
+  validateAccess(licenseKey, restaurantId) {
     try {
-      const license = this.db.prepare(`
-        SELECT l.*, r.id as restaurant_id, r.name as restaurant_name, r.is_active as restaurant_active
-        FROM licenses l
-        JOIN restaurants r ON l.restaurant_id = r.id
-        WHERE l.license_key = ?
-      `).get(licenseKey);
+      // Validation par restaurantId (mode cloud sans licence)
+      if (restaurantId) {
+        const restaurant = this.db.prepare(`
+          SELECT id, name, is_active FROM restaurants WHERE id = ?
+        `).get(restaurantId);
 
-      if (!license) {
-        return { valid: false, error: 'Clé de licence invalide' };
+        if (restaurant) {
+          if (!restaurant.is_active) {
+            return { valid: false, error: 'Restaurant désactivé' };
+          }
+
+          return {
+            valid: true,
+            restaurantId: restaurant.id,
+            restaurantName: restaurant.name,
+            plan: 'pro',
+            maxUsers: 50,
+            maxTables: 100
+          };
+        }
       }
 
-      if (license.status !== 'active') {
-        return { valid: false, error: `Licence ${license.status}` };
-      }
-
-      if (!license.restaurant_active) {
-        return { valid: false, error: 'Restaurant désactivé' };
-      }
-
-      if (license.expiration_date && license.expiration_date < Date.now()) {
-        return { valid: false, error: 'Licence expirée' };
-      }
-
-      return {
-        valid: true,
-        restaurantId: license.restaurant_id,
-        restaurantName: license.restaurant_name,
-        licenseId: license.id,
-        plan: license.plan,
-        maxUsers: license.max_users,
-        maxTables: license.max_tables
-      };
+      return { valid: false, error: 'Restaurant invalide' };
     } catch (error) {
-      console.error('❌ Erreur validation licence:', error);
+      console.error('❌ Erreur validation accès:', error);
       return { valid: false, error: 'Erreur de validation' };
     }
   }
 
   /**
-   * Enregistre un appareil avec authentification par licence
+   * Enregistre un appareil avec authentification par restaurantId
    */
   handleRegisterDevice(socket, { deviceId, deviceType, deviceName, licenseKey, restaurantId }) {
     try {
-      console.log(`☁️ Tentative d'enregistrement: ${deviceName} (${deviceType})`);
+      console.log(`☁️ Tentative d'enregistrement: ${deviceName} (${deviceType}) pour restaurant ${restaurantId}`);
 
-      // Valider la licence
-      const validation = this.validateLicenseKey(licenseKey);
+      // Valider l'accès (par restaurantId ou licenseKey)
+      const validation = this.validateAccess(licenseKey, restaurantId);
       if (!validation.valid) {
         console.log(`❌ Enregistrement refusé: ${validation.error}`);
         socket.emit('device_registered', {
@@ -138,7 +153,13 @@ class CloudSocketService {
       socket.restaurantId = restId;
 
       // Rejoindre la room du restaurant
-      socket.join(`restaurant:${restId}`);
+      const roomName = `restaurant:${restId}`;
+      socket.join(roomName);
+
+      // Log de debug
+      const room = this.io.sockets.adapter.rooms.get(roomName);
+      console.log(`☁️ DEBUG: ${name} (${type}) a rejoint la room ${roomName}`);
+      console.log(`☁️ DEBUG: La room contient maintenant ${room ? room.size : 0} appareils`);
 
       // Tracker la room
       if (!this.restaurantRooms.has(restId)) {
@@ -232,6 +253,32 @@ class CloudSocketService {
         'SELECT * FROM restaurant_payment_methods WHERE restaurant_id = ? AND is_active = 1'
       ).all(restaurantId);
 
+      // Données de stock
+      const ingredients = this.db.prepare(
+        'SELECT * FROM restaurant_ingredients WHERE restaurant_id = ? AND is_active = 1'
+      ).all(restaurantId);
+
+      const suppliers = this.db.prepare(
+        'SELECT * FROM restaurant_suppliers WHERE restaurant_id = ? AND is_active = 1'
+      ).all(restaurantId);
+
+      const ingredientCategories = this.db.prepare(
+        'SELECT * FROM restaurant_ingredient_categories WHERE restaurant_id = ? AND is_active = 1'
+      ).all(restaurantId);
+
+      // Réservations du jour
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const tomorrow = new Date(today);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+
+      const todayReservations = this.db.prepare(`
+        SELECT * FROM restaurant_reservations
+        WHERE restaurant_id = ? AND reservation_date >= ? AND reservation_date < ?
+        AND status NOT IN ('cancelled', 'no_show')
+        ORDER BY reservation_time ASC
+      `).all(restaurantId, today.getTime(), tomorrow.getTime());
+
       // Récupérer les items pour les commandes actives
       const orderIds = activeOrders.map(o => o.id);
       let orderItems = [];
@@ -256,11 +303,15 @@ class CloudSocketService {
         zones,
         billSessions: openBillSessions,
         paymentMethods,
+        ingredients,
+        suppliers,
+        ingredientCategories,
+        reservations: todayReservations,
         timestamp: Date.now()
       };
 
       socket.emit('sync_data', syncData);
-      console.log(`☁️ Sync envoyée à ${socket.deviceName}: ${menuItems.length} items, ${ordersWithItems.length} commandes`);
+      console.log(`☁️ Sync envoyée à ${socket.deviceName}: ${menuItems.length} items, ${ordersWithItems.length} commandes, ${ingredients.length} ingrédients, ${suppliers.length} fournisseurs`);
 
     } catch (error) {
       console.error('❌ Erreur sync cloud:', error);
@@ -320,11 +371,25 @@ class CloudSocketService {
         return;
       }
 
-      // Créer la commande
+      // Créer la commande (avec notes générales et order_type)
       this.db.prepare(`
-        INSERT INTO restaurant_orders (id, restaurant_id, table_name, bill_session_id, total_amount, status, server_name, device_id, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, 'new', ?, ?, ?, ?)
-      `).run(orderId, restaurantId, order.table_name, billSessionId, order.total_amount || 0, order.server_name || '', socket.deviceId, now, now);
+        INSERT INTO restaurant_orders (id, restaurant_id, table_name, table_number, bill_session_id, total_amount, status, order_type, server_name, device_id, general_notes, customer_name, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        orderId,
+        restaurantId,
+        order.table_name,
+        order.table_number || null,
+        billSessionId,
+        order.total_amount || 0,
+        order.order_type || 'dine_in',
+        order.server_name || '',
+        socket.deviceId,
+        order.notes || order.general_notes || '',
+        order.customer_name || null,
+        now,
+        now
+      );
 
       // Créer les items
       if (order.items && order.items.length > 0) {
@@ -383,10 +448,18 @@ class CloudSocketService {
       });
 
       // Broadcast à tous les appareils du restaurant
-      socket.to(`restaurant:${restaurantId}`).emit('order_created', createdOrder);
-      this.io.to(`restaurant:${restaurantId}`).emit('bill_session_updated', billSession);
+      const roomName = `restaurant:${restaurantId}`;
+      const room = this.io.sockets.adapter.rooms.get(roomName);
+      const roomSize = room ? room.size : 0;
 
-      console.log(`☁️ Commande ${orderId} créée et diffusée`);
+      console.log(`☁️ DEBUG: Room ${roomName} a ${roomSize} appareils connectés`);
+      console.log(`☁️ DEBUG: Appareils dans la room:`, room ? Array.from(room) : []);
+      console.log(`☁️ DEBUG: Socket émetteur: ${socket.id} (${socket.deviceName})`);
+
+      socket.to(roomName).emit('order_created', createdOrder);
+      this.io.to(roomName).emit('bill_session_updated', billSession);
+
+      console.log(`☁️ Commande ${orderId} créée et diffusée à ${roomSize - 1} autres appareils`);
 
     } catch (error) {
       console.error('❌ Erreur création commande cloud:', error);
@@ -754,6 +827,454 @@ class CloudSocketService {
     }
   }
 
+  // ==================== ANNULATION COMMANDE ====================
+
+  handleCancelOrder(socket, { orderId, reason }) {
+    if (!this.requireAuth(socket)) return;
+    const restaurantId = socket.restaurantId;
+
+    try {
+      const now = Date.now();
+
+      // Récupérer la commande avant annulation
+      const order = this.db.prepare(`
+        SELECT * FROM restaurant_orders WHERE id = ? AND restaurant_id = ?
+      `).get(orderId, restaurantId);
+
+      if (!order) {
+        socket.emit('error', { message: 'Commande introuvable' });
+        return;
+      }
+
+      // Mettre à jour le statut
+      this.db.prepare(`
+        UPDATE restaurant_orders
+        SET status = 'cancelled', notes = COALESCE(notes, '') || ?, updated_at = ?
+        WHERE id = ? AND restaurant_id = ?
+      `).run(reason ? ` [Annulée: ${reason}]` : ' [Annulée]', now, orderId, restaurantId);
+
+      // Soustraire du total de la session si applicable
+      if (order.bill_session_id) {
+        this.db.prepare(`
+          UPDATE restaurant_bill_sessions
+          SET total_amount = total_amount - ?, updated_at = ?
+          WHERE id = ? AND restaurant_id = ?
+        `).run(order.total_amount || 0, now, order.bill_session_id, restaurantId);
+      }
+
+      // Vérifier s'il reste des commandes actives sur cette table
+      const activeOrdersOnTable = this.db.prepare(`
+        SELECT COUNT(*) as count FROM restaurant_orders
+        WHERE restaurant_id = ? AND table_name = ? AND status NOT IN ('served', 'cancelled')
+      `).get(restaurantId, order.table_name);
+
+      let tableUpdated = null;
+
+      // Si aucune commande active, libérer la table
+      if (activeOrdersOnTable.count === 0) {
+        this.db.prepare(`
+          UPDATE restaurant_tables SET status = 'free', last_updated = ?
+          WHERE restaurant_id = ? AND table_name = ?
+        `).run(now, restaurantId, order.table_name);
+
+        tableUpdated = this.db.prepare(`
+          SELECT * FROM restaurant_tables WHERE restaurant_id = ? AND table_name = ?
+        `).get(restaurantId, order.table_name);
+
+        console.log(`☁️ Table ${order.table_name} libérée (plus de commandes actives)`);
+      }
+
+      const cancelledOrder = this.db.prepare(`
+        SELECT * FROM restaurant_orders WHERE id = ? AND restaurant_id = ?
+      `).get(orderId, restaurantId);
+
+      cancelledOrder.items = this.db.prepare(`
+        SELECT * FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
+      `).all(orderId, restaurantId);
+
+      // Confirmer et broadcast
+      socket.emit('order_cancelled_confirmation', { success: true, order: cancelledOrder, tableFreed: activeOrdersOnTable.count === 0 });
+      this.io.to(`restaurant:${restaurantId}`).emit('order_cancelled', cancelledOrder);
+      this.io.to(`restaurant:${restaurantId}`).emit('order_updated', cancelledOrder);
+
+      // Notifier la mise à jour de la table si elle a été libérée
+      if (tableUpdated) {
+        this.io.to(`restaurant:${restaurantId}`).emit('table_updated', tableUpdated);
+      }
+
+      // Notifier la mise à jour de la session
+      if (order.bill_session_id) {
+        const updatedSession = this.db.prepare(`
+          SELECT * FROM restaurant_bill_sessions WHERE id = ? AND restaurant_id = ?
+        `).get(order.bill_session_id, restaurantId);
+        if (updatedSession) {
+          this.io.to(`restaurant:${restaurantId}`).emit('bill_session_updated', updatedSession);
+        }
+      }
+
+      console.log(`☁️ Commande ${orderId} annulée`);
+
+    } catch (error) {
+      console.error('❌ Erreur annulation commande:', error);
+      socket.emit('error', { message: 'Erreur annulation commande', error: error.message });
+    }
+  }
+
+  // ==================== TABLES CRUD ====================
+
+  handleCreateTable(socket, { table }) {
+    if (!this.requireAuth(socket)) return;
+    const restaurantId = socket.restaurantId;
+
+    try {
+      const tableId = table.id || uuidv4();
+      const now = Date.now();
+
+      this.db.prepare(`
+        INSERT INTO restaurant_tables (id, restaurant_id, table_name, zone_id, capacity, status, last_updated)
+        VALUES (?, ?, ?, ?, ?, 'free', ?)
+      `).run(tableId, restaurantId, table.table_name || table.name, table.zone_id || null, table.capacity || 4, now);
+
+      const created = this.db.prepare(`
+        SELECT * FROM restaurant_tables WHERE id = ? AND restaurant_id = ?
+      `).get(tableId, restaurantId);
+
+      socket.emit('table_created_confirmation', { success: true, table: created });
+      this.io.to(`restaurant:${restaurantId}`).emit('table_created', created);
+
+    } catch (error) {
+      console.error('❌ Erreur création table:', error);
+      socket.emit('error', { message: error.message });
+    }
+  }
+
+  handleDeleteTable(socket, { tableId }) {
+    if (!this.requireAuth(socket)) return;
+    const restaurantId = socket.restaurantId;
+
+    try {
+      // Vérifier qu'il n'y a pas de session ouverte
+      const openSession = this.db.prepare(`
+        SELECT id FROM restaurant_bill_sessions
+        WHERE restaurant_id = ? AND status = 'open'
+        AND table_name = (SELECT table_name FROM restaurant_tables WHERE id = ? AND restaurant_id = ?)
+      `).get(restaurantId, tableId, restaurantId);
+
+      if (openSession) {
+        socket.emit('error', { message: 'Impossible de supprimer: session ouverte sur cette table' });
+        return;
+      }
+
+      this.db.prepare(`
+        DELETE FROM restaurant_tables WHERE id = ? AND restaurant_id = ?
+      `).run(tableId, restaurantId);
+
+      socket.emit('table_deleted_confirmation', { success: true, tableId });
+      this.io.to(`restaurant:${restaurantId}`).emit('table_deleted', { tableId });
+
+    } catch (error) {
+      console.error('❌ Erreur suppression table:', error);
+      socket.emit('error', { message: error.message });
+    }
+  }
+
+  // ==================== RÉSERVATIONS ====================
+
+  handleCreateReservation(socket, { reservation }) {
+    if (!this.requireAuth(socket)) return;
+    const restaurantId = socket.restaurantId;
+
+    try {
+      const reservationId = reservation.id || uuidv4();
+      const now = Date.now();
+
+      this.db.prepare(`
+        INSERT INTO restaurant_reservations
+        (id, restaurant_id, customer_name, customer_phone, customer_email, party_size, table_id,
+         reservation_date, reservation_time, duration_minutes, status, notes, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)
+      `).run(
+        reservationId, restaurantId,
+        reservation.customer_name, reservation.customer_phone || null, reservation.customer_email || null,
+        reservation.party_size || 2, reservation.table_id || null,
+        reservation.reservation_date, reservation.reservation_time, reservation.duration_minutes || 120,
+        reservation.notes || null, now, now
+      );
+
+      const created = this.db.prepare(`
+        SELECT * FROM restaurant_reservations WHERE id = ? AND restaurant_id = ?
+      `).get(reservationId, restaurantId);
+
+      socket.emit('reservation_created_confirmation', { success: true, reservation: created });
+      this.io.to(`restaurant:${restaurantId}`).emit('reservation_created', created);
+
+    } catch (error) {
+      console.error('❌ Erreur création réservation:', error);
+      socket.emit('error', { message: error.message });
+    }
+  }
+
+  handleUpdateReservation(socket, { reservationId, updates }) {
+    if (!this.requireAuth(socket)) return;
+    const restaurantId = socket.restaurantId;
+
+    try {
+      const now = Date.now();
+      const allowedFields = ['customer_name', 'customer_phone', 'customer_email', 'party_size', 'table_id',
+                             'reservation_date', 'reservation_time', 'duration_minutes', 'status', 'notes'];
+
+      const setClauses = [];
+      const values = [];
+
+      for (const [key, value] of Object.entries(updates)) {
+        if (allowedFields.includes(key)) {
+          setClauses.push(`${key} = ?`);
+          values.push(value);
+        }
+      }
+
+      if (setClauses.length > 0) {
+        setClauses.push('updated_at = ?');
+        values.push(now);
+
+        if (updates.status === 'confirmed') {
+          setClauses.push('confirmed_at = ?');
+          values.push(now);
+        }
+
+        values.push(reservationId, restaurantId);
+
+        this.db.prepare(`
+          UPDATE restaurant_reservations SET ${setClauses.join(', ')}
+          WHERE id = ? AND restaurant_id = ?
+        `).run(...values);
+      }
+
+      const updated = this.db.prepare(`
+        SELECT * FROM restaurant_reservations WHERE id = ? AND restaurant_id = ?
+      `).get(reservationId, restaurantId);
+
+      if (updated) {
+        socket.emit('reservation_updated_confirmation', { success: true, reservation: updated });
+        this.io.to(`restaurant:${restaurantId}`).emit('reservation_updated', updated);
+      }
+
+    } catch (error) {
+      console.error('❌ Erreur mise à jour réservation:', error);
+      socket.emit('error', { message: error.message });
+    }
+  }
+
+  handleCancelReservation(socket, { reservationId, reason }) {
+    if (!this.requireAuth(socket)) return;
+    const restaurantId = socket.restaurantId;
+
+    try {
+      const now = Date.now();
+
+      this.db.prepare(`
+        UPDATE restaurant_reservations
+        SET status = 'cancelled', notes = COALESCE(notes, '') || ?, updated_at = ?
+        WHERE id = ? AND restaurant_id = ?
+      `).run(reason ? ` [Annulée: ${reason}]` : ' [Annulée]', now, reservationId, restaurantId);
+
+      const cancelled = this.db.prepare(`
+        SELECT * FROM restaurant_reservations WHERE id = ? AND restaurant_id = ?
+      `).get(reservationId, restaurantId);
+
+      socket.emit('reservation_cancelled_confirmation', { success: true, reservation: cancelled });
+      this.io.to(`restaurant:${restaurantId}`).emit('reservation_cancelled', cancelled);
+
+    } catch (error) {
+      console.error('❌ Erreur annulation réservation:', error);
+      socket.emit('error', { message: error.message });
+    }
+  }
+
+  // ==================== FOURNISSEURS ====================
+
+  handleCreateSupplier(socket, { supplier }) {
+    if (!this.requireAuth(socket)) return;
+    const restaurantId = socket.restaurantId;
+
+    try {
+      const supplierId = supplier.id || uuidv4();
+      const now = Date.now();
+
+      this.db.prepare(`
+        INSERT INTO restaurant_suppliers
+        (id, restaurant_id, name, contact_name, phone, email, address, payment_terms, delivery_days, lead_time_days, notes, is_active, created_at, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      `).run(
+        supplierId, restaurantId, supplier.name,
+        supplier.contact_name || null, supplier.phone || null, supplier.email || null,
+        supplier.address || null, supplier.payment_terms || null, supplier.delivery_days || null,
+        supplier.lead_time_days || 1, supplier.notes || null, now, socket.deviceId
+      );
+
+      const created = this.db.prepare(`
+        SELECT * FROM restaurant_suppliers WHERE id = ? AND restaurant_id = ?
+      `).get(supplierId, restaurantId);
+
+      socket.emit('supplier_created_confirmation', { success: true, supplier: created });
+      this.io.to(`restaurant:${restaurantId}`).emit('supplier_created', created);
+
+    } catch (error) {
+      console.error('❌ Erreur création fournisseur:', error);
+      socket.emit('error', { message: error.message });
+    }
+  }
+
+  handleUpdateSupplier(socket, { supplierId, updates }) {
+    if (!this.requireAuth(socket)) return;
+    const restaurantId = socket.restaurantId;
+
+    try {
+      const now = Date.now();
+      const allowedFields = ['name', 'contact_name', 'phone', 'email', 'address', 'payment_terms',
+                             'delivery_days', 'lead_time_days', 'notes', 'is_active'];
+
+      const setClauses = [];
+      const values = [];
+
+      for (const [key, value] of Object.entries(updates)) {
+        if (allowedFields.includes(key)) {
+          setClauses.push(`${key} = ?`);
+          values.push(value);
+        }
+      }
+
+      if (setClauses.length > 0) {
+        setClauses.push('updated_at = ?');
+        values.push(now);
+        values.push(supplierId, restaurantId);
+
+        this.db.prepare(`
+          UPDATE restaurant_suppliers SET ${setClauses.join(', ')}
+          WHERE id = ? AND restaurant_id = ?
+        `).run(...values);
+      }
+
+      const updated = this.db.prepare(`
+        SELECT * FROM restaurant_suppliers WHERE id = ? AND restaurant_id = ?
+      `).get(supplierId, restaurantId);
+
+      if (updated) {
+        socket.emit('supplier_updated_confirmation', { success: true, supplier: updated });
+        this.io.to(`restaurant:${restaurantId}`).emit('supplier_updated', updated);
+      }
+
+    } catch (error) {
+      console.error('❌ Erreur mise à jour fournisseur:', error);
+      socket.emit('error', { message: error.message });
+    }
+  }
+
+  handleDeleteSupplier(socket, { supplierId }) {
+    if (!this.requireAuth(socket)) return;
+    const restaurantId = socket.restaurantId;
+
+    try {
+      this.db.prepare(`
+        UPDATE restaurant_suppliers SET is_active = 0, updated_at = ?
+        WHERE id = ? AND restaurant_id = ?
+      `).run(Date.now(), supplierId, restaurantId);
+
+      socket.emit('supplier_deleted_confirmation', { success: true, supplierId });
+      this.io.to(`restaurant:${restaurantId}`).emit('supplier_deleted', { supplierId });
+
+    } catch (error) {
+      console.error('❌ Erreur suppression fournisseur:', error);
+      socket.emit('error', { message: error.message });
+    }
+  }
+
+  // ==================== PERTES/GASPILLAGE ====================
+
+  handleCreateWaste(socket, { waste }) {
+    if (!this.requireAuth(socket)) return;
+    const restaurantId = socket.restaurantId;
+
+    try {
+      const wasteId = waste.id || uuidv4();
+      const now = Date.now();
+
+      // Récupérer l'ingrédient pour le coût
+      const ingredient = this.db.prepare(`
+        SELECT name, cost_per_unit, current_stock FROM restaurant_ingredients
+        WHERE id = ? AND restaurant_id = ?
+      `).get(waste.ingredient_id, restaurantId);
+
+      if (!ingredient) {
+        socket.emit('error', { message: 'Ingrédient introuvable' });
+        return;
+      }
+
+      const costPerUnit = waste.cost_per_unit || ingredient.cost_per_unit || 0;
+      const totalCost = costPerUnit * (waste.quantity || 0);
+
+      // Créer l'enregistrement de perte
+      this.db.prepare(`
+        INSERT INTO restaurant_stock_waste
+        (id, restaurant_id, ingredient_id, ingredient_name, quantity, unit, reason, notes, cost_per_unit, total_cost, waste_date, created_at, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        wasteId, restaurantId, waste.ingredient_id, ingredient.name,
+        waste.quantity, waste.unit || null, waste.reason || 'other', waste.notes || null,
+        costPerUnit, totalCost, waste.waste_date || now, now, socket.deviceId
+      );
+
+      // Mettre à jour le stock
+      const newStock = Math.max(0, (ingredient.current_stock || 0) - waste.quantity);
+      this.db.prepare(`
+        UPDATE restaurant_ingredients SET current_stock = ?, updated_at = ?
+        WHERE id = ? AND restaurant_id = ?
+      `).run(newStock, now, waste.ingredient_id, restaurantId);
+
+      // Créer un mouvement de stock
+      this.db.prepare(`
+        INSERT INTO restaurant_stock_movements
+        (id, restaurant_id, ingredient_id, type, quantity, quantity_before, quantity_after, reason, notes, reference_id, created_at, created_by)
+        VALUES (?, ?, ?, 'waste', ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        uuidv4(), restaurantId, waste.ingredient_id, -waste.quantity,
+        ingredient.current_stock, newStock, waste.reason, waste.notes,
+        wasteId, now, socket.deviceId
+      );
+
+      const created = this.db.prepare(`
+        SELECT * FROM restaurant_stock_waste WHERE id = ? AND restaurant_id = ?
+      `).get(wasteId, restaurantId);
+
+      socket.emit('waste_created_confirmation', { success: true, waste: created });
+      this.io.to(`restaurant:${restaurantId}`).emit('waste_created', created);
+      this.io.to(`restaurant:${restaurantId}`).emit('stock_updated', {
+        type: 'waste',
+        ingredientId: waste.ingredient_id,
+        newStock,
+        timestamp: now
+      });
+
+    } catch (error) {
+      console.error('❌ Erreur création perte:', error);
+      socket.emit('error', { message: error.message });
+    }
+  }
+
+  // ==================== LISTE DES APPAREILS ====================
+
+  handleRequestDeviceList(socket) {
+    if (!this.requireAuth(socket)) return;
+    const restaurantId = socket.restaurantId;
+
+    try {
+      const devices = this.getConnectedDevicesByType(restaurantId);
+      socket.emit('device_list_updated', { devices, timestamp: Date.now() });
+    } catch (error) {
+      console.error('❌ Erreur liste appareils:', error);
+    }
+  }
+
   // ==================== APPAREILS ====================
 
   upsertConnectedDevice(restaurantId, device) {
@@ -814,6 +1335,98 @@ class CloudSocketService {
         });
       }
     }
+  }
+
+  /**
+   * Émet un événement uniquement aux appareils d'un type spécifique
+   * @param {string} restaurantId - ID du restaurant
+   * @param {string} deviceType - Type d'appareil cible ('server', 'kitchen', 'admin', 'stock_manager')
+   * @param {string} event - Nom de l'événement
+   * @param {object} data - Données à envoyer
+   */
+  emitToDeviceType(restaurantId, deviceType, event, data) {
+    try {
+      const roomName = `restaurant:${restaurantId}`;
+      const room = this.io.sockets.adapter.rooms.get(roomName);
+
+      if (!room) {
+        console.log(`☁️ [emitToDeviceType] Aucun appareil dans la room ${roomName}`);
+        return 0;
+      }
+
+      let sentCount = 0;
+
+      // Parcourir tous les sockets de la room
+      for (const socketId of room) {
+        const socket = this.io.sockets.sockets.get(socketId);
+        if (socket && socket.deviceType === deviceType) {
+          socket.emit(event, data);
+          sentCount++;
+          console.log(`☁️ [emitToDeviceType] Envoyé "${event}" à ${socket.deviceName} (${deviceType})`);
+        }
+      }
+
+      console.log(`☁️ [emitToDeviceType] "${event}" envoyé à ${sentCount} appareil(s) de type "${deviceType}"`);
+      return sentCount;
+    } catch (error) {
+      console.error(`❌ [emitToDeviceType] Erreur:`, error);
+      return 0;
+    }
+  }
+
+  /**
+   * Émet un événement à tous les types d'appareils sauf un
+   * @param {string} restaurantId - ID du restaurant
+   * @param {string} excludeType - Type d'appareil à exclure
+   * @param {string} event - Nom de l'événement
+   * @param {object} data - Données à envoyer
+   */
+  emitExcludeDeviceType(restaurantId, excludeType, event, data) {
+    try {
+      const roomName = `restaurant:${restaurantId}`;
+      const room = this.io.sockets.adapter.rooms.get(roomName);
+
+      if (!room) return 0;
+
+      let sentCount = 0;
+
+      for (const socketId of room) {
+        const socket = this.io.sockets.sockets.get(socketId);
+        if (socket && socket.deviceType !== excludeType) {
+          socket.emit(event, data);
+          sentCount++;
+        }
+      }
+
+      return sentCount;
+    } catch (error) {
+      console.error(`❌ [emitExcludeDeviceType] Erreur:`, error);
+      return 0;
+    }
+  }
+
+  /**
+   * Récupère les appareils connectés par type
+   * @param {string} restaurantId - ID du restaurant
+   * @param {string} deviceType - Type d'appareil (optionnel)
+   */
+  getConnectedDevicesByType(restaurantId, deviceType = null) {
+    const devices = [];
+
+    this.connectedDevices.forEach((device, deviceId) => {
+      if (device.restaurantId === restaurantId) {
+        if (!deviceType || device.deviceType === deviceType) {
+          devices.push({
+            deviceId,
+            deviceType: device.deviceType,
+            deviceName: device.deviceName,
+            connectedAt: device.connectedAt
+          });
+        }
+      }
+    });
+
+    return devices;
   }
 
   /**

@@ -95,6 +95,7 @@ const DateRangePickerModal = ({
         visible={visible}
         animationType="fade"
         transparent
+        statusBarTranslucent={true}
         onRequestClose={handleClose}
       >
         <View style={styles.overlay}>

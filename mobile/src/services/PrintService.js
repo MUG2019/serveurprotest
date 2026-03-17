@@ -133,106 +133,121 @@ class PrintService {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <style>
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
       font-family: 'Courier New', monospace;
-      font-size: 12px;
-      width: 80mm;
-      padding: 5mm;
+      font-size: 10px;
+      width: 58mm;
+      padding: 2mm;
       background: white;
+      line-height: 1.2;
     }
     .header {
       text-align: center;
-      margin-bottom: 10px;
-      padding-bottom: 10px;
-      border-bottom: 1px dashed #000;
-    }
-    .restaurant-name {
-      font-size: 18px;
-      font-weight: bold;
+      padding-bottom: 5px;
+      border-bottom: 2px solid #000;
       margin-bottom: 5px;
     }
+    .restaurant-name {
+      font-size: 14px;
+      font-weight: bold;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
     .restaurant-info {
-      font-size: 10px;
+      font-size: 8px;
       color: #333;
     }
+    .ticket-title {
+      text-align: center;
+      font-size: 11px;
+      font-weight: bold;
+      background: #000;
+      color: #fff;
+      padding: 2px 0;
+      margin: 5px 0;
+    }
     .ticket-info {
-      margin: 10px 0;
-      padding: 10px 0;
+      margin: 5px 0;
+      padding: 5px 0;
       border-bottom: 1px dashed #000;
     }
     .ticket-row {
       display: flex;
       justify-content: space-between;
+      margin: 1px 0;
+      font-size: 9px;
+    }
+    .table-display {
+      text-align: center;
+      font-size: 14px;
+      font-weight: bold;
+      padding: 3px 0;
+      border: 1px solid #000;
       margin: 3px 0;
     }
     .items-header {
       display: flex;
       justify-content: space-between;
       font-weight: bold;
-      padding: 5px 0;
+      padding: 3px 0;
       border-bottom: 1px solid #000;
-      margin-bottom: 5px;
+      margin-bottom: 3px;
+      font-size: 9px;
     }
     .item-row {
       display: flex;
       justify-content: space-between;
-      padding: 3px 0;
+      padding: 2px 0;
+      font-size: 9px;
+      border-bottom: 1px dotted #ccc;
     }
-    .item-name {
-      flex: 1;
-    }
-    .item-qty {
-      width: 30px;
-      text-align: center;
-    }
-    .item-price {
-      width: 70px;
-      text-align: right;
-    }
+    .item-name { flex: 1; }
+    .item-qty { width: 20px; text-align: center; }
+    .item-price { width: 55px; text-align: right; }
     .totals {
-      margin-top: 10px;
-      padding-top: 10px;
+      margin-top: 5px;
+      padding-top: 5px;
       border-top: 1px dashed #000;
     }
     .total-row {
       display: flex;
       justify-content: space-between;
-      padding: 3px 0;
+      padding: 2px 0;
+      font-size: 9px;
     }
     .grand-total {
-      font-size: 16px;
+      font-size: 12px;
       font-weight: bold;
-      margin-top: 5px;
-      padding-top: 5px;
+      margin-top: 3px;
+      padding: 5px 0;
       border-top: 2px solid #000;
+      border-bottom: 2px solid #000;
     }
     .footer {
-      margin-top: 15px;
-      padding-top: 10px;
+      margin-top: 8px;
+      padding-top: 5px;
       border-top: 1px dashed #000;
       text-align: center;
-      font-size: 10px;
+      font-size: 9px;
     }
     .thank-you {
-      font-size: 14px;
+      font-size: 11px;
       font-weight: bold;
-      margin-bottom: 5px;
+      margin-bottom: 2px;
     }
     .orders-detail {
-      margin: 10px 0;
-      padding: 10px 0;
+      margin: 5px 0;
+      padding: 5px 0;
       border-top: 1px dashed #000;
+      font-size: 8px;
     }
     .order-header {
       font-weight: bold;
-      margin: 5px 0;
-      padding: 3px 0;
-      background: #f0f0f0;
+      margin: 3px 0;
+      padding: 2px;
+      background: #eee;
+      font-size: 8px;
     }
   </style>
 </head>
@@ -240,40 +255,32 @@ class PrintService {
   <div class="header">
     <div class="restaurant-name">${restaurant.name || 'Restaurant'}</div>
     <div class="restaurant-info">
-      ${restaurant.address ? `<div>${restaurant.address}</div>` : ''}
-      ${restaurant.phone ? `<div>Tel: ${restaurant.phone}</div>` : ''}
+      ${restaurant.address ? `${restaurant.address}` : ''}
+      ${restaurant.phone ? ` | Tel: ${restaurant.phone}` : ''}
     </div>
   </div>
 
+  <div class="ticket-title">ADDITION</div>
+
+  <div class="table-display">${session.table_name}</div>
+
   <div class="ticket-info">
     <div class="ticket-row">
-      <span>Table:</span>
-      <span><strong>${session.table_name}</strong></span>
-    </div>
-    <div class="ticket-row">
-      <span>Date:</span>
-      <span>${this.formatDate(now)}</span>
-    </div>
-    <div class="ticket-row">
-      <span>Heure:</span>
-      <span>${this.formatTime(now)}</span>
+      <span>Date: ${this.formatDate(now)}</span>
+      <span>Heure: ${this.formatTime(now)}</span>
     </div>
     ${session.server_name ? `
     <div class="ticket-row">
-      <span>Serveur:</span>
-      <span>${session.server_name}</span>
+      <span>Serveur: ${session.server_name}</span>
+      <span>Cmd: ${session.orders?.length || 0}</span>
     </div>
     ` : ''}
-    <div class="ticket-row">
-      <span>Nb commandes:</span>
-      <span>${session.orders?.length || 0}</span>
-    </div>
   </div>
 
   <div class="items-section">
     <div class="items-header">
       <span class="item-name">Article</span>
-      <span class="item-qty">Qte</span>
+      <span class="item-qty">Qt</span>
       <span class="item-price">Prix</span>
     </div>
     ${allItems.map(item => `
@@ -287,25 +294,20 @@ class PrintService {
 
   <div class="totals">
     <div class="total-row grand-total">
-      <span>TOTAL A PAYER</span>
+      <span>TOTAL</span>
       <span>${this.formatPrice(session.total_amount)}</span>
     </div>
   </div>
 
   ${includeDetails && session.orders && session.orders.length > 1 ? `
   <div class="orders-detail">
-    <div style="text-align: center; font-weight: bold; margin-bottom: 5px;">
-      --- Detail par commande ---
-    </div>
+    <div style="text-align: center; margin-bottom: 3px;">-- Détail --</div>
     ${session.orders.map((order, idx) => `
       <div class="order-header">
-        Cmd #${idx + 1} - ${this.formatTime(order.created_at)}
+        #${idx + 1} - ${this.formatTime(order.created_at)}
       </div>
       ${order.items?.map(item => `
-        <div class="item-row" style="font-size: 10px;">
-          <span class="item-name">${item.quantity}x ${item.name}</span>
-          <span class="item-price">${this.formatPrice(item.total_price)}</span>
-        </div>
+        <div style="margin-left: 5px;">${item.quantity}x ${item.name}</div>
       `).join('')}
     `).join('')}
   </div>
@@ -313,8 +315,7 @@ class PrintService {
 
   <div class="footer">
     <div class="thank-you">Merci de votre visite !</div>
-    <div>A bientot</div>
-    ${restaurant.website ? `<div>${restaurant.website}</div>` : ''}
+    <div>A bientôt</div>
   </div>
 </body>
 </html>
@@ -324,7 +325,7 @@ class PrintService {
   }
 
   /**
-   * Imprime une addition
+   * Imprime une addition - Format 58mm
    */
   async printBill(session, options = {}) {
     try {
@@ -335,11 +336,11 @@ class PrintService {
 
       const html = this.generateBillHTML(session, options);
 
-      // Imprimer
+      // Imprimer en format 58mm
       await Print.printAsync({
         html,
-        width: 302, // 80mm en points (80 * 72 / 19.05)
-        height: 792, // Hauteur auto
+        width: 219, // 58mm en points (58 * 72 / 25.4)
+        height: 792,
       });
 
       return { success: true };
@@ -386,7 +387,7 @@ class PrintService {
   }
 
   /**
-   * Génère le HTML d'un ticket de commande individuel
+   * Génère le HTML d'un ticket de commande individuel (optimisé 58mm)
    */
   generateOrderTicketHTML(order, tableName) {
     const restaurant = this.restaurantInfo || {};
@@ -400,57 +401,94 @@ class PrintService {
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
       font-family: 'Courier New', monospace;
-      font-size: 12px;
-      width: 80mm;
-      padding: 5mm;
+      font-size: 11px;
+      width: 58mm;
+      padding: 3mm;
+      line-height: 1.3;
     }
     .header {
       text-align: center;
-      margin-bottom: 10px;
-      font-weight: bold;
+      padding-bottom: 5px;
+      border-bottom: 2px solid #000;
+      margin-bottom: 5px;
+    }
+    .restaurant-name {
       font-size: 14px;
+      font-weight: bold;
+      text-transform: uppercase;
+    }
+    .ticket-type {
+      font-size: 12px;
+      font-weight: bold;
+      margin-top: 3px;
+      padding: 2px 0;
+      background: #000;
+      color: #fff;
     }
     .info-row {
       display: flex;
       justify-content: space-between;
-      margin: 3px 0;
+      margin: 2px 0;
+      font-size: 10px;
+    }
+    .table-name {
+      font-size: 16px;
+      font-weight: bold;
+      text-align: center;
+      padding: 5px 0;
+      border: 2px solid #000;
+      margin: 5px 0;
     }
     .items {
-      margin: 10px 0;
-      padding: 10px 0;
+      margin: 5px 0;
+      padding: 5px 0;
       border-top: 1px dashed #000;
       border-bottom: 1px dashed #000;
     }
     .item {
-      padding: 5px 0;
+      padding: 3px 0;
+      font-size: 12px;
+    }
+    .item-qty {
+      font-weight: bold;
       font-size: 14px;
     }
     .item-notes {
-      font-size: 10px;
-      color: #666;
+      font-size: 9px;
+      color: #333;
       font-style: italic;
-      margin-left: 15px;
+      margin-left: 10px;
+      background: #eee;
+      padding: 1px 3px;
+    }
+    .general-notes {
+      margin: 5px 0;
+      padding: 3px;
+      background: #fff3cd;
+      border: 1px solid #ffc107;
+      font-size: 10px;
     }
     .footer {
       text-align: center;
-      margin-top: 10px;
-      font-size: 10px;
+      margin-top: 5px;
+      font-size: 9px;
+      border-top: 1px dashed #000;
+      padding-top: 3px;
     }
   </style>
 </head>
 <body>
   <div class="header">
-    BON DE COMMANDE
+    <div class="restaurant-name">${restaurant.name || 'Restaurant'}</div>
+    <div class="ticket-type">BON DE COMMANDE</div>
   </div>
+
+  <div class="table-name">${tableName}</div>
 
   <div class="info-section">
     <div class="info-row">
-      <span>Table:</span>
-      <span><strong>${tableName}</strong></span>
-    </div>
-    <div class="info-row">
       <span>Heure:</span>
-      <span>${this.formatTime(order.created_at)}</span>
+      <span><strong>${this.formatTime(order.created_at)}</strong></span>
     </div>
     ${order.server_name ? `
     <div class="info-row">
@@ -463,20 +501,20 @@ class PrintService {
   <div class="items">
     ${order.items?.map(item => `
       <div class="item">
-        <strong>${item.quantity}x</strong> ${item.name}
-        ${item.notes ? `<div class="item-notes">Note: ${item.notes}</div>` : ''}
+        <span class="item-qty">${item.quantity}x</span> ${item.name}
+        ${item.notes ? `<div class="item-notes">⚠ ${item.notes}</div>` : ''}
       </div>
     `).join('')}
   </div>
 
   ${order.general_notes ? `
-  <div style="margin: 10px 0; font-style: italic;">
-    Notes: ${order.general_notes}
+  <div class="general-notes">
+    <strong>⚠ Notes:</strong> ${order.general_notes}
   </div>
   ` : ''}
 
   <div class="footer">
-    ${this.formatDate(order.created_at)} - ${this.formatTime(order.created_at)}
+    ${this.formatDate(order.created_at)} ${this.formatTime(order.created_at)}
   </div>
 </body>
 </html>
@@ -486,7 +524,7 @@ class PrintService {
   }
 
   /**
-   * Imprime un bon de commande (pour la cuisine)
+   * Imprime un bon de commande (pour la cuisine) - Format 58mm
    */
   async printOrderTicket(order, tableName) {
     try {
@@ -498,7 +536,7 @@ class PrintService {
 
       await Print.printAsync({
         html,
-        width: 302,
+        width: 219, // 58mm en points (58 * 72 / 25.4)
         height: 400,
       });
 
@@ -792,6 +830,43 @@ class PrintService {
       }
     } catch (error) {
       console.error('Erreur lors du partage:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
+   * Retourne le HTML pour prévisualisation (sans imprimer)
+   */
+  async getPreviewHTML(type, data) {
+    if (!this.restaurantInfo) {
+      await this.loadRestaurantInfo();
+    }
+
+    switch (type) {
+      case 'bill':
+        return this.generateBillHTML(data, { includeDetails: true });
+      case 'order':
+        return this.generateOrderTicketHTML(data.order, data.tableName);
+      case 'takeaway':
+        return this.generateTakeawayBillHTML(data);
+      default:
+        return '<html><body>Type non reconnu</body></html>';
+    }
+  }
+
+  /**
+   * Imprime directement à partir du HTML
+   */
+  async printFromHTML(html, width = 219) {
+    try {
+      await Print.printAsync({
+        html,
+        width,
+        height: 792,
+      });
+      return { success: true };
+    } catch (error) {
+      console.error('Erreur impression:', error);
       return { success: false, error: error.message };
     }
   }

@@ -11,6 +11,8 @@ import {
   Modal,
   Platform,
   StyleSheet,
+  Pressable,
+  SafeAreaView,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 
@@ -56,13 +58,8 @@ const DatePicker = ({
   };
 
   const handleChange = (event, selectedDate) => {
-    if (Platform.OS === 'android') {
-      setShowPicker(false);
-      if (event.type === 'set' && selectedDate) {
-        onChange(selectedDate.toISOString().split('T')[0]);
-      }
-    } else {
-      setTempDate(selectedDate || tempDate);
+    if (selectedDate) {
+      setTempDate(selectedDate);
     }
   };
 
@@ -99,46 +96,53 @@ const DatePicker = ({
         <Icon name="calendar" size={18} color={colors.textSecondary} />
       </TouchableOpacity>
 
-      {Platform.OS === 'ios' ? (
-        <Modal visible={showPicker} transparent animationType="slide">
-          <View style={styles.modalOverlay}>
+      {/* Modal pour iOS et Android */}
+      <Modal
+        visible={showPicker}
+        transparent={true}
+        animationType="slide"
+        statusBarTranslucent={true}
+        onRequestClose={handleCancel}
+      >
+        <View style={styles.modalContainer}>
+          {/* Backdrop */}
+          <Pressable style={styles.modalBackdrop} onPress={handleCancel} />
+
+          {/* Content */}
+          <SafeAreaView style={styles.modalContentWrapper}>
             <View style={styles.modalContent}>
+              {/* Header */}
               <View style={styles.modalHeader}>
-                <TouchableOpacity onPress={handleCancel}>
+                <TouchableOpacity onPress={handleCancel} style={styles.headerButton}>
                   <Text style={styles.cancelText}>Annuler</Text>
                 </TouchableOpacity>
                 <Text style={styles.modalTitle}>
-                  {mode === 'time' ? 'Heure' : 'Date'}
+                  {mode === 'time' ? 'Sélectionner l\'heure' : 'Sélectionner la date'}
                 </Text>
-                <TouchableOpacity onPress={handleConfirm}>
+                <TouchableOpacity onPress={handleConfirm} style={styles.headerButton}>
                   <Text style={styles.confirmText}>OK</Text>
                 </TouchableOpacity>
               </View>
-              <DateTimePicker
-                value={tempDate}
-                mode={mode === 'datetime' ? 'date' : mode}
-                display="spinner"
-                onChange={handleChange}
-                minimumDate={minDate ? new Date(minDate) : undefined}
-                maximumDate={maxDate ? new Date(maxDate) : undefined}
-                locale="fr-FR"
-                style={styles.picker}
-              />
+
+              {/* Picker */}
+              <View style={styles.pickerContainer}>
+                <DateTimePicker
+                  value={tempDate}
+                  mode={mode === 'datetime' ? 'date' : mode}
+                  display="spinner"
+                  onChange={handleChange}
+                  minimumDate={minDate ? new Date(minDate) : undefined}
+                  maximumDate={maxDate ? new Date(maxDate) : undefined}
+                  locale="fr-FR"
+                  style={styles.picker}
+                  textColor={colors.textPrimary}
+                  themeVariant="light"
+                />
+              </View>
             </View>
-          </View>
-        </Modal>
-      ) : (
-        showPicker && (
-          <DateTimePicker
-            value={tempDate}
-            mode={mode === 'datetime' ? 'date' : mode}
-            display="default"
-            onChange={handleChange}
-            minimumDate={minDate ? new Date(minDate) : undefined}
-            maximumDate={maxDate ? new Date(maxDate) : undefined}
-          />
-        )
-      )}
+          </SafeAreaView>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -173,40 +177,63 @@ const styles = StyleSheet.create({
   placeholder: {
     color: colors.textMuted,
   },
-  modalOverlay: {
+  modalContainer: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'flex-end',
+  },
+  modalBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  modalContentWrapper: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: borderRadius.xl,
+    borderTopRightRadius: borderRadius.xl,
   },
   modalContent: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: borderRadius.xl,
     borderTopRightRadius: borderRadius.xl,
-    paddingBottom: spacing.xl,
+    overflow: 'hidden',
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  headerButton: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
   },
   modalTitle: {
-    ...typography.h6,
+    ...typography.body1,
     color: colors.textPrimary,
+    fontWeight: '600',
   },
   cancelText: {
     ...typography.body1,
-    color: colors.textSecondary,
+    color: colors.error,
+    fontWeight: '500',
   },
   confirmText: {
     ...typography.body1,
-    color: colors.primary,
-    fontWeight: '600',
+    color: colors.accent,
+    fontWeight: '700',
+  },
+  pickerContainer: {
+    backgroundColor: colors.surface,
+    paddingVertical: spacing.lg,
+    paddingBottom: spacing.xl,
   },
   picker: {
-    height: 200,
+    width: '100%',
+    height: 220,
+    backgroundColor: colors.surface,
   },
 });
 

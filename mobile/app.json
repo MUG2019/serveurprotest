@@ -3,7 +3,7 @@
     "name": "Serveur Pro",
     "slug": "serveur-pro",
     "version": "1.0.0",
-    "orientation": "landscape",
+    "orientation": "default",
     "userInterfaceStyle": "light",
     "icon": "./assets/logo.png",
     "splash": {

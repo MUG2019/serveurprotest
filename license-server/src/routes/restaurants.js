@@ -34,24 +34,10 @@ router.get('/countries', authenticateAdmin, (req, res) => {
   }
 });
 
-// Créer un restaurant
+// Créer un restaurant (système simplifié sans licence)
 router.post('/', authenticateAdmin, (req, res) => {
   try {
-    const { name, ownerName, email, phone, address, country, city, notes, adminUsername, adminPassword } = req.body;
-
-    if (!name || !ownerName) {
-      return res.status(400).json({ error: 'Nom et propriétaire requis' });
-    }
-
-    if (!adminUsername || !adminPassword) {
-      return res.status(400).json({ error: 'Identifiants admin (adminUsername et adminPassword) requis' });
-    }
-
-    if (adminPassword.length < 6) {
-      return res.status(400).json({ error: 'Le mot de passe admin doit contenir au moins 6 caractères' });
-    }
-
-    const restaurant = restaurantService.createRestaurant({
+    const {
       name,
       ownerName,
       email,
@@ -61,7 +47,45 @@ router.post('/', authenticateAdmin, (req, res) => {
       city,
       notes,
       adminUsername,
-      adminPassword
+      adminPassword,
+      adminEmail,     // Email pour connexion cloud mobile
+      maxDevices,     // Nombre max d'appareils/tablettes
+      establishmentType,
+      currency
+    } = req.body;
+
+    if (!name || !ownerName) {
+      return res.status(400).json({ error: 'Nom et propriétaire requis' });
+    }
+
+    if (!adminPassword) {
+      return res.status(400).json({ error: 'Mot de passe admin requis' });
+    }
+
+    if (adminPassword.length < 6) {
+      return res.status(400).json({ error: 'Le mot de passe admin doit contenir au moins 6 caractères' });
+    }
+
+    // Email ou username requis pour l'identification
+    if (!adminEmail && !email && !adminUsername) {
+      return res.status(400).json({ error: 'Email ou nom d\'utilisateur admin requis' });
+    }
+
+    const restaurant = restaurantService.createRestaurant({
+      name,
+      ownerName,
+      establishmentType,
+      email,
+      phone,
+      address,
+      country,
+      city,
+      currency,
+      notes,
+      adminUsername: adminUsername || null,
+      adminPassword,
+      adminEmail: adminEmail || email, // Utiliser adminEmail ou email du restaurant
+      maxDevices: parseInt(maxDevices) || 5
     });
 
     res.status(201).json(restaurant);
@@ -223,7 +247,7 @@ router.get('/:id/stats', authenticateAdmin, (req, res) => {
   }
 });
 
-// Ajouter une licence à un restaurant
+// Ajouter une licence à un restaurant (legacy, gardé pour compatibilité)
 router.post('/:id/licenses', authenticateAdmin, (req, res) => {
   try {
     const { plan, durationMonths, maxUsers, maxTables, features } = req.body;
@@ -239,6 +263,105 @@ router.post('/:id/licenses', authenticateAdmin, (req, res) => {
     res.status(201).json(license);
   } catch (error) {
     console.error('Erreur création licence:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Mettre à jour le nombre max d'appareils
+router.patch('/:id/max-devices', authenticateAdmin, (req, res) => {
+  try {
+    const { maxDevices } = req.body;
+    const db = req.app.locals.db;
+
+    if (!maxDevices || maxDevices < 1) {
+      return res.status(400).json({ error: 'maxDevices doit être au moins 1' });
+    }
+
+    db.prepare('UPDATE restaurants SET max_devices = ?, updated_at = ? WHERE id = ?')
+      .run(parseInt(maxDevices), Date.now(), req.params.id);
+
+    res.json({ success: true, maxDevices: parseInt(maxDevices) });
+  } catch (error) {
+    console.error('Erreur mise à jour max_devices:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Obtenir les appareils connectés d'un restaurant
+router.get('/:id/devices', authenticateAdmin, (req, res) => {
+  try {
+    const db = req.app.locals.db;
+
+    // Récupérer les infos du restaurant
+    const restaurant = db.prepare(`
+      SELECT id, name, max_devices, is_active
+      FROM restaurants WHERE id = ?
+    `).get(req.params.id);
+
+    if (!restaurant) {
+      return res.status(404).json({ error: 'Restaurant non trouvé' });
+    }
+
+    // Récupérer les appareils connectés
+    let devices = [];
+    try {
+      devices = db.prepare(`
+        SELECT id, device_id, device_name, device_type, user_name, ip_address,
+               connected_at, last_ping, is_online
+        FROM active_cloud_devices
+        WHERE restaurant_id = ?
+        ORDER BY last_ping DESC
+      `).all(req.params.id);
+    } catch (e) {
+      // Table peut ne pas exister
+    }
+
+    const activeCount = devices.filter(d => d.is_online).length;
+
+    res.json({
+      restaurant: {
+        id: restaurant.id,
+        name: restaurant.name,
+        maxDevices: restaurant.max_devices || 5,
+        isActive: restaurant.is_active === 1
+      },
+      activeDevices: activeCount,
+      devices
+    });
+  } catch (error) {
+    console.error('Erreur récupération appareils:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Déconnecter un appareil d'un restaurant
+router.delete('/:id/devices/:deviceId', authenticateAdmin, (req, res) => {
+  try {
+    const db = req.app.locals.db;
+
+    db.prepare(`
+      DELETE FROM active_cloud_devices
+      WHERE restaurant_id = ? AND device_id = ?
+    `).run(req.params.id, req.params.deviceId);
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Erreur déconnexion appareil:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Déconnecter tous les appareils d'un restaurant
+router.delete('/:id/devices', authenticateAdmin, (req, res) => {
+  try {
+    const db = req.app.locals.db;
+
+    db.prepare('DELETE FROM active_cloud_devices WHERE restaurant_id = ?').run(req.params.id);
+    db.prepare('DELETE FROM cloud_refresh_tokens WHERE license_id = ?').run(req.params.id);
+
+    res.json({ success: true, message: 'Tous les appareils ont été déconnectés' });
+  } catch (error) {
+    console.error('Erreur déconnexion appareils:', error);
     res.status(500).json({ error: 'Erreur serveur' });
   }
 });

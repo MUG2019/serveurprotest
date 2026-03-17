@@ -13,7 +13,7 @@ import {
   Alert,
   StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { Icon, Card, Badge, Button } from '../../components/ui';
@@ -27,6 +27,7 @@ import { isSmallScreen } from '../../utils/responsive';
 const StockOutputDetailScreen = ({ navigation, route }) => {
   const { outputId } = route.params;
   const currency = useCurrency();
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [output, setOutput] = useState(null);
   const [cancelling, setCancelling] = useState(false);
@@ -168,7 +169,7 @@ const StockOutputDetailScreen = ({ navigation, route }) => {
         <View style={styles.placeholder} />
       </View>
 
-      <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer}>
+      <ScrollView style={styles.content} contentContainerStyle={[styles.contentContainer, { paddingBottom: spacing.lg + insets.bottom }]}>
         {/* Bandeau si annule */}
         {output.status === 'cancelled' && (
           <View style={styles.cancelledBanner}>

@@ -17,7 +17,7 @@ import {
   TextInput,
   Alert,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { Icon, Card, Badge } from '../../components/ui';
@@ -27,6 +27,7 @@ import { spacing, borderRadius, shadows } from '../../theme/spacing';
 import { fetchFromServer } from '../../utils/api';
 
 const IngredientCategoriesScreen = ({ navigation }) => {
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [categories, setCategories] = useState([]);
@@ -61,7 +62,13 @@ const IngredientCategoriesScreen = ({ navigation }) => {
       const res = await fetchFromServer('/api/stock/categories');
       const data = await res.json();
       if (data.success) {
-        setCategories(data.data || []);
+        const cats = data.data || [];
+        // Si aucune catégorie, initialiser les catégories par défaut
+        if (cats.length === 0) {
+          await initDefaultCategories();
+        } else {
+          setCategories(cats);
+        }
       }
     } catch (error) {
       console.error('Erreur chargement:', error);
@@ -73,6 +80,25 @@ const IngredientCategoriesScreen = ({ navigation }) => {
     } finally {
       setLoading(false);
       setRefreshing(false);
+    }
+  };
+
+  const initDefaultCategories = async () => {
+    try {
+      const res = await fetchFromServer('/api/stock/categories/init-defaults', {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCategories(data.data || []);
+        Toast.show({
+          type: 'success',
+          text1: 'Succes',
+          text2: 'Categories par defaut initialisees',
+        });
+      }
+    } catch (error) {
+      console.error('Erreur initialisation categories:', error);
     }
   };
 
@@ -263,7 +289,7 @@ const IngredientCategoriesScreen = ({ navigation }) => {
         data={categories}
         keyExtractor={(item) => item.id}
         renderItem={renderCategoryItem}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom: spacing.lg + insets.bottom }]}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
@@ -288,8 +314,8 @@ const IngredientCategoriesScreen = ({ navigation }) => {
       </TouchableOpacity>
 
       {/* Create/Edit Modal */}
-      <Modal visible={showModal} animationType="slide">
-        <SafeAreaView style={styles.modalContainer} edges={['top']}>
+      <Modal visible={showModal} animationType="slide" statusBarTranslucent={true}>
+        <View style={[styles.modalContainer, { paddingTop: insets.top }]}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => { setShowModal(false); resetForm(); }}>
               <Icon name="close" size={24} color={colors.textPrimary} />
@@ -351,7 +377,7 @@ const IngredientCategoriesScreen = ({ navigation }) => {
               </View>
             </View>
           </ScrollView>
-        </SafeAreaView>
+        </View>
       </Modal>
     </SafeAreaView>
   );

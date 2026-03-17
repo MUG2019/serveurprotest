@@ -11,10 +11,14 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const BASE_WIDTH = 375;
 const BASE_HEIGHT = 812;
 
-// Détecter si c'est un petit écran
+// Détecter si c'est un petit écran (très petit téléphone)
 export const isSmallScreen = SCREEN_WIDTH < 375;
 export const isMediumScreen = SCREEN_WIDTH >= 375 && SCREEN_WIDTH < 414;
 export const isLargeScreen = SCREEN_WIDTH >= 414;
+
+// Mode compact pour les entêtes (tous les téléphones, pas les tablettes)
+// Utilisé pour réduire l'encombrement des entêtes sur les téléphones
+export const isCompactHeader = SCREEN_WIDTH < 500;
 
 // Détecter si c'est une tablette
 export const isTablet = SCREEN_WIDTH >= 768;
@@ -146,6 +150,7 @@ export default {
   isSmallScreen,
   isMediumScreen,
   isLargeScreen,
+  isCompactHeader,
   isTablet,
   screenWidth,
   screenHeight,

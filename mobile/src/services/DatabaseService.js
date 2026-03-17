@@ -1,11 +1,14 @@
 /**
  * Service de gestion de la base de données locale SQLite
  * Permet le fonctionnement hors ligne avec synchronisation
+ * Supporte également le mode cloud (utilise l'API au lieu de SQLite)
  */
 
 import * as SQLite from 'expo-sqlite';
 import { generateId } from '../utils/helpers';
 import { resolveConflict, SyncQueueManager } from '../utils/syncUtils';
+import { fetchFromServer } from '../utils/api';
+import ConnectionManager from './ConnectionManager';
 
 class DatabaseService {
   constructor() {
@@ -13,6 +16,13 @@ class DatabaseService {
     this.initialized = false;
     this.syncQueueManager = new SyncQueueManager(3, 2000);
     this.conflictLog = []; // Historique des conflits pour debug
+  }
+
+  /**
+   * Vérifie si on est en mode cloud
+   */
+  isCloudMode() {
+    return ConnectionManager.isCloudMode() || !this.db;
   }
 
   /**
@@ -459,6 +469,19 @@ class DatabaseService {
    */
   async getAllMenuItems() {
     try {
+      // En mode cloud, utiliser l'API
+      if (this.isCloudMode()) {
+        console.log('📋 getAllMenuItems - Mode cloud');
+        const response = await fetchFromServer('/api/menu');
+        const data = await response.json();
+        if (data.success) {
+          console.log('📋 getAllMenuItems (cloud) - Nombre d\'articles:', data.data?.length || 0);
+          return data.data || [];
+        }
+        return [];
+      }
+
+      // Mode local
       const items = await this.db.getAllAsync('SELECT * FROM menu_items ORDER BY category, sort_order, name');
       console.log('📋 getAllMenuItems - Nombre d\'articles:', items?.length || 0);
       return items || [];
@@ -528,7 +551,23 @@ class DatabaseService {
    * Récupère toutes les catégories
    */
   async getAllCategories() {
-    return await this.db.getAllAsync('SELECT * FROM categories ORDER BY sort_order, name');
+    try {
+      // En mode cloud, utiliser l'API
+      if (this.isCloudMode()) {
+        console.log('📋 getAllCategories - Mode cloud');
+        const response = await fetchFromServer('/api/categories');
+        const data = await response.json();
+        if (data.success) {
+          return data.data || [];
+        }
+        return [];
+      }
+
+      return await this.db.getAllAsync('SELECT * FROM categories ORDER BY sort_order, name');
+    } catch (error) {
+      console.error('❌ Erreur getAllCategories:', error.message);
+      return [];
+    }
   }
 
   // ==================== TABLES ====================
@@ -537,7 +576,23 @@ class DatabaseService {
    * Récupère toutes les tables
    */
   async getAllTables() {
-    return await this.db.getAllAsync('SELECT * FROM tables ORDER BY table_name');
+    try {
+      // En mode cloud, utiliser l'API
+      if (this.isCloudMode()) {
+        console.log('📋 getAllTables - Mode cloud');
+        const response = await fetchFromServer('/api/tables');
+        const data = await response.json();
+        if (data.success) {
+          return data.data || [];
+        }
+        return [];
+      }
+
+      return await this.db.getAllAsync('SELECT * FROM tables ORDER BY table_name');
+    } catch (error) {
+      console.error('❌ Erreur getAllTables:', error.message);
+      return [];
+    }
   }
 
   /**
@@ -709,6 +764,184 @@ class DatabaseService {
    */
   async deleteBillSession(sessionId) {
     await this.db.runAsync('DELETE FROM bill_sessions WHERE id = ?', [sessionId]);
+  }
+
+  // ==================== MÉTHODES GÉNÉRIQUES POUR SYNC ====================
+
+  /**
+   * Mapping des entités vers les tables
+   */
+  getTableName(entity) {
+    const mapping = {
+      'users': 'users',
+      'menu': 'menu_items',
+      'menu_items': 'menu_items',
+      'categories': 'categories',
+      'tables': 'tables',
+      'zones': 'zones',
+      'orders': 'orders',
+      'order_items': 'order_items',
+      'bill_sessions': 'bill_sessions',
+      'payments': 'payments',
+      'expenses': 'expenses',
+      'expense_categories': 'expense_categories',
+      'reservations': 'reservations',
+      'ingredients': 'ingredients',
+      'stock': 'ingredients',
+    };
+    return mapping[entity] || entity;
+  }
+
+  /**
+   * Récupère un item par son cloud_id (ou id si pas de cloud_id)
+   */
+  async getByCloudId(entity, cloudId) {
+    try {
+      // En mode cloud, pas de base locale donc pas de conflit possible
+      if (this.isCloudMode()) {
+        return null;
+      }
+
+      const tableName = this.getTableName(entity);
+
+      // Vérifier si la table existe
+      const tableExists = await this.db.getFirstAsync(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+        [tableName]
+      );
+
+      if (!tableExists) {
+        return null;
+      }
+
+      // Vérifier si la colonne cloud_id existe
+      const columns = await this.db.getAllAsync(`PRAGMA table_info(${tableName})`);
+      const hasCloudId = columns.some(col => col.name === 'cloud_id');
+
+      if (hasCloudId) {
+        return await this.db.getFirstAsync(
+          `SELECT * FROM ${tableName} WHERE cloud_id = ?`,
+          [cloudId]
+        );
+      } else {
+        // Utiliser l'id directement
+        return await this.db.getFirstAsync(
+          `SELECT * FROM ${tableName} WHERE id = ?`,
+          [cloudId]
+        );
+      }
+    } catch (error) {
+      console.error(`[DatabaseService] Erreur getByCloudId(${entity}, ${cloudId}):`, error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Insère ou met à jour un item générique
+   */
+  async upsert(entity, data) {
+    try {
+      // En mode cloud, pas besoin de sauvegarder localement
+      if (this.isCloudMode()) {
+        console.log(`[DatabaseService] Mode cloud - upsert ignoré pour ${entity}`);
+        return data;
+      }
+
+      const tableName = this.getTableName(entity);
+
+      // Vérifier si la table existe
+      const tableExists = await this.db.getFirstAsync(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+        [tableName]
+      );
+
+      if (!tableExists) {
+        console.warn(`[DatabaseService] Table ${tableName} n'existe pas, upsert ignoré`);
+        return data;
+      }
+
+      // Obtenir les colonnes de la table
+      const columns = await this.db.getAllAsync(`PRAGMA table_info(${tableName})`);
+      const columnNames = columns.map(col => col.name);
+
+      // Filtrer les données pour ne garder que les colonnes existantes
+      const filteredData = {};
+      for (const key of Object.keys(data)) {
+        if (columnNames.includes(key)) {
+          filteredData[key] = data[key];
+        }
+      }
+
+      // S'assurer qu'on a un id
+      if (!filteredData.id && data.cloud_id) {
+        filteredData.id = data.cloud_id;
+      }
+
+      if (!filteredData.id) {
+        console.warn(`[DatabaseService] Pas d'id pour upsert dans ${tableName}`);
+        return data;
+      }
+
+      // Construire la requête INSERT OR REPLACE
+      const keys = Object.keys(filteredData);
+      const placeholders = keys.map(() => '?').join(', ');
+      const values = keys.map(k => filteredData[k]);
+
+      await this.db.runAsync(
+        `INSERT OR REPLACE INTO ${tableName} (${keys.join(', ')}) VALUES (${placeholders})`,
+        values
+      );
+
+      return filteredData;
+    } catch (error) {
+      console.error(`[DatabaseService] Erreur upsert(${entity}):`, error.message);
+      return data;
+    }
+  }
+
+  /**
+   * Supprime un item par son cloud_id
+   */
+  async deleteByCloudId(entity, cloudId) {
+    try {
+      // En mode cloud, pas de base locale
+      if (this.isCloudMode()) {
+        return true;
+      }
+
+      const tableName = this.getTableName(entity);
+
+      // Vérifier si la table existe
+      const tableExists = await this.db.getFirstAsync(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+        [tableName]
+      );
+
+      if (!tableExists) {
+        return true;
+      }
+
+      // Vérifier si la colonne cloud_id existe
+      const columns = await this.db.getAllAsync(`PRAGMA table_info(${tableName})`);
+      const hasCloudId = columns.some(col => col.name === 'cloud_id');
+
+      if (hasCloudId) {
+        await this.db.runAsync(
+          `DELETE FROM ${tableName} WHERE cloud_id = ?`,
+          [cloudId]
+        );
+      } else {
+        await this.db.runAsync(
+          `DELETE FROM ${tableName} WHERE id = ?`,
+          [cloudId]
+        );
+      }
+
+      return true;
+    } catch (error) {
+      console.error(`[DatabaseService] Erreur deleteByCloudId(${entity}, ${cloudId}):`, error.message);
+      return false;
+    }
   }
 
   // ==================== SYNCHRONISATION ====================

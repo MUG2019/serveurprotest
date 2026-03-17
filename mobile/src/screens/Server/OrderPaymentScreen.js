@@ -3,7 +3,7 @@
  * Design moderne et épuré
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,8 @@ import {
   TouchableOpacity,
   StatusBar,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
@@ -28,9 +30,17 @@ import { isSmallScreen } from '../../utils/responsive';
 const OrderPaymentScreen = ({ route, navigation, currentUser }) => {
   const insets = useSafeAreaInsets();
   const currency = useCurrency();
+  const scrollViewRef = useRef(null);
   const { orderId, orderTotal, orderData } = route.params || {};
 
   const [loading, setLoading] = useState(true);
+
+  // Fonction pour faire défiler vers le champ montant
+  const scrollToAmountInput = () => {
+    setTimeout(() => {
+      scrollViewRef.current?.scrollToEnd({ animated: true });
+    }, 300);
+  };
   const [saving, setSaving] = useState(false);
   const [paymentMethods, setPaymentMethods] = useState([]);
   const [selectedMethod, setSelectedMethod] = useState(null);
@@ -122,7 +132,7 @@ const OrderPaymentScreen = ({ route, navigation, currentUser }) => {
           order_id: orderId,
           amount: amountNum,
           payment_method_id: selectedMethod.id,
-          method: selectedMethod.name,
+          payment_method_name: selectedMethod.name,
           created_by: currentUser?.id || null,
         }),
       });
@@ -304,7 +314,16 @@ const OrderPaymentScreen = ({ route, navigation, currentUser }) => {
         <View style={{ width: 70 }} />
       </View>
 
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: (isSmallScreen ? spacing.sm : spacing.lg) + insets.bottom }]}>
+      <KeyboardAvoidingView
+        style={styles.keyboardAvoidingView}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+      >
+        <ScrollView
+          ref={scrollViewRef}
+          contentContainerStyle={[styles.content, { paddingBottom: 150 + insets.bottom }]}
+          keyboardShouldPersistTaps="handled"
+        >
         {/* Résumé */}
         <Card style={styles.summaryCard}>
           <View style={styles.summaryHeader}>
@@ -347,7 +366,7 @@ const OrderPaymentScreen = ({ route, navigation, currentUser }) => {
                     size={16}
                     color={colors.textSecondary}
                   />
-                  <Text style={styles.paymentMethod}>{payment.method}</Text>
+                  <Text style={styles.paymentMethod}>{payment.payment_method_name || payment.method || 'Paiement'}</Text>
                 </View>
                 <Text style={styles.paymentAmount}>{formatCurrency(payment.amount)}</Text>
               </View>
@@ -409,6 +428,7 @@ const OrderPaymentScreen = ({ route, navigation, currentUser }) => {
                   keyboardType="numeric"
                   placeholder="0"
                   style={styles.amountInput}
+                  onFocus={scrollToAmountInput}
                 />
                 <Text style={styles.currencyLabel}>{currency}</Text>
               </View>
@@ -474,7 +494,8 @@ const OrderPaymentScreen = ({ route, navigation, currentUser }) => {
             />
           </Card>
         )}
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
@@ -483,6 +504,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  keyboardAvoidingView: {
+    flex: 1,
   },
   loadingContainer: {
     flex: 1,

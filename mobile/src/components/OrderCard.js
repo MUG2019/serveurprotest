@@ -45,7 +45,7 @@ const OrderCard = ({ order, onStatusChange }) => {
       {/* En-tête */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <Text style={styles.tableNumber}>Table {order.table_number}</Text>
+          <Text style={styles.tableNumber}>{order.table_name || order.table_number || 'Table'}</Text>
           {isPriority && (
             <Text style={styles.priorityBadge}>🔥 Prioritaire</Text>
           )}

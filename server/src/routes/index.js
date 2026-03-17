@@ -36,14 +36,28 @@ const licenseRoutes = require('./license');
  * @param {Object} services - Services additionnels (syncService)
  */
 function setupRoutes(app, db, io, middleware, services = {}) {
-  const { authenticate, authorize, generateToken } = middleware.auth;
+  const {
+    authenticate,
+    authorize,
+    generateToken,
+    generateTokenPair,
+    authenticateRefresh,
+    revokeToken
+  } = middleware.auth;
   const { generalLimiter, loginLimiter, sensitiveLimiter } = middleware.rateLimiters;
 
   // Appliquer le rate limiter général à toutes les routes /api
   app.use('/api', generalLimiter);
 
   // Routes d'authentification
-  app.use('/api/auth', authRoutes(db, { generateToken, authenticate, loginLimiter }));
+  app.use('/api/auth', authRoutes(db, {
+    generateToken,
+    generateTokenPair,
+    authenticate,
+    authenticateRefresh,
+    revokeToken,
+    loginLimiter
+  }));
 
   // Routes de gestion des commandes
   app.use('/api/orders', ordersRoutes(db, io, { authenticate }));
@@ -63,8 +77,8 @@ function setupRoutes(app, db, io, middleware, services = {}) {
   // Routes des catégories
   app.use('/api/categories', categoriesRoutes(db, io, { authenticate, authorize }));
 
-  // Routes des sessions de facturation
-  app.use('/api/bill-sessions', billSessionsRoutes(db, io));
+  // Routes des sessions de facturation (avec authentification)
+  app.use('/api/bill-sessions', billSessionsRoutes(db, io, { authenticate, authorize }));
 
   // Routes du stock
   app.use('/api/stock', stockRoutes(db, io, { authenticate, authorize }));

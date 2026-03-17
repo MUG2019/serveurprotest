@@ -62,6 +62,41 @@ router.post('/push', authenticateLicense, (req, res) => {
       return res.status(400).json({ success: false, error: 'changes doit être un tableau' });
     }
 
+    // Limite de taille pour éviter les DoS
+    if (changes.length > 1000) {
+      return res.status(400).json({
+        success: false,
+        error: `Trop de changements (${changes.length}). Maximum: 1000 par requête`
+      });
+    }
+
+    // Valider le format des changements
+    const validEntityTypes = Object.keys(ENTITY_TABLE_MAP);
+    const validActions = ['create', 'update', 'delete'];
+
+    for (const change of changes) {
+      if (!change.entityType || !validEntityTypes.includes(change.entityType)) {
+        return res.status(400).json({
+          success: false,
+          error: `Type d'entité invalide: ${change.entityType}`
+        });
+      }
+
+      if (!change.action || !validActions.includes(change.action)) {
+        return res.status(400).json({
+          success: false,
+          error: `Action invalide: ${change.action}. Valides: ${validActions.join(', ')}`
+        });
+      }
+
+      if (!change.entityId && change.action !== 'create') {
+        return res.status(400).json({
+          success: false,
+          error: 'entityId requis pour les actions update/delete'
+        });
+      }
+    }
+
     // Assurer que sync_state existe pour ce restaurant
     const syncState = db.prepare('SELECT * FROM sync_state WHERE restaurant_id = ?').get(restaurantId);
     if (!syncState) {
@@ -177,6 +212,34 @@ router.post('/full', authenticateLicense, (req, res) => {
       return res.status(400).json({ success: false, error: 'snapshot requis' });
     }
 
+    // Validation du snapshot : doit être un objet
+    if (typeof snapshot !== 'object' || snapshot === null || Array.isArray(snapshot)) {
+      return res.status(400).json({ success: false, error: 'snapshot doit être un objet' });
+    }
+
+    // Valider que toutes les clés du snapshot sont des entityTypes connus
+    const validEntityTypes = Object.keys(ENTITY_TABLE_MAP);
+    const unknownTypes = Object.keys(snapshot).filter(key => !validEntityTypes.includes(key));
+
+    if (unknownTypes.length > 0) {
+      console.warn(`Types d'entités inconnus ignorés: ${unknownTypes.join(', ')}`);
+    }
+
+    // Limite de taille pour éviter les DoS (max 10000 entités au total)
+    let totalEntities = 0;
+    for (const [entityType, entities] of Object.entries(snapshot)) {
+      if (Array.isArray(entities)) {
+        totalEntities += entities.length;
+      }
+    }
+
+    if (totalEntities > 10000) {
+      return res.status(400).json({
+        success: false,
+        error: `Trop d'entités dans le snapshot (${totalEntities}). Maximum: 10000`
+      });
+    }
+
     const applyFullSync = db.transaction(() => {
       // Pour chaque type d'entité dans le snapshot, remplacer tout dans la table miroir
       for (const [entityType, entities] of Object.entries(snapshot)) {
@@ -250,24 +313,71 @@ router.get('/status', authenticateLicense, (req, res) => {
 
 // --- Fonctions utilitaires ---
 
+// Cache des colonnes valides par table (évite les requêtes PRAGMA répétées)
+const tableColumnsCache = new Map();
+
+/**
+ * Récupère les colonnes valides d'une table (avec cache)
+ * Protège contre l'injection SQL en validant les noms de colonnes
+ */
+function getValidColumns(db, tableName) {
+  // Vérifier le cache d'abord
+  if (tableColumnsCache.has(tableName)) {
+    return tableColumnsCache.get(tableName);
+  }
+
+  // Récupérer les colonnes depuis la base de données
+  const columns = db.prepare(`PRAGMA table_info(${tableName})`).all().map(c => c.name);
+
+  // Mettre en cache
+  tableColumnsCache.set(tableName, new Set(columns));
+
+  return tableColumnsCache.get(tableName);
+}
+
+/**
+ * Valide qu'un nom de colonne est sûr (existe dans la table)
+ * Regex supplémentaire pour une protection en profondeur
+ */
+function isValidColumnName(columnName, validColumns) {
+  // Vérifier que la colonne existe dans la table
+  if (!validColumns.has(columnName)) {
+    return false;
+  }
+
+  // Protection supplémentaire : regex pour noms de colonnes valides uniquement
+  // Autorise uniquement lettres, chiffres et underscores
+  const safeColumnRegex = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+  return safeColumnRegex.test(columnName);
+}
+
+/**
+ * Applique un changement d'entité de manière sécurisée
+ * Protégé contre l'injection SQL via validation des colonnes
+ */
 function applyEntityChange(db, restaurantId, tableName, entityType, entityId, action, data) {
   if (action === 'delete') {
     db.prepare(`DELETE FROM ${tableName} WHERE id = ? AND restaurant_id = ?`).run(entityId, restaurantId);
     return;
   }
 
-  // Obtenir les colonnes de la table
-  const columns = db.prepare(`PRAGMA table_info(${tableName})`).all().map(c => c.name);
+  // Obtenir les colonnes valides de la table
+  const validColumns = getValidColumns(db, tableName);
 
   // Construire les données à insérer/mettre à jour
+  // SEULEMENT avec des colonnes validées
   const record = { restaurant_id: restaurantId };
-  for (const col of columns) {
+
+  for (const col of validColumns) {
     if (col === 'restaurant_id') continue;
+
     if (col === 'sync_version') {
       record.sync_version = 0;
       continue;
     }
+
     if (data && data[col] !== undefined) {
+      // La colonne existe dans la table ET dans les données
       record[col] = data[col];
     } else if (col === 'id' && entityId) {
       record.id = entityId;
@@ -275,8 +385,14 @@ function applyEntityChange(db, restaurantId, tableName, entityType, entityId, ac
   }
 
   if (action === 'create' || action === 'update') {
-    // UPSERT: INSERT OR REPLACE
-    const cols = Object.keys(record);
+    // Les colonnes sont déjà validées car elles viennent de validColumns
+    const cols = Object.keys(record).filter(col => isValidColumnName(col, validColumns) || col === 'restaurant_id');
+
+    if (cols.length === 0) {
+      console.warn(`Aucune colonne valide pour ${entityType}, données ignorées`);
+      return;
+    }
+
     const placeholders = cols.map(() => '?').join(', ');
     const values = cols.map(c => record[c]);
 
@@ -284,30 +400,62 @@ function applyEntityChange(db, restaurantId, tableName, entityType, entityId, ac
   }
 }
 
+/**
+ * Applique un changement de settings de manière sécurisée
+ * Protégé contre l'injection SQL via validation des colonnes
+ */
 function applySettingsChange(db, restaurantId, action, data) {
   if (!data) return;
+
+  // Obtenir les colonnes valides de la table settings
+  const validColumns = getValidColumns(db, 'restaurant_settings');
 
   const existing = db.prepare('SELECT * FROM restaurant_settings WHERE restaurant_id = ?').get(restaurantId);
 
   if (existing) {
     const updates = [];
     const values = [];
+
     for (const [key, value] of Object.entries(data)) {
+      // VALIDATION CRITIQUE : ignorer les colonnes non valides
       if (key === 'id' || key === 'restaurant_id') continue;
+      if (!isValidColumnName(key, validColumns)) {
+        console.warn(`Colonne invalide ignorée dans settings: ${key}`);
+        continue;
+      }
+
       updates.push(`${key} = ?`);
       values.push(value);
     }
+
     if (updates.length > 0) {
       values.push(restaurantId);
       db.prepare(`UPDATE restaurant_settings SET ${updates.join(', ')} WHERE restaurant_id = ?`).run(...values);
     }
   } else {
-    const record = { restaurant_id: restaurantId, ...data };
-    delete record.id;
+    // Filtrer uniquement les colonnes valides
+    const record = { restaurant_id: restaurantId };
+
+    for (const [key, value] of Object.entries(data)) {
+      if (key === 'id' || key === 'restaurant_id') continue;
+      if (isValidColumnName(key, validColumns)) {
+        record[key] = value;
+      } else {
+        console.warn(`Colonne invalide ignorée dans settings: ${key}`);
+      }
+    }
+
     const cols = Object.keys(record);
     const placeholders = cols.map(() => '?').join(', ');
     db.prepare(`INSERT INTO restaurant_settings (${cols.join(', ')}) VALUES (${placeholders})`).run(...cols.map(c => record[c]));
   }
+}
+
+/**
+ * Vide le cache des colonnes (utile après migration de schéma)
+ */
+function clearColumnsCache() {
+  tableColumnsCache.clear();
 }
 
 module.exports = router;

@@ -4,7 +4,7 @@ import {
   LayoutDashboard, UtensilsCrossed, FolderOpen, Users, MapPin,
   CreditCard, Receipt, Package, Settings, FileText, LogOut, RefreshCw, ChevronDown,
   Banknote, DollarSign, ShoppingCart, Award, AlertTriangle, Smartphone, Database,
-  ClipboardCheck
+  ClipboardCheck, CalendarDays, ShoppingBag, Cloud
 } from 'lucide-react';
 
 const navItems = [
@@ -12,7 +12,10 @@ const navItems = [
   { to: '/menu', icon: UtensilsCrossed, label: 'Menu' },
   { to: '/categories', icon: FolderOpen, label: 'Catégories' },
   { to: '/users', icon: Users, label: 'Utilisateurs' },
+  { to: '/cloud-staff', icon: Cloud, label: 'Personnel Cloud' },
   { to: '/zones', icon: MapPin, label: 'Zones & Tables' },
+  { to: '/reservations', icon: CalendarDays, label: 'Réservations' },
+  { to: '/takeaway', icon: ShoppingBag, label: 'À emporter' },
   { to: '/stock', icon: Package, label: 'Stock' },
   { to: '/stock-audit', icon: ClipboardCheck, label: 'Audit Stock' },
   { to: '/expenses', icon: Receipt, label: 'Dépenses' },

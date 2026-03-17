@@ -8,9 +8,13 @@ const bcrypt = require('bcryptjs');
 const { v4: uuidv4 } = require('uuid');
 const { getDatabase } = require('../services/database');
 const { authenticateAdmin, generateAdminToken } = require('../middleware/auth');
+const { loginLimiter, checkLoginBlock, resetLoginAttempts } = require('../config/rateLimiters');
 
-// Login admin
-router.post('/login', (req, res) => {
+/**
+ * POST /api/admin/login
+ * Login admin avec rate limiting
+ */
+router.post('/login', checkLoginBlock, loginLimiter, (req, res) => {
   try {
     const { username, password } = req.body;
 
@@ -22,19 +26,26 @@ router.post('/login', (req, res) => {
     const admin = db.prepare('SELECT * FROM admins WHERE username = ? AND is_active = 1').get(username);
 
     if (!admin) {
+      console.warn(`⚠️ Tentative de login admin échouée: ${username} (utilisateur non trouvé)`);
       return res.status(401).json({ error: 'Identifiants invalides' });
     }
 
     const validPassword = bcrypt.compareSync(password, admin.password_hash);
 
     if (!validPassword) {
+      console.warn(`⚠️ Tentative de login admin échouée: ${username} (mot de passe incorrect)`);
       return res.status(401).json({ error: 'Identifiants invalides' });
     }
+
+    // Reset les tentatives après succès
+    resetLoginAttempts(req);
 
     // Mettre à jour last_login
     db.prepare('UPDATE admins SET last_login = ? WHERE id = ?').run(Date.now(), admin.id);
 
     const token = generateAdminToken(admin);
+
+    console.log(`✅ Login admin réussi: ${username}`);
 
     res.json({
       token,

@@ -14,7 +14,7 @@ import {
   RefreshControl,
   StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import SocketService from '../../services/SocketService';
@@ -26,10 +26,11 @@ import colors from '../../theme/colors';
 import typography from '../../theme/typography';
 import { spacing, borderRadius, shadows } from '../../theme/spacing';
 import { getServerUrl, fetchFromServer } from '../../utils/api';
-import { isSmallScreen } from '../../utils/responsive';
+import { isSmallScreen, isCompactHeader } from '../../utils/responsive';
 
 const StockDashboardScreen = ({ navigation, onLogout, currentUser }) => {
   const currency = useCurrency();
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [connected, setConnected] = useState(false);
@@ -50,6 +51,11 @@ const StockDashboardScreen = ({ navigation, onLogout, currentUser }) => {
       SocketService.off('connected', handleConnected);
       SocketService.off('disconnected', handleDisconnected);
       SocketService.off('stock_updated', handleStockUpdated);
+      SocketService.off('stock_movement', handleStockUpdated);
+      SocketService.off('stock_purchase', handleStockUpdated);
+      SocketService.off('stock_waste', handleStockUpdated);
+      SocketService.off('ingredient_created', handleStockUpdated);
+      SocketService.off('ingredient_updated', handleStockUpdated);
     };
   }, []);
 
@@ -57,6 +63,11 @@ const StockDashboardScreen = ({ navigation, onLogout, currentUser }) => {
     SocketService.on('connected', handleConnected);
     SocketService.on('disconnected', handleDisconnected);
     SocketService.on('stock_updated', handleStockUpdated);
+    SocketService.on('stock_movement', handleStockUpdated);
+    SocketService.on('stock_purchase', handleStockUpdated);
+    SocketService.on('stock_waste', handleStockUpdated);
+    SocketService.on('ingredient_created', handleStockUpdated);
+    SocketService.on('ingredient_updated', handleStockUpdated);
     setConnected(SocketService.isConnected());
   };
 
@@ -119,22 +130,26 @@ const StockDashboardScreen = ({ navigation, onLogout, currentUser }) => {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <View style={styles.titleRow}>
-            <Icon name="package" size={isSmallScreen ? 20 : 24} color={colors.accent} />
-            <Text style={styles.title}>Gestion de Stock</Text>
+            <Icon name="package" size={isCompactHeader ? 20 : 24} color={colors.accent} />
+            <Text style={styles.title} numberOfLines={1}>
+              {isCompactHeader ? 'Gestion Stock' : 'Gestion de Stock'}
+            </Text>
           </View>
-          <Text style={styles.subtitle}>
-            Bienvenue, {currentUser?.full_name || currentUser?.name || 'Gestionnaire'}
-          </Text>
+          {!isCompactHeader && (
+            <Text style={styles.subtitle}>
+              Bienvenue, {currentUser?.full_name || currentUser?.name || 'Gestionnaire'}
+            </Text>
+          )}
         </View>
         <View style={styles.headerRight}>
-          <ConnectionIndicator connected={connected} />
+          <ConnectionIndicator connected={connected} compact={isCompactHeader} />
           <TouchableOpacity
             style={styles.profileButton}
             onPress={() => navigation.navigate('Profile')}
           >
             <Icon name="user" size={18} color={colors.accent} />
           </TouchableOpacity>
-          <LogoutButton onLogout={onLogout} />
+          <LogoutButton onLogout={onLogout} compact={isCompactHeader} />
         </View>
       </View>
 
@@ -142,7 +157,7 @@ const StockDashboardScreen = ({ navigation, onLogout, currentUser }) => {
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: spacing.lg + insets.bottom }]}
       >
         {/* Statistiques principales */}
         <View style={styles.statsGrid}>
@@ -278,28 +293,6 @@ const StockDashboardScreen = ({ navigation, onLogout, currentUser }) => {
 
             <TouchableOpacity
               style={styles.menuItem}
-              onPress={() => navigation.navigate('StockInventory')}
-              activeOpacity={0.7}
-            >
-              <View style={styles.menuIconContainer}>
-                <Icon name="clipboard" size={22} color={colors.accent} />
-              </View>
-              <Text style={styles.menuText}>Inventaire</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.menuItem, styles.cashMenuItem]}
-              onPress={() => navigation.navigate('StockCash')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#F3E5F5' }]}>
-                <Icon name="dollarSign" size={22} color="#9C27B0" />
-              </View>
-              <Text style={styles.menuText}>Caisse</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
               onPress={() => navigation.navigate('LowStock')}
               activeOpacity={0.7}
             >
@@ -344,127 +337,6 @@ const StockDashboardScreen = ({ navigation, onLogout, currentUser }) => {
 
             <TouchableOpacity
               style={styles.menuItem}
-              onPress={() => navigation.navigate('PurchaseOrders')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#E3F2FD' }]}>
-                <Icon name="file" size={22} color="#1565C0" />
-              </View>
-              <Text style={styles.menuText}>Commandes</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('SupplierReturns')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#FFF3E0' }]}>
-                <Icon name="refresh" size={22} color="#E65100" />
-              </View>
-              <Text style={styles.menuText}>Retours</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('SupplierEvaluations')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#F3E5F5' }]}>
-                <Icon name="star" size={22} color="#7B1FA2" />
-              </View>
-              <Text style={styles.menuText}>Evaluations</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('StockAnalytics')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#E8F5E9' }]}>
-                <Icon name="barChart" size={22} color="#2E7D32" />
-              </View>
-              <Text style={styles.menuText}>Analytics</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('StockValuation')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#E0F7FA' }]}>
-                <Icon name="dollarSign" size={22} color="#00838F" />
-              </View>
-              <Text style={styles.menuText}>Valorisation</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('StockBudget')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#FBE9E7' }]}>
-                <Icon name="dollarSign" size={22} color="#BF360C" />
-              </View>
-              <Text style={styles.menuText}>Budgets</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('StockLocations')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#E8EAF6' }]}>
-                <Icon name="mapPin" size={22} color="#283593" />
-              </View>
-              <Text style={styles.menuText}>Emplacements</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('StockNotifications')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#FCE4EC' }]}>
-                <Icon name="bell" size={22} color="#AD1457" />
-              </View>
-              <Text style={styles.menuText}>Notifications</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('StockAlerts')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#FFF8E1' }]}>
-                <Icon name="alertTriangle" size={22} color="#F57F17" />
-              </View>
-              <Text style={styles.menuText}>Alertes</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('UnitConversions')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#E0F2F1' }]}>
-                <Icon name="refresh" size={22} color="#00695C" />
-              </View>
-              <Text style={styles.menuText}>Conversions</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('SeasonalProfiles')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#F1F8E9' }]}>
-                <Icon name="calendar" size={22} color="#558B2F" />
-              </View>
-              <Text style={styles.menuText}>Saisonnalite</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
               onPress={() => navigation.navigate('IngredientCategories')}
               activeOpacity={0.7}
             >
@@ -476,157 +348,13 @@ const StockDashboardScreen = ({ navigation, onLogout, currentUser }) => {
 
             <TouchableOpacity
               style={styles.menuItem}
-              onPress={() => navigation.navigate('StockAuditLog')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#ECEFF1' }]}>
-                <Icon name="activity" size={22} color="#455A64" />
-              </View>
-              <Text style={styles.menuText}>Journal</Text>
-            </TouchableOpacity>
-
-            {/* Nouvelles fonctionnalités V3 */}
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('Recipes')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#FFF3E0' }]}>
-                <Icon name="bookOpen" size={22} color="#E65100" />
-              </View>
-              <Text style={styles.menuText}>Recettes</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('FoodCost')}
+              onPress={() => navigation.navigate('StockCash')}
               activeOpacity={0.7}
             >
               <View style={[styles.menuIconContainer, { backgroundColor: '#E8F5E9' }]}>
-                <Icon name="pieChart" size={22} color="#2E7D32" />
+                <Icon name="dollarSign" size={22} color="#388E3C" />
               </View>
-              <Text style={styles.menuText}>Food Cost</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('QualityCheck')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#E3F2FD' }]}>
-                <Icon name="checkCircle" size={22} color="#1565C0" />
-              </View>
-              <Text style={styles.menuText}>Qualite</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('PurchaseApprovals')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#F3E5F5' }]}>
-                <Icon name="check" size={22} color="#7B1FA2" />
-              </View>
-              <Text style={styles.menuText}>Approbations</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('AutoPurchaseOrders')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#E0F7FA' }]}>
-                <Icon name="zap" size={22} color="#00838F" />
-              </View>
-              <Text style={styles.menuText}>Auto-Cmd</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('StockKPIDashboard')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#EDE7F6' }]}>
-                <Icon name="trendingUp" size={22} color="#512DA8" />
-              </View>
-              <Text style={styles.menuText}>KPIs</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('ComparativeDashboard')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#FFEBEE' }]}>
-                <Icon name="gitCompare" size={22} color="#C62828" />
-              </View>
-              <Text style={styles.menuText}>Comparatif</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('PackagingUnits')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#E1F5FE' }]}>
-                <Icon name="package" size={22} color="#0277BD" />
-              </View>
-              <Text style={styles.menuText}>Conditionnement</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('SupplierPriceComparison')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#FBE9E7' }]}>
-                <Icon name="barChart2" size={22} color="#BF360C" />
-              </View>
-              <Text style={styles.menuText}>Comparateur Prix</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('DynamicThresholds')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#E8EAF6' }]}>
-                <Icon name="sliders" size={22} color="#283593" />
-              </View>
-              <Text style={styles.menuText}>Seuils Auto</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('BarcodeScan')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#F1F8E9' }]}>
-                <Icon name="barcode" size={22} color="#558B2F" />
-              </View>
-              <Text style={styles.menuText}>Scanner</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('StockPDFExport')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#FFCDD2' }]}>
-                <Icon name="fileText" size={22} color="#B71C1C" />
-              </View>
-              <Text style={styles.menuText}>Export PDF</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => navigation.navigate('OfflineMode')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#ECEFF1' }]}>
-                <Icon name="wifiOff" size={22} color="#455A64" />
-              </View>
-              <Text style={styles.menuText}>Mode Offline</Text>
+              <Text style={styles.menuText}>Caisse</Text>
             </TouchableOpacity>
           </View>
         </Card>
@@ -704,8 +432,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: isSmallScreen ? spacing.sm : spacing.lg,
-    paddingVertical: isSmallScreen ? spacing.sm : spacing.md,
+    paddingHorizontal: isCompactHeader ? spacing.md : spacing.lg,
+    paddingVertical: isCompactHeader ? spacing.sm : spacing.md,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
@@ -713,6 +441,7 @@ const styles = StyleSheet.create({
   },
   headerLeft: {
     flex: 1,
+    marginRight: spacing.sm,
   },
   titleRow: {
     flexDirection: 'row',
@@ -721,13 +450,15 @@ const styles = StyleSheet.create({
   },
   title: {
     ...typography.h5,
+    fontSize: isCompactHeader ? 17 : typography.h5.fontSize,
     color: colors.textPrimary,
+    fontWeight: '700',
   },
   subtitle: {
     ...typography.caption,
     color: colors.textSecondary,
     marginTop: spacing.xs,
-    marginLeft: isSmallScreen ? 28 : 32,
+    marginLeft: 32,
   },
   headerRight: {
     flexDirection: 'row',
@@ -735,9 +466,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   profileButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 8,
     backgroundColor: colors.accentBg,
     alignItems: 'center',
     justifyContent: 'center',
@@ -890,11 +621,6 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontWeight: '600',
     textAlign: 'center',
-  },
-  cashMenuItem: {
-    borderColor: '#9C27B0',
-    borderWidth: 2,
-    backgroundColor: '#FAFAFA',
   },
   movementItem: {
     flexDirection: 'row',

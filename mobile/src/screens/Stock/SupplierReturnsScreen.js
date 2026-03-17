@@ -7,7 +7,7 @@ import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl,
   StatusBar, Alert, Modal, ScrollView, TextInput,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { Icon, Card, Badge, Button } from '../../components/ui';
@@ -27,6 +27,7 @@ const REASONS = [
 ];
 
 const SupplierReturnsScreen = ({ navigation }) => {
+  const insets = useSafeAreaInsets();
   const currency = useCurrency();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -256,8 +257,8 @@ const SupplierReturnsScreen = ({ navigation }) => {
   const renderCreateModal = () => {
     const selectedSupplier = suppliers.find(s => s.id === formSupplierId);
     return (
-      <Modal visible={showCreateModal} animationType="slide">
-        <SafeAreaView style={styles.modalContainer} edges={['top']}>
+      <Modal visible={showCreateModal} animationType="slide" statusBarTranslucent={true}>
+        <View style={[styles.modalContainer, { paddingTop: insets.top }]}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => { setShowCreateModal(false); resetForm(); }}>
               <Icon name="close" size={24} color={colors.textPrimary} />
@@ -366,7 +367,7 @@ const SupplierReturnsScreen = ({ navigation }) => {
               </View>
             </TouchableOpacity>
           </Modal>
-        </SafeAreaView>
+        </View>
       </Modal>
     );
   };

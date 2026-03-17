@@ -1,0 +1,160 @@
+version: '3.8'
+
+# ============================================
+# Docker Compose pour le DÉVELOPPEMENT LOCAL
+# ============================================
+# Usage:
+#   docker-compose -f docker-compose.dev.yml up
+#
+# Ce fichier configure:
+#   - Hot reload pour le code
+#   - Volumes pour la persistance
+#   - Redis optionnel
+#   - Ports exposés pour debug
+# ============================================
+
+services:
+  # ============================================
+  # Redis (optionnel - pour rate limiting)
+  # ============================================
+  redis:
+    image: redis:7-alpine
+    container_name: serveurpro-redis-dev
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - dev-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    profiles:
+      - with-redis
+
+  # ============================================
+  # License Server (API Backend) - Mode Dev
+  # ============================================
+  api:
+    build:
+      context: ./license-server
+      dockerfile: Dockerfile
+      target: builder  # Utiliser le stage builder pour le dev
+    container_name: serveurpro-api-dev
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    environment:
+      - NODE_ENV=development
+      - PORT=4000
+      # Secrets de développement (NE PAS UTILISER EN PRODUCTION)
+      - JWT_SECRET=dev-jwt-secret-minimum-32-characters-long
+      - PORTAL_JWT_SECRET=dev-portal-secret-minimum-32-characters
+      - ADMIN_USERNAME=admin
+      - ADMIN_PASSWORD=admin123
+      - ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173,http://localhost:8080
+      # Redis optionnel
+      - REDIS_URL=${REDIS_URL:-}
+    volumes:
+      # Hot reload du code source
+      - ./license-server/src:/app/src:ro
+      # Persistance de la base de données
+      - api_data_dev:/app/data
+    networks:
+      - dev-network
+    depends_on:
+      redis:
+        condition: service_healthy
+        required: false
+    command: npm run dev
+
+  # ============================================
+  # Restaurant Server - Mode Dev
+  # ============================================
+  restaurant-server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+      target: builder  # Utiliser le stage builder pour le dev
+    container_name: serveurpro-restaurant-dev
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - PORT=3000
+      - HOST=0.0.0.0
+      # Secrets de développement
+      - JWT_SECRET=dev-restaurant-secret-minimum-32-chars
+      - COOKIE_SECRET=dev-cookie-secret-minimum-32-characters
+      - JWT_EXPIRES_IN=24h
+      - LICENSE_SERVER_URL=http://api:4000
+      - ALLOWED_ORIGINS=http://localhost:5173,http://localhost:8080
+      - ENABLE_API_DOCS=true
+      # Redis optionnel
+      - REDIS_URL=${REDIS_URL:-}
+      # Backup
+      - BACKUP_ENABLED=true
+      - BACKUP_INTERVAL=3600000
+    volumes:
+      # Hot reload du code source
+      - ./server/src:/app/src:ro
+      - ./server/server.js:/app/server.js:ro
+      # Persistance
+      - restaurant_data_dev:/app/data
+      - ./server/backups:/app/backups
+    networks:
+      - dev-network
+    depends_on:
+      redis:
+        condition: service_healthy
+        required: false
+    command: npm run dev
+
+  # ============================================
+  # Web Admin Portal - Mode Dev avec Vite
+  # ============================================
+  web-admin:
+    build:
+      context: ./web-admin
+      dockerfile: Dockerfile
+      target: builder
+    container_name: serveurpro-admin-dev
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_API_URL=http://localhost:4000
+    volumes:
+      # Hot reload
+      - ./web-admin/src:/app/src:ro
+      - ./web-admin/public:/app/public:ro
+      - ./web-admin/index.html:/app/index.html:ro
+      - ./web-admin/vite.config.js:/app/vite.config.js:ro
+    networks:
+      - dev-network
+    depends_on:
+      - api
+    command: npm run dev -- --host 0.0.0.0
+
+# ============================================
+# Volumes pour la persistance des données
+# ============================================
+volumes:
+  redis_data:
+    name: serveurpro-redis-dev
+  api_data_dev:
+    name: serveurpro-api-data-dev
+  restaurant_data_dev:
+    name: serveurpro-restaurant-data-dev
+
+# ============================================
+# Réseau pour le développement
+# ============================================
+networks:
+  dev-network:
+    name: serveurpro-dev-network
+    driver: bridge

@@ -10,9 +10,16 @@ const XLSX = require('xlsx');
 
 class DatabaseService {
   constructor(dbPath = './database.sqlite') {
-    this.db = new Database(dbPath, { verbose: console.log });
+    // Mode verbose uniquement en développement
+    const isProduction = process.env.NODE_ENV === 'production';
+    const dbOptions = isProduction ? {} : { verbose: console.log };
+
+    this.db = new Database(dbPath, dbOptions);
     this.db.pragma('journal_mode = WAL'); // Write-Ahead Logging pour meilleures performances
     this.db.pragma('foreign_keys = ON'); // Activer les contraintes de clés étrangères
+
+    // Optimisations de sécurité
+    this.db.pragma('secure_delete = ON'); // Suppression sécurisée
   }
 
   /**
@@ -2015,6 +2022,57 @@ class DatabaseService {
     }
   }
 
+  // ==================== HELPERS BATCH LOADING ====================
+
+  /**
+   * Charge les items de plusieurs commandes en une seule requête (évite N+1)
+   * @param {string[]} orderIds - Liste des IDs de commandes
+   * @returns {Map<string, Array>} Map orderId -> items[]
+   */
+  _loadOrderItemsBatch(orderIds) {
+    if (!orderIds || orderIds.length === 0) {
+      return new Map();
+    }
+
+    // Utiliser une seule requête avec IN clause
+    const placeholders = orderIds.map(() => '?').join(',');
+    const items = this.db.prepare(`
+      SELECT * FROM order_items
+      WHERE order_id IN (${placeholders})
+      ORDER BY order_id, id
+    `).all(...orderIds);
+
+    // Grouper par order_id
+    const itemsMap = new Map();
+    for (const item of items) {
+      if (!itemsMap.has(item.order_id)) {
+        itemsMap.set(item.order_id, []);
+      }
+      itemsMap.get(item.order_id).push(item);
+    }
+
+    return itemsMap;
+  }
+
+  /**
+   * Attache les items aux commandes de manière optimisée (batch)
+   * @param {Array} orders - Liste des commandes
+   * @returns {Array} Commandes avec leurs items
+   */
+  _attachItemsToOrders(orders) {
+    if (!orders || orders.length === 0) {
+      return [];
+    }
+
+    const orderIds = orders.map(o => o.id);
+    const itemsMap = this._loadOrderItemsBatch(orderIds);
+
+    return orders.map(order => ({
+      ...order,
+      items: itemsMap.get(order.id) || []
+    }));
+  }
+
   // ==================== COMMANDES ====================
 
   /**
@@ -2135,10 +2193,7 @@ class DatabaseService {
       ORDER BY created_at ASC
     `).all(billSessionId);
 
-    return orders.map(order => {
-      const items = this.db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id);
-      return { ...order, items };
-    });
+    return this._attachItemsToOrders(orders);
   }
 
   /**
@@ -2158,10 +2213,7 @@ class DatabaseService {
 
     const orders = this.db.prepare(query).all(...params);
 
-    return orders.map(order => {
-      const items = this.db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id);
-      return { ...order, items };
-    });
+    return this._attachItemsToOrders(orders);
   }
 
   /**
@@ -2180,10 +2232,7 @@ class DatabaseService {
         created_at ASC
     `).all();
 
-    return orders.map(order => {
-      const items = this.db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id);
-      return { ...order, items };
-    });
+    return this._attachItemsToOrders(orders);
   }
 
   /**
@@ -2196,10 +2245,7 @@ class DatabaseService {
       ORDER BY created_at DESC
     `).all(status);
 
-    return orders.map(order => {
-      const items = this.db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id);
-      return { ...order, items };
-    });
+    return this._attachItemsToOrders(orders);
   }
 
   /**
@@ -2212,10 +2258,7 @@ class DatabaseService {
       ORDER BY created_at DESC
     `).all(start, end);
 
-    return orders.map(order => {
-      const items = this.db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id);
-      return { ...order, items };
-    });
+    return this._attachItemsToOrders(orders);
   }
 
   /**
@@ -2228,10 +2271,7 @@ class DatabaseService {
       LIMIT ?
     `).all(limit);
 
-    return orders.map(order => {
-      const items = this.db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id);
-      return { ...order, items };
-    });
+    return this._attachItemsToOrders(orders);
   }
 
   /**
@@ -2807,11 +2847,8 @@ class DatabaseService {
       SELECT * FROM orders WHERE bill_session_id = ? ORDER BY created_at ASC
     `).all(id);
 
-    // Récupérer les items de chaque commande
-    const ordersWithItems = orders.map(order => {
-      const items = this.db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id);
-      return { ...order, items };
-    });
+    // Récupérer les items avec batch loading (évite N+1)
+    const ordersWithItems = this._attachItemsToOrders(orders);
 
     return { ...session, orders: ordersWithItems };
   }
@@ -2845,18 +2882,36 @@ class DatabaseService {
       ORDER BY bs.created_at ASC
     `).all();
 
-    return sessions.map(session => {
-      const orders = this.db.prepare(`
-        SELECT * FROM orders WHERE bill_session_id = ? ORDER BY created_at ASC
-      `).all(session.id);
+    if (sessions.length === 0) {
+      return [];
+    }
 
-      const ordersWithItems = orders.map(order => {
-        const items = this.db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id);
-        return { ...order, items };
-      });
+    // Batch load: récupérer toutes les commandes de toutes les sessions ouvertes
+    const sessionIds = sessions.map(s => s.id);
+    const placeholders = sessionIds.map(() => '?').join(',');
+    const allOrders = this.db.prepare(`
+      SELECT * FROM orders
+      WHERE bill_session_id IN (${placeholders})
+      ORDER BY bill_session_id, created_at ASC
+    `).all(...sessionIds);
 
-      return { ...session, orders: ordersWithItems };
-    });
+    // Batch load: récupérer tous les items de toutes les commandes
+    const ordersWithItems = this._attachItemsToOrders(allOrders);
+
+    // Grouper les commandes par session
+    const ordersBySession = new Map();
+    for (const order of ordersWithItems) {
+      if (!ordersBySession.has(order.bill_session_id)) {
+        ordersBySession.set(order.bill_session_id, []);
+      }
+      ordersBySession.get(order.bill_session_id).push(order);
+    }
+
+    // Attacher les commandes aux sessions
+    return sessions.map(session => ({
+      ...session,
+      orders: ordersBySession.get(session.id) || []
+    }));
   }
 
   /**
@@ -3679,6 +3734,32 @@ class DatabaseService {
   }
 
   /**
+   * Récupère tous les paiements de commandes
+   */
+  getAllOrderPayments(limit = 1000) {
+    return this.db.prepare(`
+      SELECT op.*, COALESCE(pm.name, 'Mode inconnu') as payment_method, pm.type as method_type
+      FROM order_payments op
+      LEFT JOIN payment_methods pm ON op.payment_method_id = pm.id
+      ORDER BY op.created_at DESC
+      LIMIT ?
+    `).all(limit);
+  }
+
+  /**
+   * Récupère les paiements de commandes par période
+   */
+  getOrderPaymentsByPeriod(start, end) {
+    return this.db.prepare(`
+      SELECT op.*, COALESCE(pm.name, 'Mode inconnu') as payment_method, pm.type as method_type
+      FROM order_payments op
+      LEFT JOIN payment_methods pm ON op.payment_method_id = pm.id
+      WHERE op.created_at >= ? AND op.created_at <= ?
+      ORDER BY op.created_at DESC
+    `).all(start, end);
+  }
+
+  /**
    * Récupère les paiements d'une commande
    */
   getOrderPayments(orderId) {
@@ -3826,102 +3907,473 @@ class DatabaseService {
 
   /**
    * Génère un rapport financier complet pour une période
+   * Compatible avec le mobile FinanceScreen et le web Finance.jsx
    */
   getFinanceReport(startTimestamp, endTimestamp) {
-    // Stats de ventes
+    const formatDate = (ts) => {
+      const d = new Date(ts);
+      return `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}`;
+    };
+
+    // Stats de ventes globales
     const sales = this.db.prepare(`
       SELECT
         COUNT(*) as totalOrders,
         COALESCE(SUM(total_amount), 0) as totalRevenue,
-        COALESCE(AVG(total_amount), 0) as averageOrder
+        COALESCE(AVG(total_amount), 0) as averageOrder,
+        COUNT(DISTINCT table_id) as tablesServed
       FROM orders
       WHERE created_at BETWEEN ? AND ? AND status != 'cancelled'
     `).get(startTimestamp, endTimestamp);
 
-    // Ventes par type
+    // Commandes annulées
+    const cancelled = this.db.prepare(`
+      SELECT COUNT(*) as count, COALESCE(SUM(total_amount), 0) as totalLost
+      FROM orders
+      WHERE created_at BETWEEN ? AND ? AND status = 'cancelled'
+    `).get(startTimestamp, endTimestamp);
+
+    // Ventes par type avec labels
     const salesByType = this.db.prepare(`
       SELECT
         COALESCE(order_type, 'dine_in') as order_type,
+        CASE
+          WHEN order_type = 'dine_in' OR order_type IS NULL THEN 'Sur place'
+          WHEN order_type = 'takeaway' THEN 'A emporter'
+          WHEN order_type = 'delivery' THEN 'Livraison'
+          ELSE order_type
+        END as type_label,
         COUNT(*) as count,
         COALESCE(SUM(total_amount), 0) as total
       FROM orders
       WHERE created_at BETWEEN ? AND ? AND status != 'cancelled'
       GROUP BY order_type
-    `).all(startTimestamp, endTimestamp);
-
-    // Paiements par méthode
-    const paymentsByMethod = this.db.prepare(`
-      SELECT
-        COALESCE(pm.name, 'Inconnu') as payment_method,
-        COUNT(op.id) as count,
-        COALESCE(SUM(op.amount), 0) as total
-      FROM order_payments op
-      LEFT JOIN payment_methods pm ON op.payment_method_id = pm.id
-      WHERE op.created_at BETWEEN ? AND ?
-      GROUP BY pm.name
       ORDER BY total DESC
     `).all(startTimestamp, endTimestamp);
 
-    // Dépenses
-    const expensesTotal = this.db.prepare(`
-      SELECT COALESCE(SUM(amount), 0) as total
-      FROM expenses
-      WHERE created_at BETWEEN ? AND ?
-    `).get(startTimestamp, endTimestamp);
+    // Top 10 produits vendus
+    let topProducts = [];
+    try {
+      topProducts = this.db.prepare(`
+        SELECT
+          mi.name,
+          mi.price as unit_price,
+          c.name as category,
+          SUM(oi.quantity) as quantity_sold,
+          SUM(oi.quantity * oi.price) as total_revenue
+        FROM order_items oi
+        JOIN orders o ON oi.order_id = o.id
+        JOIN menu_items mi ON oi.menu_item_id = mi.id
+        LEFT JOIN categories c ON mi.category_id = c.id
+        WHERE o.created_at BETWEEN ? AND ? AND o.status != 'cancelled'
+        GROUP BY mi.id, mi.name, mi.price, c.name
+        ORDER BY total_revenue DESC
+        LIMIT 10
+      `).all(startTimestamp, endTimestamp);
+    } catch (e) { /* ignore */ }
 
-    // Solde caisse
+    // Paiements par méthode (utiliser la fonction existante)
+    const paymentsByMethod = this.getPaymentStats(startTimestamp, endTimestamp);
+
+    // Dépenses par catégorie
+    let expensesByCategory = [];
+    try {
+      expensesByCategory = this.db.prepare(`
+        SELECT
+          ec.name as category_name,
+          ec.icon as category_icon,
+          COUNT(e.id) as count,
+          COALESCE(SUM(e.amount), 0) as total
+        FROM expenses e
+        LEFT JOIN expense_categories ec ON e.category_id = ec.id
+        WHERE e.created_at BETWEEN ? AND ?
+        GROUP BY e.category_id, ec.name, ec.icon
+        ORDER BY total DESC
+      `).all(startTimestamp, endTimestamp);
+    } catch (e) { /* ignore */ }
+
+    // Total dépenses
+    const totalExpenses = expensesByCategory.reduce((sum, e) => sum + (e.total || 0), 0);
+
+    // Liste des dépenses (dernières 50)
+    let expensesList = [];
+    try {
+      expensesList = this.db.prepare(`
+        SELECT
+          e.id, e.amount, e.description, e.created_at,
+          ec.name as category_name, ec.icon as category_icon,
+          u.full_name as created_by_name
+        FROM expenses e
+        LEFT JOIN expense_categories ec ON e.category_id = ec.id
+        LEFT JOIN users u ON e.created_by = u.id
+        WHERE e.created_at BETWEEN ? AND ?
+        ORDER BY e.created_at DESC
+        LIMIT 50
+      `).all(startTimestamp, endTimestamp).map(e => ({
+        ...e,
+        date_formatted: formatDate(e.created_at)
+      }));
+    } catch (e) { /* ignore */ }
+
+    // Liste des paiements (derniers 50)
+    let paymentsList = [];
+    try {
+      paymentsList = this.db.prepare(`
+        SELECT
+          op.id, op.amount, op.tip_amount, op.created_at,
+          pm.name as payment_method,
+          o.table_id,
+          t.name as table_name,
+          u.full_name as server_name,
+          u2.full_name as created_by_name
+        FROM order_payments op
+        LEFT JOIN payment_methods pm ON op.payment_method_id = pm.id
+        LEFT JOIN orders o ON op.order_id = o.id
+        LEFT JOIN tables t ON o.table_id = t.id
+        LEFT JOIN users u ON o.server_id = u.id
+        LEFT JOIN users u2 ON op.created_by = u2.id
+        WHERE op.created_at BETWEEN ? AND ?
+        ORDER BY op.created_at DESC
+        LIMIT 50
+      `).all(startTimestamp, endTimestamp).map(p => ({
+        ...p,
+        date_formatted: formatDate(p.created_at)
+      }));
+    } catch (e) { /* ignore */ }
+
+    // Pourboires
+    let tips = [];
+    try {
+      tips = this.db.prepare(`
+        SELECT
+          op.tip_amount as amount, op.created_at,
+          pm.name as payment_method,
+          u.full_name as server_name
+        FROM order_payments op
+        LEFT JOIN payment_methods pm ON op.payment_method_id = pm.id
+        LEFT JOIN orders o ON op.order_id = o.id
+        LEFT JOIN users u ON o.server_id = u.id
+        WHERE op.created_at BETWEEN ? AND ? AND op.tip_amount > 0
+        ORDER BY op.created_at DESC
+      `).all(startTimestamp, endTimestamp).map(t => ({
+        ...t,
+        date_formatted: formatDate(t.created_at)
+      }));
+    } catch (e) { /* ignore */ }
+
+    const totalTips = tips.reduce((sum, t) => sum + (t.amount || 0), 0);
+
+    // Ventes par serveur
+    let salesByServer = [];
+    try {
+      salesByServer = this.db.prepare(`
+        SELECT
+          u.full_name as server_name,
+          COUNT(o.id) as orders_count,
+          COALESCE(SUM(o.total_amount), 0) as total
+        FROM orders o
+        LEFT JOIN users u ON o.server_id = u.id
+        WHERE o.created_at BETWEEN ? AND ? AND o.status != 'cancelled'
+        GROUP BY o.server_id, u.full_name
+        ORDER BY total DESC
+      `).all(startTimestamp, endTimestamp);
+    } catch (e) { /* ignore */ }
+
+    // Ventes par catégorie menu
+    let salesByCategory = [];
+    try {
+      salesByCategory = this.db.prepare(`
+        SELECT
+          COALESCE(c.name, 'Non categorise') as category,
+          COUNT(DISTINCT o.id) as orders_count,
+          SUM(oi.quantity) as items_sold,
+          COALESCE(SUM(oi.quantity * oi.price), 0) as total
+        FROM order_items oi
+        JOIN orders o ON oi.order_id = o.id
+        LEFT JOIN menu_items mi ON oi.menu_item_id = mi.id
+        LEFT JOIN categories c ON mi.category_id = c.id
+        WHERE o.created_at BETWEEN ? AND ? AND o.status != 'cancelled'
+        GROUP BY c.id, c.name
+        ORDER BY total DESC
+      `).all(startTimestamp, endTimestamp);
+    } catch (e) { /* ignore */ }
+
+    // Ventes par table
+    let salesByTable = [];
+    try {
+      salesByTable = this.db.prepare(`
+        SELECT
+          COALESCE(t.name, 'Table ' || o.table_id) as table_name,
+          COUNT(o.id) as orders_count,
+          COALESCE(SUM(o.total_amount), 0) as total
+        FROM orders o
+        LEFT JOIN tables t ON o.table_id = t.id
+        WHERE o.created_at BETWEEN ? AND ? AND o.status != 'cancelled' AND o.table_id IS NOT NULL
+        GROUP BY o.table_id, t.name
+        ORDER BY total DESC
+        LIMIT 20
+      `).all(startTimestamp, endTimestamp);
+    } catch (e) { /* ignore */ }
+
+    // Ventes par heure
+    let salesByHour = [];
+    try {
+      salesByHour = this.db.prepare(`
+        SELECT
+          strftime('%H', datetime(created_at/1000, 'unixepoch', 'localtime')) as hour,
+          COUNT(*) as orders_count,
+          COALESCE(SUM(total_amount), 0) as total
+        FROM orders
+        WHERE created_at BETWEEN ? AND ? AND status != 'cancelled'
+        GROUP BY hour
+        ORDER BY hour
+      `).all(startTimestamp, endTimestamp).map(h => ({
+        ...h,
+        hour_label: `${h.hour}h - ${(parseInt(h.hour) + 1) % 24}h`
+      }));
+    } catch (e) { /* ignore */ }
+
+    // Ventes par jour de la semaine
+    let salesByDayOfWeek = [];
+    try {
+      const dayNames = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+      salesByDayOfWeek = this.db.prepare(`
+        SELECT
+          strftime('%w', datetime(created_at/1000, 'unixepoch', 'localtime')) as day_num,
+          COUNT(*) as orders_count,
+          COALESCE(SUM(total_amount), 0) as total
+        FROM orders
+        WHERE created_at BETWEEN ? AND ? AND status != 'cancelled'
+        GROUP BY day_num
+        ORDER BY day_num
+      `).all(startTimestamp, endTimestamp).map(d => ({
+        ...d,
+        day_name: dayNames[parseInt(d.day_num)]
+      }));
+    } catch (e) { /* ignore */ }
+
+    // Meilleur jour et heure de pic
+    const peakHour = salesByHour.length > 0 ? salesByHour.reduce((max, h) => h.total > max.total ? h : max, salesByHour[0]) : null;
+    const bestDay = salesByDayOfWeek.length > 0 ? salesByDayOfWeek.reduce((max, d) => d.total > max.total ? d : max, salesByDayOfWeek[0]) : null;
+
+    // Liste des commandes (dernières 50)
+    let ordersList = [];
+    try {
+      ordersList = this.db.prepare(`
+        SELECT
+          o.id, o.order_type, o.status, o.total_amount, o.created_at, o.customer_name,
+          CASE
+            WHEN o.order_type = 'dine_in' OR o.order_type IS NULL THEN 'Sur place'
+            WHEN o.order_type = 'takeaway' THEN 'A emporter'
+            WHEN o.order_type = 'delivery' THEN 'Livraison'
+            ELSE o.order_type
+          END as type_label,
+          t.name as table_name,
+          u.full_name as server_name
+        FROM orders o
+        LEFT JOIN tables t ON o.table_id = t.id
+        LEFT JOIN users u ON o.server_id = u.id
+        WHERE o.created_at BETWEEN ? AND ?
+        ORDER BY o.created_at DESC
+        LIMIT 50
+      `).all(startTimestamp, endTimestamp).map(o => ({
+        ...o,
+        date_formatted: formatDate(o.created_at)
+      }));
+    } catch (e) { /* ignore */ }
+
+    // Mouvements de caisse dans la période
+    let cashMovements = [];
+    try {
+      cashMovements = this.db.prepare(`
+        SELECT
+          type,
+          CASE
+            WHEN type = 'opening' THEN 'Ouverture caisse'
+            WHEN type = 'sale' THEN 'Vente'
+            WHEN type = 'deposit' THEN 'Depot'
+            WHEN type = 'withdrawal' THEN 'Retrait'
+            WHEN type = 'expense' THEN 'Depense'
+            ELSE type
+          END as type_label,
+          COUNT(*) as count,
+          COALESCE(SUM(amount), 0) as total
+        FROM cash_movements
+        WHERE created_at BETWEEN ? AND ?
+        GROUP BY type
+      `).all(startTimestamp, endTimestamp);
+    } catch (e) { /* ignore */ }
+
+    // Solde caisse actuel
     const cashBalance = this.db.prepare(`
       SELECT COALESCE(SUM(CASE WHEN type IN ('sale', 'deposit', 'opening') THEN amount ELSE -amount END), 0) as balance
       FROM cash_movements
     `).get();
 
-    // Solde caisse stock
-    let stockCashBalance = 0;
+    // Flux de caisse
+    let cashInflows = 0, cashOutflows = 0;
     try {
-      const stockCash = this.db.prepare(`
+      const flows = this.db.prepare(`
+        SELECT
+          COALESCE(SUM(CASE WHEN type IN ('sale', 'deposit', 'opening') THEN amount ELSE 0 END), 0) as inflows,
+          COALESCE(SUM(CASE WHEN type IN ('withdrawal', 'expense', 'closing') THEN amount ELSE 0 END), 0) as outflows
+        FROM cash_movements
+        WHERE created_at BETWEEN ? AND ?
+      `).get(startTimestamp, endTimestamp);
+      cashInflows = flows?.inflows || 0;
+      cashOutflows = flows?.outflows || 0;
+    } catch (e) { /* ignore */ }
+
+    // Caisse stock
+    let stockCashData = { balance: 0, totalDeposits: 0, totalExpenses: 0, movements: [] };
+    try {
+      const stockCashBalance = this.db.prepare(`
         SELECT COALESCE(SUM(CASE WHEN type = 'deposit' THEN amount ELSE -amount END), 0) as balance
         FROM stock_cash_movements
       `).get();
-      stockCashBalance = stockCash?.balance || 0;
+
+      const stockCashFlows = this.db.prepare(`
+        SELECT
+          COALESCE(SUM(CASE WHEN type = 'deposit' THEN amount ELSE 0 END), 0) as deposits,
+          COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) as expenses
+        FROM stock_cash_movements
+        WHERE created_at BETWEEN ? AND ?
+      `).get(startTimestamp, endTimestamp);
+
+      const stockCashMovements = this.db.prepare(`
+        SELECT
+          scm.*, u.full_name as created_by_name,
+          CASE WHEN scm.type = 'deposit' THEN 'Approvisionnement' ELSE 'Depense' END as type_label
+        FROM stock_cash_movements scm
+        LEFT JOIN users u ON scm.created_by = u.id
+        WHERE scm.created_at BETWEEN ? AND ?
+        ORDER BY scm.created_at DESC
+        LIMIT 30
+      `).all(startTimestamp, endTimestamp).map(m => ({
+        ...m,
+        date_formatted: formatDate(m.created_at)
+      }));
+
+      stockCashData = {
+        balance: stockCashBalance?.balance || 0,
+        totalDeposits: stockCashFlows?.deposits || 0,
+        totalExpenses: stockCashFlows?.expenses || 0,
+        movements: stockCashMovements
+      };
     } catch (e) {
       // Table might not exist
     }
 
+    // Stats stock
+    let stockStats = null;
+    try {
+      const stock = this.db.prepare(`
+        SELECT
+          COUNT(*) as totalIngredients,
+          SUM(CASE WHEN current_stock <= min_stock_level AND current_stock > 0 THEN 1 ELSE 0 END) as lowStockCount,
+          SUM(CASE WHEN current_stock <= 0 THEN 1 ELSE 0 END) as outOfStockCount,
+          COALESCE(SUM(current_stock * cost_per_unit), 0) as totalValue
+        FROM stock_ingredients
+      `).get();
+      stockStats = stock;
+    } catch (e) { /* ignore */ }
+
+    // Comparaison avec période précédente
+    const periodLength = endTimestamp - startTimestamp;
+    const prevStart = startTimestamp - periodLength;
+    const prevEnd = startTimestamp;
+
+    let comparison = null;
+    try {
+      const prevSales = this.db.prepare(`
+        SELECT
+          COUNT(*) as orders,
+          COALESCE(SUM(total_amount), 0) as revenue
+        FROM orders
+        WHERE created_at BETWEEN ? AND ? AND status != 'cancelled'
+      `).get(prevStart, prevEnd);
+
+      const prevExpenses = this.db.prepare(`
+        SELECT COALESCE(SUM(amount), 0) as total
+        FROM expenses
+        WHERE created_at BETWEEN ? AND ?
+      `).get(prevStart, prevEnd);
+
+      const currentRevenue = sales?.totalRevenue || 0;
+      const previousRevenue = prevSales?.revenue || 0;
+      const revenueVariation = previousRevenue > 0 ? Math.round(((currentRevenue - previousRevenue) / previousRevenue) * 100) : 0;
+
+      const currentOrders = sales?.totalOrders || 0;
+      const previousOrders = prevSales?.orders || 0;
+      const ordersVariation = previousOrders > 0 ? Math.round(((currentOrders - previousOrders) / previousOrders) * 100) : 0;
+
+      const previousExpenses = prevExpenses?.total || 0;
+      const expensesVariation = previousExpenses > 0 ? Math.round(((totalExpenses - previousExpenses) / previousExpenses) * 100) : 0;
+
+      comparison = {
+        revenue: { current: currentRevenue, previous: previousRevenue, variation: revenueVariation },
+        orders: { current: currentOrders, previous: previousOrders, variation: ordersVariation },
+        expenses: { current: totalExpenses, previous: previousExpenses, variation: expensesVariation }
+      };
+    } catch (e) { /* ignore */ }
+
     const totalRevenue = sales?.totalRevenue || 0;
-    const totalExpenses = expensesTotal?.total || 0;
+    const totalPaymentsReceived = paymentsByMethod.reduce((sum, p) => sum + (p.total || 0), 0);
 
     return {
       summary: {
         totalRevenue,
         totalOrders: sales?.totalOrders || 0,
-        averageOrder: sales?.averageOrder || 0,
+        averageOrder: Math.round(sales?.averageOrder || 0),
         totalExpenses,
         netProfit: totalRevenue - totalExpenses,
-        tablesServed: sales?.totalOrders || 0,
+        tablesServed: sales?.tablesServed || 0,
         cashBalance: cashBalance?.balance || 0,
-        stockCashBalance,
-        totalPaymentsReceived: paymentsByMethod.reduce((sum, p) => sum + (p.total || 0), 0),
-        totalTips: 0,
+        stockCashBalance: stockCashData.balance,
+        totalPaymentsReceived,
+        totalTips,
       },
       salesByType,
+      topProducts,
       paymentsByMethod,
+      expensesByCategory,
       payments: {
         byMethod: paymentsByMethod,
-        tips: [],
+        tips,
+        list: paymentsList,
       },
       expenses: {
         total: totalExpenses,
-        items: [],
+        byCategory: expensesByCategory,
+        list: expensesList,
       },
       cashFlow: {
-        balance: cashBalance?.balance || 0,
+        currentBalance: cashBalance?.balance || 0,
+        totalInflows: cashInflows,
+        totalOutflows: cashOutflows,
       },
-      stockCash: {
-        balance: stockCashBalance,
-      },
+      cashMovements,
+      stockCash: stockCashData,
+      stockStats,
       revenue: {
         total: totalRevenue,
+        salesByServer,
+        salesByCategory,
+        salesByTable,
+        ordersList,
       },
+      analytics: {
+        salesByHour,
+        salesByDayOfWeek,
+        peakHour,
+        bestDay,
+        comparison,
+        cancelled: {
+          count: cancelled?.count || 0,
+          totalLost: cancelled?.totalLost || 0,
+          rate: sales?.totalOrders > 0 ? Math.round((cancelled?.count || 0) / (sales?.totalOrders + (cancelled?.count || 0)) * 100) : 0
+        }
+      }
     };
   }
 
@@ -8938,9 +9390,12 @@ class DatabaseService {
    */
   getRecentOrderPaymentsForSync(limit = 500) {
     try {
+      // Inclure le nom de la méthode de paiement pour la synchronisation cloud
       return this.db.prepare(`
-        SELECT * FROM order_payments
-        ORDER BY created_at DESC
+        SELECT op.*, pm.name as payment_method_name, pm.type as payment_method_type
+        FROM order_payments op
+        LEFT JOIN payment_methods pm ON op.payment_method_id = pm.id
+        ORDER BY op.created_at DESC
         LIMIT ?
       `).all(limit);
     } catch (e) {
@@ -8954,9 +9409,12 @@ class DatabaseService {
    */
   getRecentBillSessionPaymentsForSync(limit = 500) {
     try {
+      // Inclure le nom de la méthode de paiement pour la synchronisation cloud
       return this.db.prepare(`
-        SELECT * FROM bill_session_payments
-        ORDER BY created_at DESC
+        SELECT bsp.*, pm.name as payment_method_name, pm.type as payment_method_type
+        FROM bill_session_payments bsp
+        LEFT JOIN payment_methods pm ON bsp.payment_method_id = pm.id
+        ORDER BY bsp.created_at DESC
         LIMIT ?
       `).all(limit);
     } catch (e) {

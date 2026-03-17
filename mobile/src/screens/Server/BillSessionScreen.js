@@ -3,7 +3,7 @@
  * Design moderne et épuré
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -17,8 +17,13 @@ import {
   ScrollView,
   ActivityIndicator,
   TextInput,
+  KeyboardAvoidingView,
+  Platform,
+  Dimensions,
 } from 'react-native';
+import { WebView } from 'react-native-webview';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import Toast from 'react-native-toast-message';
 
 import SocketService from '../../services/SocketService';
@@ -37,6 +42,8 @@ import { isSmallScreen } from '../../utils/responsive';
 const BillSessionScreen = ({ route, navigation, onLogout, currentUser }) => {
   const insets = useSafeAreaInsets();
   const currency = useCurrency();
+  const isMounted = useRef(true);
+  const paymentScrollViewRef = useRef(null);
   const { tableId, tableName, sessionId, session: initialSession } = route.params;
   const [session, setSession] = useState(initialSession);
   const [refreshing, setRefreshing] = useState(false);
@@ -49,20 +56,41 @@ const BillSessionScreen = ({ route, navigation, onLogout, currentUser }) => {
   const [paymentAmount, setPaymentAmount] = useState('');
   const [existingPayments, setExistingPayments] = useState([]);
   const [remainingAmount, setRemainingAmount] = useState(0);
+  const [showPreviewModal, setShowPreviewModal] = useState(false);
+  const [previewHTML, setPreviewHTML] = useState('');
+
+  // Fonction pour faire défiler vers le champ montant quand le clavier s'ouvre
+  const scrollToAmountInput = () => {
+    setTimeout(() => {
+      paymentScrollViewRef.current?.scrollToEnd({ animated: true });
+    }, 300);
+  };
 
   useEffect(() => {
+    isMounted.current = true;
     setupListeners();
     loadSession();
     loadPaymentMethods();
     loadExistingPayments();
 
     return () => {
+      isMounted.current = false;
       SocketService.off('bill_session_updated', handleSessionUpdated);
       SocketService.off('bill_session_paid', handleSessionPaid);
       SocketService.off('order_created', handleOrderCreated);
       SocketService.off('order_updated', handleOrderUpdated);
     };
   }, []);
+
+  // Recharger les données quand l'écran revient au premier plan
+  // Ceci assure que le total est toujours à jour après l'ajout d'articles
+  useFocusEffect(
+    useCallback(() => {
+      // Recharger la session et les paiements quand l'écran est focalisé
+      loadSession();
+      loadExistingPayments();
+    }, [sessionId])
+  );
 
   const setupListeners = () => {
     SocketService.on('bill_session_updated', handleSessionUpdated);
@@ -112,14 +140,14 @@ const BillSessionScreen = ({ route, navigation, onLogout, currentUser }) => {
 
       const data = await response.json();
 
-      if (data.success && data.data) {
+      if (data.success && data.data && isMounted.current) {
         setSession(data.data);
       }
     } catch (error) {
       console.log('Mode hors ligne - chargement depuis la base locale');
       try {
         const localSession = await DatabaseService.getBillSessionById(sessionId);
-        if (localSession) {
+        if (localSession && isMounted.current) {
           setSession(localSession);
         }
       } catch (localError) {
@@ -129,18 +157,18 @@ const BillSessionScreen = ({ route, navigation, onLogout, currentUser }) => {
   };
 
   const onRefresh = async () => {
-    setRefreshing(true);
+    if (isMounted.current) setRefreshing(true);
     await loadSession();
-    setRefreshing(false);
+    if (isMounted.current) setRefreshing(false);
   };
 
   const loadPaymentMethods = async () => {
-    setLoadingPaymentMethods(true);
+    if (isMounted.current) setLoadingPaymentMethods(true);
     try {
-            const response = await fetchFromServer(`/api/payment-methods`);
+      const response = await fetchFromServer(`/api/payment-methods`);
       const data = await response.json();
 
-      if (data.success) {
+      if (data.success && isMounted.current) {
         const activeMethods = data.data.filter(m => m.is_active === 1 || m.is_active === true);
         setPaymentMethods(activeMethods);
         if (activeMethods.length > 0) {
@@ -150,7 +178,7 @@ const BillSessionScreen = ({ route, navigation, onLogout, currentUser }) => {
     } catch (error) {
       console.error('Erreur chargement modes de paiement:', error);
     } finally {
-      setLoadingPaymentMethods(false);
+      if (isMounted.current) setLoadingPaymentMethods(false);
     }
   };
 
@@ -165,10 +193,10 @@ const BillSessionScreen = ({ route, navigation, onLogout, currentUser }) => {
 
   const loadExistingPayments = async () => {
     try {
-            const response = await fetchFromServer(`/api/bill-sessions/${sessionId}/payments`);
+      const response = await fetchFromServer(`/api/bill-sessions/${sessionId}/payments`);
       const data = await response.json();
 
-      if (data.success) {
+      if (data.success && isMounted.current) {
         setExistingPayments(data.data || []);
         const totalPaid = (data.data || []).reduce((sum, p) => sum + p.amount, 0);
         const remaining = (session?.total_amount || 0) - totalPaid;
@@ -191,6 +219,60 @@ const BillSessionScreen = ({ route, navigation, onLogout, currentUser }) => {
       }
     }
   }, [session, existingPayments]);
+
+  // Afficher la prévisualisation du reçu
+  const handleShowPreview = async () => {
+    if (!session) return;
+
+    setPrinting(true);
+    try {
+      const html = await PrintService.getPreviewHTML('bill', session);
+      setPreviewHTML(html);
+      setShowPreviewModal(true);
+    } catch (error) {
+      console.error('Erreur prévisualisation:', error);
+      Toast.show({
+        type: 'error',
+        text1: 'Erreur',
+        text2: 'Impossible de générer l\'aperçu',
+      });
+    } finally {
+      setPrinting(false);
+    }
+  };
+
+  // Imprimer depuis la prévisualisation
+  const handlePrintFromPreview = async () => {
+    if (!previewHTML) return;
+
+    setPrinting(true);
+    try {
+      const result = await PrintService.printFromHTML(previewHTML);
+      if (result.success) {
+        setShowPreviewModal(false);
+        Toast.show({
+          type: 'success',
+          text1: 'Impression lancée',
+          text2: 'Le ticket est en cours d\'impression',
+        });
+      } else {
+        Toast.show({
+          type: 'error',
+          text1: 'Erreur d\'impression',
+          text2: result.error || 'Impossible d\'imprimer',
+        });
+      }
+    } catch (error) {
+      console.error('Erreur impression:', error);
+      Toast.show({
+        type: 'error',
+        text1: 'Erreur',
+        text2: 'Une erreur est survenue',
+      });
+    } finally {
+      setPrinting(false);
+    }
+  };
 
   const handlePrintBill = async () => {
     if (!session || printing) return;
@@ -299,23 +381,33 @@ const BillSessionScreen = ({ route, navigation, onLogout, currentUser }) => {
     setPaying(true);
 
     try {
+      console.log(`[Payment] Envoi paiement: sessionId=${sessionId}, amount=${amount}, methodId=${selectedPaymentMethod.id}`);
+
       // Toujours utiliser POST /payments pour enregistrer chaque paiement individuellement
       const response = await fetchFromServer(`/api/bill-sessions/${sessionId}/payments`, {
         method: 'POST',
         body: JSON.stringify({
           amount: amount,
           paymentMethodId: selectedPaymentMethod.id,
+          paymentMethodName: selectedPaymentMethod.name,
           createdBy: currentUser?.id || null,
         }),
       });
 
+      console.log(`[Payment] Réponse HTTP: ${response.status}`);
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error(`[Payment] Erreur serveur: ${errorText}`);
+        throw new Error(`Erreur ${response.status}: ${errorText}`);
+      }
+
       const data = await response.json();
+      console.log(`[Payment] Réponse data:`, JSON.stringify(data));
 
       if (data.success) {
-        // Recharger les paiements
-        await loadExistingPayments();
-
-        // Si la session est maintenant payée (total atteint)
+        // Si la session est maintenant payée (total atteint), naviguer immédiatement
+        // sans recharger pour éviter les conditions de course avec le socket
         if (data.data?.session?.status === 'paid') {
           setShowPaymentModal(false);
           Toast.show({
@@ -325,9 +417,13 @@ const BillSessionScreen = ({ route, navigation, onLogout, currentUser }) => {
           });
           navigation.navigate('TableSelection');
         } else {
+          // Paiement partiel - recharger les données
+          await loadExistingPayments();
+          await loadSession();
+
           Toast.show({
             type: 'success',
-            text1: amount >= remainingAmount ? 'Paiement complet' : 'Paiement partiel enregistré',
+            text1: 'Paiement partiel enregistré',
             text2: `${formatPrice(amount)} en ${selectedPaymentMethod.name}`,
           });
           // Mettre à jour le montant pour le prochain paiement
@@ -335,17 +431,23 @@ const BillSessionScreen = ({ route, navigation, onLogout, currentUser }) => {
           setPaymentAmount(newRemaining > 0 ? newRemaining.toString() : '0');
         }
       } else {
-        throw new Error(data.error);
+        throw new Error(data.message || data.error || 'Erreur inconnue');
       }
     } catch (error) {
       console.error('Erreur paiement:', error);
-      Toast.show({
-        type: 'error',
-        text1: 'Erreur',
-        text2: 'Impossible de traiter le paiement',
-      });
+      console.error('Erreur paiement détails:', error.message);
+      // N'afficher l'erreur que si le composant est toujours monté
+      if (isMounted.current) {
+        Toast.show({
+          type: 'error',
+          text1: 'Erreur',
+          text2: error.message || 'Impossible de traiter le paiement',
+        });
+      }
     } finally {
-      setPaying(false);
+      if (isMounted.current) {
+        setPaying(false);
+      }
     }
   };
 
@@ -479,7 +581,15 @@ const BillSessionScreen = ({ route, navigation, onLogout, currentUser }) => {
           <>
             <View style={styles.printButtonsRow}>
               <Button
-                title={printing ? '...' : 'Imprimer'}
+                title={printing ? '...' : 'Aperçu'}
+                onPress={handleShowPreview}
+                disabled={printing}
+                variant="outline"
+                icon="fileText"
+                style={styles.previewButton}
+              />
+              <Button
+                title="Imprimer"
                 onPress={handlePrintBill}
                 disabled={printing}
                 variant="secondary"
@@ -487,7 +597,7 @@ const BillSessionScreen = ({ route, navigation, onLogout, currentUser }) => {
                 style={styles.printButton}
               />
               <Button
-                title="Partager PDF"
+                title="PDF"
                 onPress={handleShareBill}
                 disabled={printing}
                 variant="secondary"
@@ -517,8 +627,16 @@ const BillSessionScreen = ({ route, navigation, onLogout, currentUser }) => {
         transparent={true}
         onRequestClose={() => setShowPaymentModal(false)}
       >
-        <View style={styles.modalOverlay}>
-          <ScrollView style={styles.modalContent}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <ScrollView
+            ref={paymentScrollViewRef}
+            style={styles.modalContent}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.modalScrollContent}
+          >
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Payer l'addition</Text>
               <TouchableOpacity onPress={() => setShowPaymentModal(false)}>
@@ -604,6 +722,7 @@ const BillSessionScreen = ({ route, navigation, onLogout, currentUser }) => {
                     onChangeText={setPaymentAmount}
                     keyboardType="numeric"
                     placeholder="0"
+                    onFocus={scrollToAmountInput}
                   />
                   <Text style={styles.amountCurrency}>{currency}</Text>
                 </View>
@@ -662,7 +781,53 @@ const BillSessionScreen = ({ route, navigation, onLogout, currentUser }) => {
               </View>
             )}
           </ScrollView>
-        </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Modal de prévisualisation du reçu */}
+      <Modal
+        visible={showPreviewModal}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowPreviewModal(false)}
+      >
+        <SafeAreaView style={styles.previewContainer}>
+          <View style={styles.previewHeader}>
+            <Text style={styles.previewTitle}>Aperçu du reçu</Text>
+            <TouchableOpacity onPress={() => setShowPreviewModal(false)}>
+              <Icon name="x" size={24} color={colors.textPrimary} />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.previewContent}>
+            {previewHTML ? (
+              <WebView
+                source={{ html: previewHTML }}
+                style={styles.webview}
+                scalesPageToFit={true}
+                showsVerticalScrollIndicator={true}
+              />
+            ) : (
+              <ActivityIndicator size="large" color={colors.primary} />
+            )}
+          </View>
+
+          <View style={styles.previewActions}>
+            <Button
+              title="Fermer"
+              onPress={() => setShowPreviewModal(false)}
+              variant="outline"
+              style={styles.previewActionButton}
+            />
+            <Button
+              title={printing ? 'Impression...' : 'Imprimer'}
+              onPress={handlePrintFromPreview}
+              disabled={printing}
+              icon="printer"
+              style={styles.previewActionButton}
+            />
+          </View>
+        </SafeAreaView>
       </Modal>
     </SafeAreaView>
   );
@@ -871,6 +1036,9 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     maxHeight: '80%',
   },
+  modalScrollContent: {
+    paddingBottom: 150,
+  },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1039,6 +1207,47 @@ const styles = StyleSheet.create({
   modalButtonConfirm: {
     flex: 2,
     backgroundColor: colors.success,
+  },
+  // Styles preview modal
+  previewButton: {
+    flex: 1,
+  },
+  previewContainer: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  previewHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  previewTitle: {
+    ...typography.h4,
+    color: colors.textPrimary,
+  },
+  previewContent: {
+    flex: 1,
+    backgroundColor: '#f5f5f5',
+  },
+  webview: {
+    flex: 1,
+    backgroundColor: '#fff',
+  },
+  previewActions: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  previewActionButton: {
+    flex: 1,
   },
 });
 

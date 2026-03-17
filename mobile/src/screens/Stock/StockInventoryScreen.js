@@ -377,7 +377,7 @@ const StockInventoryScreen = ({ navigation }) => {
       {/* Liste des ingrédients */}
       <FlatList
         data={filteredIngredients}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item, index) => `${item.id}-${index}`}
         renderItem={renderItem}
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={
@@ -536,7 +536,7 @@ const StockInventoryScreen = ({ navigation }) => {
                         <Text style={styles.adjustmentsSectionTitle}>Ajustements</Text>
                         <FlatList
                           data={sessionDetail.adjustments}
-                          keyExtractor={(item, index) => item.id || String(index)}
+                          keyExtractor={(item, index) => `adj-${item.id || index}-${index}`}
                           renderItem={({ item }) => (
                             <View style={styles.adjustmentItem}>
                               <View style={styles.adjustmentItemLeft}>
@@ -583,7 +583,7 @@ const StockInventoryScreen = ({ navigation }) => {
               // Liste des sessions
               <FlatList
                 data={sessions}
-                keyExtractor={(item) => item.id}
+                keyExtractor={(item, index) => `session-${item.id}-${index}`}
                 renderItem={({ item }) => (
                   <TouchableOpacity
                     style={styles.sessionItem}

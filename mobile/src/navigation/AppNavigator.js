@@ -1,5 +1,5 @@
 /**
- * Configuration de la navigation de l'application
+ * Configuration de la navigation de l'application - Version 1 simplifiée
  */
 
 import React from 'react';
@@ -54,51 +54,32 @@ import OrderPaymentScreen from '../screens/Server/OrderPaymentScreen';
 // Login
 import LoginScreen from '../screens/LoginScreen';
 
-// Stock Manager
+// Auth - Mode hybride
+import {
+  ModeSelectionScreen,
+  CloudLoginScreen,
+  LocalServerConfigScreen,
+  LocalLoginScreen,
+} from '../screens/Auth';
+
+// Stock Manager - Version simplifiée V1
 import {
   StockDashboardScreen,
   IngredientsScreen,
-  StockEntryScreen,
-  StockMovementsScreen,
-  LowStockScreen,
-  StockInventoryScreen,
-  StockCashScreen,
+  IngredientCategoriesScreen,
+  SuppliersScreen,
+  SupplierEvaluationsScreen,
   StockPurchasesScreen,
   StockPurchaseDetailScreen,
-  StockOutputScreen,
+  StockEntryScreen,
   StockOutputsScreen,
+  StockOutputScreen,
   StockOutputDetailScreen,
-  SuppliersScreen,
   StockWasteScreen,
+  LowStockScreen,
+  StockMovementsScreen,
   ExpiringBatchesScreen,
-  PurchaseOrdersScreen,
-  SupplierReturnsScreen,
-  SupplierEvaluationsScreen,
-  StockAnalyticsScreen,
-  StockValuationScreen,
-  StockBudgetScreen,
-  StockLocationsScreen,
-  StockNotificationsScreen,
-  StockAlertsScreen,
-  UnitConversionsScreen,
-  SeasonalProfilesScreen,
-  IngredientCategoriesScreen,
-  StockAuditLogScreen,
-  BatchesScreen,
-  RecipesScreen,
-  FoodCostScreen,
-  QualityCheckScreen,
-  PurchaseApprovalsScreen,
-  AutoPurchaseOrdersScreen,
-  BarcodeScanScreen,
-  StockPDFExportScreen,
-  StockKPIDashboardScreen,
-  PackagingUnitsScreen,
-  SupplierPriceComparisonScreen,
-  DynamicThresholdsScreen,
-  ComparativeDashboardScreen,
-  OfflineModeScreen,
-  PushNotificationsScreen,
+  StockCashScreen,
 } from '../screens/Stock';
 
 // Admin Stock Audit
@@ -323,7 +304,7 @@ const AdminStackNavigator = ({ onLogout, currentUser }) => (
 );
 
 /**
- * Navigation pour le gestionnaire de stock
+ * Navigation pour le gestionnaire de stock - Version 1 simplifiée
  */
 const StockManagerNavigator = ({ onLogout, currentUser }) => (
   <Stack.Navigator
@@ -331,138 +312,74 @@ const StockManagerNavigator = ({ onLogout, currentUser }) => (
       headerShown: false,
     }}
   >
+    {/* Dashboard */}
     <Stack.Screen name="StockDashboard">
       {(props) => <StockDashboardScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
     </Stack.Screen>
+
+    {/* Ingrédients */}
     <Stack.Screen name="Ingredients">
       {(props) => <IngredientsScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
     </Stack.Screen>
-    <Stack.Screen name="StockEntry">
-      {(props) => <StockEntryScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
+    <Stack.Screen name="IngredientCategories">
+      {(props) => <IngredientCategoriesScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
     </Stack.Screen>
-    <Stack.Screen name="StockMovements">
-      {(props) => <StockMovementsScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
+
+    {/* Fournisseurs */}
+    <Stack.Screen name="Suppliers">
+      {(props) => <SuppliersScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
     </Stack.Screen>
-    <Stack.Screen name="LowStock">
-      {(props) => <LowStockScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
+    <Stack.Screen name="SupplierEvaluations">
+      {(props) => <SupplierEvaluationsScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
     </Stack.Screen>
-    <Stack.Screen name="StockInventory">
-      {(props) => <StockInventoryScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="StockCash">
-      {(props) => <StockCashScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
+
+    {/* Achats / Entrées de stock */}
     <Stack.Screen name="StockPurchases">
       {(props) => <StockPurchasesScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
     </Stack.Screen>
     <Stack.Screen name="StockPurchaseDetail">
       {(props) => <StockPurchaseDetailScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
     </Stack.Screen>
-    <Stack.Screen name="StockOutput">
-      {(props) => <StockOutputScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
+    <Stack.Screen name="StockEntry">
+      {(props) => <StockEntryScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
     </Stack.Screen>
+
+    {/* Sorties de stock */}
     <Stack.Screen name="StockOutputs">
       {(props) => <StockOutputsScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
+    </Stack.Screen>
+    <Stack.Screen name="StockOutput">
+      {(props) => <StockOutputScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
     </Stack.Screen>
     <Stack.Screen name="StockOutputDetail">
       {(props) => <StockOutputDetailScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
     </Stack.Screen>
-    {/* Nouveaux écrans de gestion avancée */}
-    <Stack.Screen name="Suppliers">
-      {(props) => <SuppliersScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
+
+    {/* Pertes */}
     <Stack.Screen name="StockWaste">
       {(props) => <StockWasteScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
     </Stack.Screen>
+
+    {/* Stock bas / Réapprovisionnement */}
+    <Stack.Screen name="LowStock">
+      {(props) => <LowStockScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
+    </Stack.Screen>
+
+    {/* Historique des mouvements */}
+    <Stack.Screen name="StockMovements">
+      {(props) => <StockMovementsScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
+    </Stack.Screen>
+
+    {/* Dates d'expiration */}
     <Stack.Screen name="ExpiringBatches">
       {(props) => <ExpiringBatchesScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
     </Stack.Screen>
-    {/* Écrans pro */}
-    <Stack.Screen name="PurchaseOrders">
-      {(props) => <PurchaseOrdersScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
+
+    {/* Caisse */}
+    <Stack.Screen name="StockCash">
+      {(props) => <StockCashScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
     </Stack.Screen>
-    <Stack.Screen name="SupplierReturns">
-      {(props) => <SupplierReturnsScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="SupplierEvaluations">
-      {(props) => <SupplierEvaluationsScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="StockAnalytics">
-      {(props) => <StockAnalyticsScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="StockValuation">
-      {(props) => <StockValuationScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="StockBudget">
-      {(props) => <StockBudgetScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="StockLocations">
-      {(props) => <StockLocationsScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="StockNotifications">
-      {(props) => <StockNotificationsScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="StockAlerts">
-      {(props) => <StockAlertsScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="UnitConversions">
-      {(props) => <UnitConversionsScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="SeasonalProfiles">
-      {(props) => <SeasonalProfilesScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="IngredientCategories">
-      {(props) => <IngredientCategoriesScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="StockAuditLog">
-      {(props) => <StockAuditLogScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    {/* Nouveaux écrans V3 */}
-    <Stack.Screen name="Batches">
-      {(props) => <BatchesScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="Recipes">
-      {(props) => <RecipesScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="FoodCost">
-      {(props) => <FoodCostScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="QualityCheck">
-      {(props) => <QualityCheckScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="PurchaseApprovals">
-      {(props) => <PurchaseApprovalsScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="AutoPurchaseOrders">
-      {(props) => <AutoPurchaseOrdersScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="BarcodeScan">
-      {(props) => <BarcodeScanScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="StockPDFExport">
-      {(props) => <StockPDFExportScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="StockKPIDashboard">
-      {(props) => <StockKPIDashboardScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="PackagingUnits">
-      {(props) => <PackagingUnitsScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="SupplierPriceComparison">
-      {(props) => <SupplierPriceComparisonScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="DynamicThresholds">
-      {(props) => <DynamicThresholdsScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="ComparativeDashboard">
-      {(props) => <ComparativeDashboardScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="OfflineMode">
-      {(props) => <OfflineModeScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
-    <Stack.Screen name="PushNotifications">
-      {(props) => <PushNotificationsScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
-    </Stack.Screen>
+
     {/* Profil */}
     <Stack.Screen name="Profile">
       {(props) => <ProfileScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
@@ -523,10 +440,51 @@ const MainTabNavigator = ({ userRole, onLogout, currentUser }) => {
 };
 
 /**
+ * Stack d'authentification pour le mode hybride
+ * Gère la sélection du mode (Cloud/Local) et les écrans de connexion
+ */
+const AuthStack = ({ onLoginSuccess, onConfigurationComplete }) => (
+  <Stack.Navigator
+    screenOptions={{
+      headerShown: false,
+    }}
+  >
+    <Stack.Screen name="ModeSelection" component={ModeSelectionScreen} />
+    <Stack.Screen name="CloudLogin">
+      {(props) => <CloudLoginScreen {...props} onLoginSuccess={onLoginSuccess} />}
+    </Stack.Screen>
+    <Stack.Screen name="LocalServerConfig" component={LocalServerConfigScreen} />
+    <Stack.Screen name="LocalLogin">
+      {(props) => <LocalLoginScreen {...props} onLoginSuccess={onLoginSuccess} />}
+    </Stack.Screen>
+    {/* Fallback vers l'ancien écran de setup si nécessaire */}
+    <Stack.Screen name="Setup">
+      {(props) => <DeviceSetupScreen {...props} onConfigurationComplete={onConfigurationComplete} />}
+    </Stack.Screen>
+    {/* Login classique (compatibilité) */}
+    <Stack.Screen name="Login">
+      {(props) => <LoginScreen {...props} onLoginSuccess={onLoginSuccess} />}
+    </Stack.Screen>
+  </Stack.Navigator>
+);
+
+/**
  * Navigation principale de l'application
+ * Supporte deux modes :
+ * - Mode hybride (nouveau) : ModeSelection -> Cloud/Local Login
+ * - Mode legacy (ancien) : Setup -> Login
+ *
  * La navigation est basée sur le rôle de l'utilisateur connecté, pas sur le type d'appareil
  */
-const AppNavigator = ({ isConfigured, userRole, currentUser, onConfigurationComplete, onLoginSuccess, onLogout }) => {
+const AppNavigator = ({
+  isConfigured,
+  userRole,
+  currentUser,
+  onConfigurationComplete,
+  onLoginSuccess,
+  onLogout,
+  useHybridMode = true // Activer le mode hybride par défaut
+}) => {
   return (
     <NavigationContainer>
       <Stack.Navigator
@@ -534,17 +492,30 @@ const AppNavigator = ({ isConfigured, userRole, currentUser, onConfigurationComp
           headerShown: false,
         }}
       >
-        {!isConfigured ? (
+        {currentUser ? (
+          // Utilisateur connecté -> Navigation principale
+          <Stack.Screen name="Main">
+            {() => <MainTabNavigator userRole={userRole} onLogout={onLogout} currentUser={currentUser} />}
+          </Stack.Screen>
+        ) : useHybridMode ? (
+          // Mode hybride (nouveau flow)
+          <Stack.Screen name="Auth">
+            {() => (
+              <AuthStack
+                onLoginSuccess={onLoginSuccess}
+                onConfigurationComplete={onConfigurationComplete}
+              />
+            )}
+          </Stack.Screen>
+        ) : !isConfigured ? (
+          // Mode legacy - Configuration
           <Stack.Screen name="Setup">
             {(props) => <DeviceSetupScreen {...props} onConfigurationComplete={onConfigurationComplete} />}
           </Stack.Screen>
-        ) : !currentUser ? (
+        ) : (
+          // Mode legacy - Login
           <Stack.Screen name="Login">
             {(props) => <LoginScreen {...props} onLoginSuccess={onLoginSuccess} />}
-          </Stack.Screen>
-        ) : (
-          <Stack.Screen name="Main">
-            {() => <MainTabNavigator userRole={userRole} onLogout={onLogout} currentUser={currentUser} />}
           </Stack.Screen>
         )}
       </Stack.Navigator>

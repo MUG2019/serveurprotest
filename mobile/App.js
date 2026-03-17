@@ -15,7 +15,7 @@ import Toast from 'react-native-toast-message';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import AppNavigator from './src/navigation/AppNavigator';
-import { AppProvider, OrdersProvider, TablesProvider, useApp } from './src/context';
+import { AppProvider, OrdersProvider, TablesProvider, HybridModeProvider, useApp } from './src/context';
 import DatabaseService from './src/services/DatabaseService';
 import SocketService from './src/services/SocketService';
 import NotificationService from './src/services/NotificationService';
@@ -93,12 +93,40 @@ function AppContent() {
 
   const handleConfigurationComplete = async () => {
     setIsConfigured(true);
+
+    // Initialiser le socket après la configuration
+    try {
+      console.log('🔌 Initialisation du socket après configuration...');
+      const socketInitialized = await SocketService.init();
+      if (socketInitialized) {
+        console.log('✅ Socket initialisé après configuration');
+      } else {
+        console.log('⚠️ Socket non initialisé après configuration');
+      }
+    } catch (e) {
+      console.error('❌ Erreur init socket après config:', e);
+    }
   };
 
   const handleLoginSuccess = async (user) => {
     try {
       await AsyncStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(user));
       setCurrentUser(user);
+
+      // Initialiser/reconnecter le socket après connexion
+      try {
+        console.log('🔌 Initialisation du socket après connexion...');
+        if (!SocketService.isConnected()) {
+          const socketInitialized = await SocketService.init();
+          if (socketInitialized) {
+            console.log('✅ Socket initialisé après connexion');
+          }
+        } else {
+          console.log('✅ Socket déjà connecté');
+        }
+      } catch (e) {
+        console.error('❌ Erreur init socket après login:', e);
+      }
 
       // Charger les informations de l'établissement après connexion
       try {
@@ -193,11 +221,13 @@ export default function App() {
     <GestureHandlerRootView style={styles.container}>
       <SafeAreaProvider>
         <AppProvider>
-          <OrdersProvider>
-            <TablesProvider>
-              <AppContent />
-            </TablesProvider>
-          </OrdersProvider>
+          <HybridModeProvider localDatabase={DatabaseService}>
+            <OrdersProvider>
+              <TablesProvider>
+                <AppContent />
+              </TablesProvider>
+            </OrdersProvider>
+          </HybridModeProvider>
         </AppProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

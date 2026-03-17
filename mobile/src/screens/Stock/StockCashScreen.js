@@ -17,12 +17,13 @@ import {
   Platform,
   StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { Icon, Button, Card, Badge, Input } from '../../components/ui';
 import { useCurrency } from '../../context/AppContext';
 import { isSmallScreen } from '../../utils/responsive';
+import SocketService from '../../services/SocketService';
 import colors from '../../theme/colors';
 import typography from '../../theme/typography';
 import { spacing, borderRadius, shadows } from '../../theme/spacing';
@@ -30,6 +31,7 @@ import { getServerUrl, fetchFromServer } from '../../utils/api';
 
 const StockCashScreen = ({ navigation, onLogout, currentUser }) => {
   const currency = useCurrency();
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [cashData, setCashData] = useState(null);
@@ -42,6 +44,16 @@ const StockCashScreen = ({ navigation, onLogout, currentUser }) => {
 
   useEffect(() => {
     loadCashData();
+
+    // Écouter les événements socket pour mise à jour en temps réel
+    const handleUpdate = () => loadCashData();
+    SocketService.on('stock_updated', handleUpdate);
+    SocketService.on('cash_movement', handleUpdate);
+
+    return () => {
+      SocketService.off('stock_updated', handleUpdate);
+      SocketService.off('cash_movement', handleUpdate);
+    };
   }, []);
 
   const loadCashData = async () => {
@@ -217,6 +229,7 @@ const StockCashScreen = ({ navigation, onLogout, currentUser }) => {
 
       <ScrollView
         style={styles.content}
+        contentContainerStyle={{ paddingBottom: spacing.lg + insets.bottom }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         {/* Solde actuel */}

@@ -39,9 +39,22 @@ class ConnectionManager {
 
       this.localConfig = localConfigStr ? JSON.parse(localConfigStr) : DEFAULT_SERVER_CONFIG;
 
-      // Cloud config
-      if (cloudConfigStr) {
+      // Toujours mettre à jour avec la config par défaut si elle est définie
+      if (DEFAULT_SERVER_CONFIG.host) {
+        this.localConfig = { ...this.localConfig, ...DEFAULT_SERVER_CONFIG };
+      }
+
+      // Cloud config - toujours utiliser DEFAULT_CLOUD_CONFIG si host est défini
+      if (DEFAULT_CLOUD_CONFIG.host) {
+        this.cloudConfig = { ...DEFAULT_CLOUD_CONFIG };
+        // Sauvegarder la nouvelle config dans AsyncStorage
+        AsyncStorage.setItem(STORAGE_KEYS.CLOUD_SERVER_URL, JSON.stringify(this.cloudConfig));
+      } else if (cloudConfigStr) {
         this.cloudConfig = JSON.parse(cloudConfigStr);
+        // Migration: s'assurer que le protocole est correct pour les IP locales
+        if (this.cloudConfig.host && this.cloudConfig.host.includes('192.168.')) {
+          this.cloudConfig.protocol = 'http'; // Les serveurs locaux utilisent http
+        }
       } else {
         this.cloudConfig = { ...DEFAULT_CLOUD_CONFIG };
       }
@@ -206,7 +219,8 @@ class ConnectionManager {
    * Vérifie si on peut utiliser le cloud
    */
   canUseCloud() {
-    return !!(this.cloudConfig && this.cloudConfig.host && this.licenseKey);
+    // Accepter soit licenseKey (ancien système) soit restaurantId (nouveau système)
+    return !!(this.cloudConfig && this.cloudConfig.host && (this.licenseKey || this.restaurantId));
   }
 
   /**
@@ -338,9 +352,14 @@ class ConnectionManager {
    */
   async updateCloudInfo({ cloudUrl, licenseKey, restaurantId }) {
     if (cloudUrl) {
+      // Parser l'URL pour extraire protocole et host
+      const isHttps = cloudUrl.startsWith('https://');
+      const host = cloudUrl.replace(/^https?:\/\//, ''); // Enlever le protocole
+
       this.cloudConfig = {
         ...DEFAULT_CLOUD_CONFIG,
-        host: cloudUrl.replace(/^https?:\/\//, ''), // Enlever le protocole
+        protocol: isHttps ? 'https' : 'http',
+        host: host,
       };
       await AsyncStorage.setItem(STORAGE_KEYS.CLOUD_SERVER_URL, JSON.stringify(this.cloudConfig));
     }

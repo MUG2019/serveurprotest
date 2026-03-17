@@ -1,41 +1,76 @@
 version: '3.8'
 
+# ============================================
+# Docker Compose Production avec HTTPS
+# ============================================
+# Usage:
+#   1. Copier .env.example vers .env et configurer
+#   2. Générer les secrets: node scripts/generate-secrets.js
+#   3. Build du frontend: cd web-admin && npm run build
+#   4. Première fois: ./scripts/init-letsencrypt.sh
+#   5. Démarrer: docker-compose -f docker-compose.prod.yml up -d
+# ============================================
+
 services:
-  # Backend API (License Server)
+  # ============================================
+  # License Server (API Backend)
+  # ============================================
   api:
     build:
       context: ./license-server
       dockerfile: Dockerfile
-    container_name: restaurant-api
+    container_name: serveurpro-api
     restart: unless-stopped
     expose:
       - "4000"
     environment:
       - NODE_ENV=production
       - PORT=4000
-      - JWT_SECRET=${JWT_SECRET}
-      - PORTAL_JWT_SECRET=${PORTAL_JWT_SECRET}
-      - ADMIN_USERNAME=${ADMIN_USERNAME}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET est requis - voir scripts/generate-secrets.js}
+      - PORTAL_JWT_SECRET=${PORTAL_JWT_SECRET:?PORTAL_JWT_SECRET est requis}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?ADMIN_PASSWORD est requis}
+      - GITHUB_WEBHOOK_SECRET=${GITHUB_WEBHOOK_SECRET:-}
+      - ALLOWED_ORIGINS=https://${DOMAIN:?DOMAIN est requis}
     volumes:
       - api_data:/app/data
     networks:
-      - restaurant-network
+      - serveurpro-network
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:4000/health"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 10s
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
 
-  # Frontend (Web Admin Portal)
+  # ============================================
+  # Web Admin Portal (Build statique)
+  # ============================================
   web-admin:
     build:
       context: ./web-admin
       dockerfile: Dockerfile
       args:
         - VITE_API_URL=https://${DOMAIN}/api
-    container_name: restaurant-admin
+    container_name: serveurpro-admin
     restart: unless-stopped
     expose:
       - "80"
@@ -43,12 +78,21 @@ services:
       api:
         condition: service_healthy
     networks:
-      - restaurant-network
+      - serveurpro-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 64M
+    security_opt:
+      - no-new-privileges:true
 
+  # ============================================
   # Nginx Reverse Proxy avec SSL
+  # ============================================
   nginx:
     image: nginx:alpine
-    container_name: restaurant-nginx
+    container_name: serveurpro-nginx
     restart: unless-stopped
     ports:
       - "80:80"
@@ -56,34 +100,122 @@ services:
     volumes:
       - ./deploy/nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
       - ./deploy/nginx/conf.d:/etc/nginx/conf.d:ro
-      - certbot_data:/var/www/certbot:ro
+      - certbot_www:/var/www/certbot:ro
       - certbot_certs:/etc/letsencrypt:ro
     depends_on:
       - api
       - web-admin
     networks:
-      - restaurant-network
+      - serveurpro-network
+    environment:
+      - DOMAIN=${DOMAIN}
+    # Substitution des variables dans la config nginx
+    command: >
+      /bin/sh -c "envsubst '$$DOMAIN' < /etc/nginx/conf.d/default.conf > /tmp/default.conf
+      && mv /tmp/default.conf /etc/nginx/conf.d/default.conf
+      && nginx -g 'daemon off;'"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 128M
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
 
-  # Certbot pour SSL
+  # ============================================
+  # Certbot pour Let's Encrypt
+  # ============================================
   certbot:
     image: certbot/certbot
-    container_name: restaurant-certbot
+    container_name: serveurpro-certbot
     volumes:
-      - certbot_data:/var/www/certbot
+      - certbot_www:/var/www/certbot
       - certbot_certs:/etc/letsencrypt
+    # Renouvellement automatique toutes les 12 heures
     entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
-    networks:
-      - restaurant-network
+    depends_on:
+      - nginx
 
+  # ============================================
+  # Restaurant Server (Optionnel - pour mode cloud)
+  # ============================================
+  restaurant-server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: serveurpro-restaurant
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - HOST=0.0.0.0
+      - JWT_SECRET=${RESTAURANT_JWT_SECRET:?RESTAURANT_JWT_SECRET est requis}
+      - JWT_EXPIRES_IN=24h
+      - LICENSE_SERVER_URL=http://api:4000
+      - ALLOWED_ORIGINS=https://${DOMAIN}
+    volumes:
+      - restaurant_data:/app/data
+    networks:
+      - serveurpro-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    profiles:
+      - with-restaurant  # Optionnel, activer avec: docker-compose --profile with-restaurant up
+
+# ============================================
+# Volumes persistants
+# ============================================
 volumes:
   api_data:
-    name: restaurant-api-data
-  certbot_data:
-    name: restaurant-certbot-data
+    name: serveurpro-api-data
+  restaurant_data:
+    name: serveurpro-restaurant-data
+  certbot_www:
+    name: serveurpro-certbot-www
   certbot_certs:
-    name: restaurant-certbot-certs
+    name: serveurpro-certbot-certs
 
+# ============================================
+# Réseau interne isolé
+# ============================================
 networks:
-  restaurant-network:
-    name: restaurant-network
+  serveurpro-network:
+    name: serveurpro-network
     driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/16

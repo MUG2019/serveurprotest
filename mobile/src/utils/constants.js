@@ -2,20 +2,18 @@
  * Constantes de l'application
  */
 
-// Configuration par défaut du serveur (vide = configuration manuelle requise)
+// Configuration par défaut du serveur local
 export const DEFAULT_SERVER_CONFIG = {
-  host: '',
+  host: '192.168.1.146',
   port: '3000',
   protocol: 'http',
 };
 
-// Configuration du serveur cloud (fallback)
-// Sera configuré automatiquement via sync depuis le serveur local
-// Ou manuellement: host: 'api.votre-domaine.com', protocol: 'https'
+// Configuration du serveur cloud (PRODUCTION)
 export const DEFAULT_CLOUD_CONFIG = {
-  host: '', // À configurer lors du déploiement
+  host: 'leserveurpro.com',
   protocol: 'https',
-  socketPath: '/cloud-socket',
+  socketPath: '/socket.io',
 };
 
 // Modes de connexion

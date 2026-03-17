@@ -87,8 +87,7 @@ function setupEventListeners() {
   document.getElementById('btnAddRestaurant')?.addEventListener('click', showAddRestaurantModal);
   document.getElementById('restaurantSearch')?.addEventListener('input', debounce(loadRestaurants, 300));
 
-  // License search
-  document.getElementById('licenseSearch')?.addEventListener('input', debounce(loadLicenses, 300));
+  // License search removed - using max_devices now
 
   // Version
   document.getElementById('btnAddVersion')?.addEventListener('click', showAddVersionModal);
@@ -200,7 +199,6 @@ function navigateTo(page) {
   const titles = {
     dashboard: 'Dashboard',
     restaurants: 'Etablissements',
-    licenses: 'Licences',
     payments: 'Paiements',
     versions: 'Versions',
     settings: 'Parametres'
@@ -218,9 +216,6 @@ function navigateTo(page) {
       break;
     case 'restaurants':
       loadRestaurants();
-      break;
-    case 'licenses':
-      loadLicenses();
       break;
     case 'payments':
       loadPayments();
@@ -240,37 +235,49 @@ async function loadDashboardStats() {
     const stats = await apiCall('/api/stats/dashboard');
 
     // Update stat cards
-    document.getElementById('statRestaurants').textContent = stats.overview.totalRestaurants;
-    document.getElementById('statLicenses').textContent = stats.overview.activeLicenses;
-    document.getElementById('statExpiring').textContent = stats.overview.expiringSoon;
-    document.getElementById('statRevenue').textContent = formatCurrency(stats.revenue.monthly);
+    document.getElementById('statRestaurants').textContent = stats.overview?.totalRestaurants || 0;
+    document.getElementById('statDevices').textContent = stats.overview?.activeDevices || 0;
+    document.getElementById('statActiveRestaurants').textContent = stats.overview?.activeToday || 0;
+    document.getElementById('statRevenue').textContent = formatCurrency(stats.revenue?.monthly || 0);
 
     // Charts
-    renderPlanChart(stats.licensesByPlan);
-    renderCountryChart(stats.restaurantsByCountry);
+    renderTypeChart(stats.restaurantsByType || []);
+    renderCountryChart(stats.restaurantsByCountry || []);
 
-    // Expiring licenses table
-    renderExpiringLicenses(stats.expiringLicenses);
+    // Recent restaurants table
+    renderRecentRestaurants(stats.recentRestaurants || []);
   } catch (error) {
     console.error('Erreur chargement stats:', error);
   }
 }
 
-// Render Plan Chart
-function renderPlanChart(data) {
-  const ctx = document.getElementById('chartPlans').getContext('2d');
+// Render Type Chart (by establishment type)
+function renderTypeChart(data) {
+  const ctx = document.getElementById('chartTypes').getContext('2d');
 
-  if (window.planChart) {
-    window.planChart.destroy();
+  if (window.typeChart) {
+    window.typeChart.destroy();
   }
 
-  window.planChart = new Chart(ctx, {
+  // Map type to labels
+  const typeLabels = {
+    restaurant: 'Restaurant',
+    bar: 'Bar',
+    nightclub: 'Boite de nuit',
+    shisha_lounge: 'Shisha Lounge',
+    cafe: 'Cafe',
+    fast_food: 'Fast Food',
+    hotel_restaurant: 'Hotel Restaurant',
+    other: 'Autre'
+  };
+
+  window.typeChart = new Chart(ctx, {
     type: 'doughnut',
     data: {
-      labels: data.map(d => d.plan.charAt(0).toUpperCase() + d.plan.slice(1)),
+      labels: data.map(d => typeLabels[d.type] || d.type || 'Non defini'),
       datasets: [{
         data: data.map(d => d.count),
-        backgroundColor: ['#6366f1', '#22c55e', '#f59e0b']
+        backgroundColor: ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#84cc16']
       }]
     },
     options: {
@@ -322,22 +329,23 @@ function renderCountryChart(data) {
   });
 }
 
-// Render Expiring Licenses
-function renderExpiringLicenses(licenses) {
-  const tbody = document.getElementById('expiringLicensesTable');
-  tbody.innerHTML = licenses.length === 0
-    ? '<tr><td colspan="5" style="text-align:center;color:var(--text-secondary)">Aucune licence expirant bientot</td></tr>'
-    : licenses.map(l => `
-      <tr>
-        <td>${l.restaurant_name}</td>
-        <td><span class="license-key">${l.license_key}</span></td>
-        <td><span class="badge badge-${getPlanBadgeClass(l.plan)}">${l.plan}</span></td>
-        <td>${formatDate(l.expiration_date)}</td>
-        <td>
-          <button class="btn btn-sm btn-success" onclick="renewLicense('${l.id}')">Renouveler</button>
-        </td>
-      </tr>
-    `).join('');
+// Render Recent Restaurants
+function renderRecentRestaurants(restaurants) {
+  const tbody = document.getElementById('recentRestaurantsTable');
+  tbody.innerHTML = restaurants.length === 0
+    ? '<tr><td colspan="5" style="text-align:center;color:var(--text-secondary)">Aucun etablissement recent</td></tr>'
+    : restaurants.map(r => {
+      const typeInfo = ESTABLISHMENT_TYPES[r.establishment_type] || ESTABLISHMENT_TYPES.restaurant;
+      return `
+        <tr>
+          <td><span title="${typeInfo.label}">${typeInfo.icon}</span></td>
+          <td><strong>${r.name}</strong></td>
+          <td>${r.owner_name || '-'}</td>
+          <td>${r.country || '-'}</td>
+          <td>${formatDate(r.created_at)}</td>
+        </tr>
+      `;
+    }).join('');
 }
 
 // Load Restaurants
@@ -351,13 +359,15 @@ async function loadRestaurants() {
       ? '<tr><td colspan="7" style="text-align:center;color:var(--text-secondary)">Aucun etablissement</td></tr>'
       : restaurants.map(r => {
         const typeInfo = ESTABLISHMENT_TYPES[r.establishment_type] || ESTABLISHMENT_TYPES.restaurant;
+        const maxDevices = r.max_devices || 5;
+        const activeDevices = r.active_devices || 0;
         return `
         <tr>
           <td><span title="${typeInfo.label}">${typeInfo.icon}</span></td>
           <td><strong>${r.name}</strong></td>
           <td>${r.owner_name}</td>
           <td>${r.country || '-'}</td>
-          <td>${r.active_license_count || 0} / ${r.license_count || 0}</td>
+          <td>${activeDevices} / ${maxDevices} appareils</td>
           <td>
             <span class="badge ${r.is_active ? 'badge-success' : 'badge-danger'}">
               ${r.is_active ? 'Actif' : 'Bloque'}
@@ -380,46 +390,49 @@ async function loadRestaurants() {
   }
 }
 
-// Load Licenses
-async function loadLicenses() {
-  try {
-    const licenses = await apiCall('/api/licenses');
+// Show Edit Max Devices Modal
+function showEditMaxDevices(restaurantId, currentMax) {
+  openModal('Modifier le Nombre d\'Appareils', `
+    <form id="editMaxDevicesForm">
+      <p style="font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 1rem;">
+        Modifiez le nombre maximum d'appareils pouvant se connecter simultanement pour cet etablissement.
+      </p>
+      <div class="form-group">
+        <label>Nombre max d'appareils</label>
+        <select name="maxDevices">
+          <option value="3" ${currentMax === 3 ? 'selected' : ''}>3 appareils</option>
+          <option value="5" ${currentMax === 5 ? 'selected' : ''}>5 appareils</option>
+          <option value="10" ${currentMax === 10 ? 'selected' : ''}>10 appareils</option>
+          <option value="20" ${currentMax === 20 ? 'selected' : ''}>20 appareils</option>
+          <option value="50" ${currentMax === 50 ? 'selected' : ''}>50 appareils</option>
+          <option value="999" ${currentMax >= 999 ? 'selected' : ''}>Illimite</option>
+        </select>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="viewRestaurant('${restaurantId}')">Annuler</button>
+        <button type="submit" class="btn btn-primary">Enregistrer</button>
+      </div>
+    </form>
+  `);
 
-    const tbody = document.getElementById('licensesTable');
-    tbody.innerHTML = licenses.length === 0
-      ? '<tr><td colspan="6" style="text-align:center;color:var(--text-secondary)">Aucune licence</td></tr>'
-      : licenses.map(l => `
-        <tr>
-          <td>
-            <span class="license-key">${l.license_key}</span>
-            <button class="copy-btn" onclick="copyToClipboard('${l.license_key}')">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-              </svg>
-            </button>
-          </td>
-          <td>${l.restaurant_name}</td>
-          <td><span class="badge badge-${getPlanBadgeClass(l.plan)}">${l.plan}</span></td>
-          <td><span class="badge badge-${getStatusBadgeClass(l.status)}">${l.status}</span></td>
-          <td>${formatDate(l.expiration_date)}</td>
-          <td>
-            <div class="action-buttons">
-              ${l.status === 'active'
-                ? `<button class="btn btn-sm btn-warning" onclick="suspendLicense('${l.id}')">Suspendre</button>`
-                : l.status === 'suspended'
-                  ? `<button class="btn btn-sm btn-success" onclick="activateLicense('${l.id}')">Activer</button>`
-                  : ''
-              }
-              <button class="btn btn-sm btn-success" onclick="renewLicense('${l.id}')">Renouveler</button>
-              <button class="btn btn-sm btn-secondary" onclick="transferLicense('${l.id}')">Transferer</button>
-            </div>
-          </td>
-        </tr>
-      `).join('');
-  } catch (error) {
-    console.error('Erreur chargement licences:', error);
-  }
+  document.getElementById('editMaxDevicesForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+
+    try {
+      await apiCall(`/api/restaurants/${restaurantId}/max-devices`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          maxDevices: parseInt(formData.get('maxDevices'))
+        })
+      });
+
+      alert('Nombre d\'appareils mis a jour!');
+      viewRestaurant(restaurantId);
+    } catch (error) {
+      alert('Erreur: ' + error.message);
+    }
+  });
 }
 
 // Load Payments
@@ -575,24 +588,23 @@ function showAddRestaurantModal() {
       </div>
 
       <hr style="border-color: var(--border); margin: 1.5rem 0;">
-      <h4 style="margin-bottom: 1rem; color: var(--primary);">Licence</h4>
+      <h4 style="margin-bottom: 1rem; color: var(--primary);">Configuration</h4>
       <div class="form-row">
         <div class="form-group">
-          <label>Plan</label>
-          <select name="plan">
-            <option value="basic">Basic (5 utilisateurs)</option>
-            <option value="pro">Pro (15 utilisateurs)</option>
-            <option value="enterprise">Enterprise (Illimite)</option>
+          <label>Nombre max d'appareils</label>
+          <select name="maxDevices">
+            <option value="3">3 appareils</option>
+            <option value="5" selected>5 appareils</option>
+            <option value="10">10 appareils</option>
+            <option value="20">20 appareils</option>
+            <option value="999">Illimite</option>
           </select>
         </div>
         <div class="form-group">
-          <label>Duree (mois)</label>
-          <select name="durationMonths">
-            <option value="1">1 mois</option>
-            <option value="3">3 mois</option>
-            <option value="6">6 mois</option>
-            <option value="12" selected>12 mois</option>
-          </select>
+          <label>&nbsp;</label>
+          <p style="font-size: 0.875rem; color: var(--text-secondary); margin-top: 0.5rem;">
+            Limite d'appareils connectes simultanement
+          </p>
         </div>
       </div>
       <div class="modal-footer">
@@ -626,12 +638,11 @@ async function handleAddRestaurant(e) {
     currency: formData.get('currency'),
     adminUsername: formData.get('adminUsername'),
     adminPassword: formData.get('adminPassword'),
-    plan: formData.get('plan'),
-    durationMonths: parseInt(formData.get('durationMonths'))
+    maxDevices: parseInt(formData.get('maxDevices'))
   };
 
   try {
-    const result = await apiCall('/api/restaurants/with-license', {
+    const result = await apiCall('/api/restaurants', {
       method: 'POST',
       body: JSON.stringify(data)
     });
@@ -639,38 +650,33 @@ async function handleAddRestaurant(e) {
     closeModal();
     loadRestaurants();
 
-    // Show license key and admin credentials
+    // Show admin credentials (identifiants unifies)
     openModal('Etablissement Cree avec Succes', `
       <div class="info-box">
         <h4 style="color: var(--success); margin-bottom: 1rem;">${typeInfo.icon} Etablissement cree!</h4>
         <p><strong>Type:</strong> ${typeInfo.label}</p>
-        <p><strong>Nom:</strong> ${result.restaurant.name}</p>
+        <p><strong>Nom:</strong> ${result.name}</p>
         <p><strong>Devise:</strong> ${data.currency}</p>
+        <p><strong>Max appareils:</strong> ${data.maxDevices}</p>
 
         <hr style="border-color: var(--border); margin: 1rem 0;">
 
-        <h4 style="margin-bottom: 0.5rem;">Cle de Licence</h4>
-        <p style="font-size: 1.25rem; font-family: monospace; text-align: center; margin: 1rem 0; padding: 0.75rem; background: var(--bg-dark); border-radius: 0.5rem; color: var(--primary);">
-          ${result.license.licenseKey}
+        <h4 style="margin-bottom: 0.5rem;">Identifiants de Connexion</h4>
+        <p style="font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 0.75rem;">
+          Ces identifiants fonctionnent pour <strong>l'application mobile</strong> ET le <strong>portail web</strong>:
         </p>
-        <p style="text-align: center;">
-          <button class="btn btn-primary btn-sm" onclick="copyToClipboard('${result.license.licenseKey}'); alert('Cle copiee!')">
-            Copier la cle
-          </button>
-        </p>
+        <div style="background: var(--bg-dark); padding: 1rem; border-radius: 0.5rem; margin-bottom: 1rem;">
+          <p style="margin-bottom: 0.5rem;"><strong>Email:</strong></p>
+          <code style="display: block; padding: 0.5rem; background: var(--bg-card); border-radius: 0.25rem; font-size: 1.1rem;">${data.email || result.email}</code>
+          <p style="margin: 0.75rem 0 0.5rem;"><strong>Mot de passe:</strong></p>
+          <code style="display: block; padding: 0.5rem; background: var(--bg-card); border-radius: 0.25rem; font-size: 1.1rem;">${data.adminPassword}</code>
+        </div>
 
-        <hr style="border-color: var(--border); margin: 1rem 0;">
-
-        <h4 style="margin-bottom: 0.5rem;">Identifiants Admin</h4>
-        <p><strong>Nom d'utilisateur:</strong> <code style="background: var(--bg-dark); padding: 0.25rem 0.5rem; border-radius: 0.25rem;">${result.restaurant.adminUsername}</code></p>
-        <p><strong>Mot de passe:</strong> <code style="background: var(--bg-dark); padding: 0.25rem 0.5rem; border-radius: 0.25rem;">${data.adminPassword}</code></p>
-
-        <div style="margin-top: 1.5rem; padding: 1rem; background: rgba(34, 197, 94, 0.1); border-radius: 0.5rem; border: 1px solid rgba(34, 197, 94, 0.3);">
+        <div style="padding: 1rem; background: rgba(34, 197, 94, 0.1); border-radius: 0.5rem; border: 1px solid rgba(34, 197, 94, 0.3);">
           <p style="font-size: 0.875rem; margin: 0;">
-            <strong>Instructions pour le client:</strong><br>
-            1. Installer l'application sur son serveur<br>
-            2. Activer avec la cle de licence ci-dessus<br>
-            3. Se connecter avec les identifiants admin
+            <strong>Instructions pour le client:</strong><br><br>
+            <strong>Mobile:</strong> Ouvrir l'app > Mode Cloud > Se connecter avec email/mot de passe<br><br>
+            <strong>Portail Web:</strong> Aller sur /portal > Se connecter avec email/mot de passe
           </p>
         </div>
       </div>
@@ -685,6 +691,15 @@ async function viewRestaurant(id) {
   try {
     const r = await apiCall(`/api/restaurants/${id}`);
     const typeInfo = ESTABLISHMENT_TYPES[r.establishment_type] || ESTABLISHMENT_TYPES.restaurant;
+    const maxDevices = r.max_devices || 5;
+
+    // Fetch devices info
+    let devicesInfo = { devices: [], activeDevices: 0 };
+    try {
+      devicesInfo = await apiCall(`/api/restaurants/${id}/devices`);
+    } catch (e) {
+      console.warn('Could not fetch devices info');
+    }
 
     openModal(`${typeInfo.icon} ${r.name}`, `
       <div class="info-box">
@@ -695,12 +710,14 @@ async function viewRestaurant(id) {
         <p><strong>Pays:</strong> ${r.country || '-'}</p>
         <p><strong>Ville:</strong> ${r.city || '-'}</p>
         <p><strong>Devise:</strong> ${r.currency || 'GNF'}</p>
+        <p><strong>Max appareils:</strong> ${maxDevices}</p>
         <p><strong>Cree le:</strong> ${formatDate(r.created_at)}</p>
       </div>
 
       <h4 style="margin: 1.5rem 0 1rem;">Identifiants Admin</h4>
       <div class="info-box">
-        <p><strong>Username:</strong> <code style="background: var(--bg-dark); padding: 0.25rem 0.5rem; border-radius: 0.25rem;">${r.admin_username || 'Non configure'}</code></p>
+        <p><strong>Email (connexion cloud):</strong> <code style="background: var(--bg-dark); padding: 0.25rem 0.5rem; border-radius: 0.25rem;">${r.email || 'Non configure'}</code></p>
+        <p><strong>Username (portail web):</strong> <code style="background: var(--bg-dark); padding: 0.25rem 0.5rem; border-radius: 0.25rem;">${r.admin_username || 'Non configure'}</code></p>
         <p style="margin-top: 0.5rem;">
           <button class="btn btn-sm btn-secondary" onclick="showEditAdminCredentials('${r.id}', '${r.admin_username || ''}')">
             Modifier les identifiants
@@ -708,17 +725,19 @@ async function viewRestaurant(id) {
         </p>
       </div>
 
-      <h4 style="margin: 1.5rem 0 1rem;">Licences (${r.licenses?.length || 0})</h4>
-      ${r.licenses?.map(l => `
+      <h4 style="margin: 1.5rem 0 1rem;">Appareils Connectes (${devicesInfo.activeDevices || 0} / ${maxDevices})</h4>
+      ${devicesInfo.devices?.length > 0 ? devicesInfo.devices.map(d => `
         <div style="background: var(--bg-dark); padding: 1rem; border-radius: 0.5rem; margin-bottom: 0.5rem;">
-          <p><strong>Cle:</strong> <span class="license-key">${l.license_key}</span>
-            <button class="copy-btn" onclick="copyToClipboard('${l.license_key}')">Copier</button>
+          <p><strong>${d.device_name || 'Appareil'}</strong> - ${d.device_type || 'mobile'}</p>
+          <p style="font-size: 0.875rem; color: var(--text-secondary);">
+            Utilisateur: ${d.user_name || '-'} | IP: ${d.ip_address || '-'}
           </p>
-          <p><strong>Plan:</strong> ${l.plan} | <strong>Statut:</strong> ${l.status}</p>
-          <p><strong>Expire:</strong> ${formatDate(l.expiration_date)}</p>
-          ${l.hardware_id ? `<p><strong>Hardware ID:</strong> ${l.hardware_id.substring(0, 20)}...</p>` : '<p><em>Non active</em></p>'}
+          <p style="font-size: 0.875rem; color: var(--text-secondary);">
+            <span class="badge ${d.is_online ? 'badge-success' : 'badge-secondary'}">${d.is_online ? 'En ligne' : 'Hors ligne'}</span>
+            Derniere activite: ${formatDate(d.last_ping)}
+          </p>
         </div>
-      `).join('') || '<p style="color: var(--text-secondary)">Aucune licence</p>'}
+      `).join('') : '<p style="color: var(--text-secondary)">Aucun appareil connecte</p>'}
 
       ${r.latestStats ? `
         <h4 style="margin: 1.5rem 0 1rem;">Statistiques</h4>
@@ -733,7 +752,7 @@ async function viewRestaurant(id) {
 
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="showEditRestaurant('${r.id}')">Modifier Infos</button>
-        <button class="btn btn-primary" onclick="addLicenseToRestaurant('${r.id}')">+ Ajouter Licence</button>
+        <button class="btn btn-warning" onclick="showEditMaxDevices('${r.id}', ${maxDevices})">Modifier Max Appareils</button>
       </div>
     `);
   } catch (error) {
@@ -954,117 +973,7 @@ async function deleteRestaurant(id, name) {
   }
 }
 
-// Add License to Restaurant
-async function addLicenseToRestaurant(restaurantId) {
-  closeModal();
-
-  openModal('Nouvelle Licence', `
-    <form id="addLicenseForm">
-      <input type="hidden" name="restaurantId" value="${restaurantId}">
-      <div class="form-row">
-        <div class="form-group">
-          <label>Plan</label>
-          <select name="plan">
-            <option value="basic">Basic</option>
-            <option value="pro">Pro</option>
-            <option value="enterprise">Enterprise</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Duree (mois)</label>
-          <select name="durationMonths">
-            <option value="1">1 mois</option>
-            <option value="3">3 mois</option>
-            <option value="6">6 mois</option>
-            <option value="12" selected>12 mois</option>
-          </select>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeModal()">Annuler</button>
-        <button type="submit" class="btn btn-primary">Creer</button>
-      </div>
-    </form>
-  `);
-
-  document.getElementById('addLicenseForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const formData = new FormData(e.target);
-
-    try {
-      const result = await apiCall(`/api/restaurants/${formData.get('restaurantId')}/licenses`, {
-        method: 'POST',
-        body: JSON.stringify({
-          plan: formData.get('plan'),
-          durationMonths: parseInt(formData.get('durationMonths'))
-        })
-      });
-
-      closeModal();
-      openModal('Licence Creee', `
-        <div class="info-box">
-          <p style="font-size: 1.5rem; font-family: monospace; text-align: center; color: var(--primary);">
-            ${result.licenseKey}
-          </p>
-          <p style="text-align: center; margin-top: 1rem;">
-            <button class="btn btn-primary" onclick="copyToClipboard('${result.licenseKey}'); alert('Copie!')">Copier</button>
-          </p>
-        </div>
-      `);
-    } catch (error) {
-      alert('Erreur: ' + error.message);
-    }
-  });
-}
-
-// License Actions
-async function suspendLicense(id) {
-  if (!confirm('Suspendre cette licence?')) return;
-  try {
-    await apiCall(`/api/licenses/${id}/suspend`, { method: 'POST' });
-    loadLicenses();
-  } catch (error) {
-    alert('Erreur: ' + error.message);
-  }
-}
-
-async function activateLicense(id) {
-  try {
-    await apiCall(`/api/licenses/${id}/activate`, { method: 'POST' });
-    loadLicenses();
-  } catch (error) {
-    alert('Erreur: ' + error.message);
-  }
-}
-
-async function renewLicense(id) {
-  const months = prompt('Nombre de mois a ajouter:', '12');
-  if (!months) return;
-
-  try {
-    await apiCall(`/api/licenses/${id}/renew`, {
-      method: 'POST',
-      body: JSON.stringify({ months: parseInt(months) })
-    });
-    loadLicenses();
-    loadDashboardStats();
-    alert('Licence renouvelee!');
-  } catch (error) {
-    alert('Erreur: ' + error.message);
-  }
-}
-
-async function transferLicense(id) {
-  if (!confirm('Reinitialiser cette licence pour permettre une activation sur un nouvel ordinateur?')) return;
-
-  try {
-    await apiCall(`/api/licenses/${id}/transfer`, { method: 'POST' });
-    loadLicenses();
-    alert('Licence reinitialisee, prete pour une nouvelle activation.');
-  } catch (error) {
-    alert('Erreur: ' + error.message);
-  }
-}
+// License functions removed - using max_devices system now
 
 // Version functions
 function showAddVersionModal() {
@@ -1392,13 +1301,9 @@ window.viewRestaurant = viewRestaurant;
 window.blockRestaurant = blockRestaurant;
 window.unblockRestaurant = unblockRestaurant;
 window.deleteRestaurant = deleteRestaurant;
-window.addLicenseToRestaurant = addLicenseToRestaurant;
 window.showEditAdminCredentials = showEditAdminCredentials;
 window.showEditRestaurant = showEditRestaurant;
-window.suspendLicense = suspendLicense;
-window.activateLicense = activateLicense;
-window.renewLicense = renewLicense;
-window.transferLicense = transferLicense;
+window.showEditMaxDevices = showEditMaxDevices;
 window.toggleVersion = toggleVersion;
 window.deleteVersion = deleteVersion;
 window.copyToClipboard = copyToClipboard;

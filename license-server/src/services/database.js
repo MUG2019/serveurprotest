@@ -241,7 +241,8 @@ function initDatabase() {
       id TEXT NOT NULL,
       restaurant_id TEXT NOT NULL,
       username TEXT NOT NULL,
-      password_hash TEXT NOT NULL,
+      password_hash TEXT,
+      pin_hash TEXT,
       full_name TEXT NOT NULL,
       role TEXT NOT NULL,
       email TEXT,
@@ -509,6 +510,29 @@ function initDatabase() {
       FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
     );
 
+    -- Miroir des fournisseurs
+    CREATE TABLE IF NOT EXISTS restaurant_suppliers (
+      id TEXT NOT NULL,
+      restaurant_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      contact_name TEXT,
+      phone TEXT,
+      email TEXT,
+      address TEXT,
+      payment_terms TEXT,
+      delivery_days TEXT,
+      lead_time_days INTEGER DEFAULT 1,
+      notes TEXT,
+      is_active INTEGER DEFAULT 1,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER,
+      created_by TEXT,
+      sync_version INTEGER DEFAULT 0,
+      PRIMARY KEY (id, restaurant_id),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_restaurant_suppliers_rid ON restaurant_suppliers(restaurant_id);
+
     -- =====================================================
     -- TABLES MIROIR ADDITIONNELLES POUR SYNC COMPLETE
     -- =====================================================
@@ -543,10 +567,16 @@ function initDatabase() {
       total_amount REAL NOT NULL,
       general_notes TEXT,
       status TEXT CHECK(status IN ('new', 'preparing', 'ready', 'served', 'cancelled')) DEFAULT 'new',
+      order_type TEXT DEFAULT 'dine_in',
       priority INTEGER DEFAULT 0,
       device_id TEXT,
       server_name TEXT,
       server_id TEXT,
+      customer_name TEXT,
+      table_id TEXT,
+      table_number TEXT,
+      notes TEXT,
+      created_by TEXT,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
       preparation_started_at INTEGER,
@@ -579,6 +609,7 @@ function initDatabase() {
       id TEXT NOT NULL,
       restaurant_id TEXT NOT NULL,
       order_id TEXT NOT NULL,
+      bill_session_id TEXT,
       payment_method_id TEXT,
       payment_method_name TEXT,
       amount REAL NOT NULL,
@@ -683,6 +714,85 @@ function initDatabase() {
       FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
     );
 
+    -- Miroir des mouvements de stock
+    CREATE TABLE IF NOT EXISTS restaurant_stock_movements (
+      id TEXT NOT NULL,
+      restaurant_id TEXT NOT NULL,
+      ingredient_id TEXT NOT NULL,
+      type TEXT CHECK(type IN ('in', 'out', 'adjustment', 'waste', 'transfer')) NOT NULL,
+      quantity REAL NOT NULL,
+      quantity_before REAL DEFAULT 0,
+      quantity_after REAL DEFAULT 0,
+      unit TEXT,
+      reason TEXT,
+      notes TEXT,
+      reference TEXT,
+      reference_id TEXT,
+      cost_per_unit REAL DEFAULT 0,
+      total_cost REAL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      created_by TEXT,
+      sync_version INTEGER DEFAULT 0,
+      PRIMARY KEY (id, restaurant_id),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    -- Miroir des pertes/gaspillages de stock
+    CREATE TABLE IF NOT EXISTS restaurant_stock_waste (
+      id TEXT NOT NULL,
+      restaurant_id TEXT NOT NULL,
+      ingredient_id TEXT NOT NULL,
+      ingredient_name TEXT,
+      quantity REAL NOT NULL,
+      unit TEXT,
+      reason TEXT CHECK(reason IN ('expired', 'damaged', 'spillage', 'theft', 'other')) DEFAULT 'other',
+      notes TEXT,
+      cost_per_unit REAL DEFAULT 0,
+      total_cost REAL DEFAULT 0,
+      waste_date INTEGER,
+      created_at INTEGER NOT NULL,
+      created_by TEXT,
+      sync_version INTEGER DEFAULT 0,
+      PRIMARY KEY (id, restaurant_id),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    -- Miroir des catégories d'ingrédients
+    CREATE TABLE IF NOT EXISTS restaurant_ingredient_categories (
+      id TEXT NOT NULL,
+      restaurant_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT,
+      color TEXT DEFAULT '#6366F1',
+      icon TEXT,
+      sort_order INTEGER DEFAULT 0,
+      is_active INTEGER DEFAULT 1,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER,
+      sync_version INTEGER DEFAULT 0,
+      PRIMARY KEY (id, restaurant_id),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    -- Miroir des mouvements de caisse stock
+    CREATE TABLE IF NOT EXISTS restaurant_stock_cash_movements (
+      id TEXT NOT NULL,
+      restaurant_id TEXT NOT NULL,
+      type TEXT CHECK(type IN ('in', 'out', 'transfer_in', 'transfer_out', 'adjustment')) NOT NULL,
+      amount REAL NOT NULL,
+      balance_before REAL DEFAULT 0,
+      balance_after REAL DEFAULT 0,
+      reason TEXT,
+      notes TEXT,
+      reference_type TEXT,
+      reference_id TEXT,
+      created_at INTEGER NOT NULL,
+      created_by TEXT,
+      sync_version INTEGER DEFAULT 0,
+      PRIMARY KEY (id, restaurant_id),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
     -- Miroir des appareils connectés
     CREATE TABLE IF NOT EXISTS restaurant_connected_devices (
       id TEXT NOT NULL,
@@ -762,6 +872,191 @@ function initDatabase() {
     // Les colonnes existent déjà, ignorer l'erreur
   }
 
+  // Migration: Ajouter la colonne pin_hash à restaurant_users si elle n'existe pas
+  try {
+    const usersTableInfo = db.prepare("PRAGMA table_info(restaurant_users)").all();
+    const hasPinHash = usersTableInfo.some(col => col.name === 'pin_hash');
+
+    if (!hasPinHash) {
+      db.exec(`ALTER TABLE restaurant_users ADD COLUMN pin_hash TEXT;`);
+      console.log('✅ Migration: Colonne pin_hash ajoutée à restaurant_users');
+    }
+  } catch (e) {
+    // Ignorer si la table n'existe pas encore ou la colonne existe déjà
+  }
+
+  // Migration: Créer la table restaurant_stock_movements si elle n'existe pas
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS restaurant_stock_movements (
+        id TEXT NOT NULL,
+        restaurant_id TEXT NOT NULL,
+        ingredient_id TEXT NOT NULL,
+        type TEXT CHECK(type IN ('in', 'out', 'adjustment', 'waste', 'transfer')) NOT NULL,
+        quantity REAL NOT NULL,
+        unit TEXT,
+        reason TEXT,
+        notes TEXT,
+        reference TEXT,
+        cost_per_unit REAL DEFAULT 0,
+        total_cost REAL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        created_by TEXT,
+        sync_version INTEGER DEFAULT 0,
+        PRIMARY KEY (id, restaurant_id),
+        FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_restaurant_stock_movements_rid ON restaurant_stock_movements(restaurant_id);
+      CREATE INDEX IF NOT EXISTS idx_restaurant_stock_movements_ingredient ON restaurant_stock_movements(ingredient_id);
+    `);
+  } catch (e) {
+    // Table existe déjà
+  }
+
+  // Migration: Ajouter les colonnes manquantes à restaurant_stock_movements
+  try {
+    db.exec(`ALTER TABLE restaurant_stock_movements ADD COLUMN cost_per_unit REAL DEFAULT 0`);
+    console.log('✅ Migration: Colonne cost_per_unit ajoutée à restaurant_stock_movements');
+  } catch (e) {
+    // Colonne existe déjà
+  }
+  try {
+    db.exec(`ALTER TABLE restaurant_stock_movements ADD COLUMN total_cost REAL DEFAULT 0`);
+    console.log('✅ Migration: Colonne total_cost ajoutée à restaurant_stock_movements');
+  } catch (e) {
+    // Colonne existe déjà
+  }
+  try {
+    db.exec(`ALTER TABLE restaurant_stock_movements ADD COLUMN reference TEXT`);
+    console.log('✅ Migration: Colonne reference ajoutée à restaurant_stock_movements');
+  } catch (e) {
+    // Colonne existe déjà
+  }
+  try {
+    db.exec(`ALTER TABLE restaurant_stock_movements ADD COLUMN created_by TEXT`);
+    console.log('✅ Migration: Colonne created_by ajoutée à restaurant_stock_movements');
+  } catch (e) {
+    // Colonne existe déjà
+  }
+
+  // Migration: Ajouter bill_session_id à restaurant_order_payments pour les paiements de sessions
+  try {
+    const paymentsTableInfo = db.prepare("PRAGMA table_info(restaurant_order_payments)").all();
+    const hasBillSessionId = paymentsTableInfo.some(col => col.name === 'bill_session_id');
+
+    if (!hasBillSessionId) {
+      db.exec(`ALTER TABLE restaurant_order_payments ADD COLUMN bill_session_id TEXT`);
+      console.log('✅ Migration: Colonne bill_session_id ajoutée à restaurant_order_payments');
+    }
+  } catch (e) {
+    // Colonne existe déjà
+  }
+
+  // Migration: Ajouter les colonnes manquantes à restaurant_orders
+  try {
+    const ordersTableInfo = db.prepare("PRAGMA table_info(restaurant_orders)").all();
+    const existingCols = ordersTableInfo.map(col => col.name);
+
+    const columnsToAdd = [
+      { name: 'order_type', def: "TEXT DEFAULT 'dine_in'" },
+      { name: 'customer_name', def: 'TEXT' },
+      { name: 'table_id', def: 'TEXT' },
+      { name: 'table_number', def: 'TEXT' },
+      { name: 'notes', def: 'TEXT' },
+      { name: 'created_by', def: 'TEXT' }
+    ];
+
+    columnsToAdd.forEach(col => {
+      if (!existingCols.includes(col.name)) {
+        try {
+          db.exec(`ALTER TABLE restaurant_orders ADD COLUMN ${col.name} ${col.def}`);
+          console.log(`✅ Migration: Colonne ${col.name} ajoutée à restaurant_orders`);
+        } catch (e) {
+          // Colonne existe déjà
+        }
+      }
+    });
+  } catch (e) {
+    console.error('❌ Erreur migration restaurant_orders:', e.message);
+  }
+
+  // Migration: Ajouter les colonnes manquantes à restaurant_order_items
+  try {
+    db.exec(`ALTER TABLE restaurant_order_items ADD COLUMN modifiers TEXT`);
+    console.log('✅ Migration: Colonne modifiers ajoutée à restaurant_order_items');
+  } catch (e) {
+    // Colonne existe déjà
+  }
+  try {
+    db.exec(`ALTER TABLE restaurant_order_items ADD COLUMN created_at INTEGER`);
+    console.log('✅ Migration: Colonne created_at ajoutée à restaurant_order_items');
+  } catch (e) {
+    // Colonne existe déjà
+  }
+
+  // Migration: Ajouter les colonnes manquantes à restaurant_stock_movements
+  try {
+    db.exec(`ALTER TABLE restaurant_stock_movements ADD COLUMN quantity_before REAL DEFAULT 0`);
+    console.log('✅ Migration: Colonne quantity_before ajoutée à restaurant_stock_movements');
+  } catch (e) {
+    // Colonne existe déjà
+  }
+  try {
+    db.exec(`ALTER TABLE restaurant_stock_movements ADD COLUMN quantity_after REAL DEFAULT 0`);
+    console.log('✅ Migration: Colonne quantity_after ajoutée à restaurant_stock_movements');
+  } catch (e) {
+    // Colonne existe déjà
+  }
+  try {
+    db.exec(`ALTER TABLE restaurant_stock_movements ADD COLUMN reference_id TEXT`);
+    console.log('✅ Migration: Colonne reference_id ajoutée à restaurant_stock_movements');
+  } catch (e) {
+    // Colonne existe déjà
+  }
+
+  // Migration: Ajouter category_id à restaurant_ingredients
+  try {
+    db.exec(`ALTER TABLE restaurant_ingredients ADD COLUMN category_id TEXT`);
+    console.log('✅ Migration: Colonne category_id ajoutée à restaurant_ingredients');
+  } catch (e) {
+    // Colonne existe déjà
+  }
+
+  // Migration: Ajouter category_name à restaurant_ingredients (pour catégories statiques)
+  try {
+    db.exec(`ALTER TABLE restaurant_ingredients ADD COLUMN category_name TEXT`);
+    console.log('✅ Migration: Colonne category_name ajoutée à restaurant_ingredients');
+  } catch (e) {
+    // Colonne existe déjà
+  }
+
+  // Migration: Ajouter forced_by et forced_reason à restaurant_orders
+  try {
+    db.exec(`ALTER TABLE restaurant_orders ADD COLUMN forced_by TEXT`);
+    console.log('✅ Migration: Colonne forced_by ajoutée à restaurant_orders');
+  } catch (e) {
+    // Colonne existe déjà
+  }
+  try {
+    db.exec(`ALTER TABLE restaurant_orders ADD COLUMN forced_reason TEXT`);
+    console.log('✅ Migration: Colonne forced_reason ajoutée à restaurant_orders');
+  } catch (e) {
+    // Colonne existe déjà
+  }
+
+  // Migration: Créer les index pour les nouvelles tables
+  try {
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_restaurant_stock_waste_rid ON restaurant_stock_waste(restaurant_id);
+      CREATE INDEX IF NOT EXISTS idx_restaurant_stock_waste_ingredient ON restaurant_stock_waste(ingredient_id);
+      CREATE INDEX IF NOT EXISTS idx_restaurant_ingredient_categories_rid ON restaurant_ingredient_categories(restaurant_id);
+      CREATE INDEX IF NOT EXISTS idx_restaurant_stock_cash_movements_rid ON restaurant_stock_cash_movements(restaurant_id);
+      CREATE INDEX IF NOT EXISTS idx_restaurant_ingredients_category ON restaurant_ingredients(category_id);
+    `);
+  } catch (e) {
+    // Index existent déjà
+  }
+
   // Créer un admin par défaut si aucun n'existe
   const adminCount = db.prepare('SELECT COUNT(*) as count FROM admins').get();
   if (adminCount.count === 0) {
@@ -772,22 +1067,46 @@ function initDatabase() {
     let password;
     if (useRandomPassword) {
       // Générer un mot de passe aléatoire sécurisé
-      password = require('crypto').randomBytes(16).toString('hex');
-      console.log('');
-      console.log('═══════════════════════════════════════════════════════════════');
-      console.log('🔐 ADMIN PAR DÉFAUT CRÉÉ AVEC MOT DE PASSE ALÉATOIRE');
-      console.log('═══════════════════════════════════════════════════════════════');
-      console.log('   Username: admin');
-      console.log(`   Password: ${password}`);
-      console.log('');
-      console.log('   ⚠️  IMPORTANT: Notez ce mot de passe, il ne sera plus affiché!');
-      console.log('   ⚠️  Changez-le immédiatement après la première connexion!');
-      console.log('═══════════════════════════════════════════════════════════════');
-      console.log('');
+      const crypto = require('crypto');
+      const fs = require('fs');
+      const path = require('path');
+
+      password = crypto.randomBytes(16).toString('hex');
+
+      // Écrire le mot de passe dans un fichier sécurisé au lieu de le logger
+      const credentialsPath = path.join(__dirname, '../../.admin-credentials');
+      const credentialsContent = `
+═══════════════════════════════════════════════════════════════
+🔐 IDENTIFIANTS ADMIN PAR DÉFAUT
+═══════════════════════════════════════════════════════════════
+   Username: admin
+   Password: ${password}
+
+   ⚠️  IMPORTANT: Supprimez ce fichier après avoir noté le mot de passe!
+   ⚠️  Changez-le immédiatement après la première connexion!
+═══════════════════════════════════════════════════════════════
+Généré le: ${new Date().toISOString()}
+`;
+
+      try {
+        fs.writeFileSync(credentialsPath, credentialsContent, { mode: 0o600 });
+        console.log('');
+        console.log('═══════════════════════════════════════════════════════════════');
+        console.log('🔐 ADMIN PAR DÉFAUT CRÉÉ');
+        console.log('═══════════════════════════════════════════════════════════════');
+        console.log(`   📄 Identifiants enregistrés dans: ${credentialsPath}`);
+        console.log('   ⚠️  Supprimez ce fichier après avoir noté le mot de passe!');
+        console.log('═══════════════════════════════════════════════════════════════');
+        console.log('');
+      } catch (fileError) {
+        // Si impossible d'écrire le fichier, on le log quand même (dernier recours)
+        console.error('⚠️  Impossible de créer le fichier credentials:', fileError.message);
+        console.log(`   Password temporaire: ${password}`);
+      }
     } else {
       password = defaultPassword;
       console.log('');
-      console.log('⚠️  Admin créé avec DEFAULT_ADMIN_PASSWORD - Changez-le immédiatement!');
+      console.log('✅ Admin créé avec DEFAULT_ADMIN_PASSWORD');
     }
 
     const hashedPassword = bcrypt.hashSync(password, 10);
@@ -805,8 +1124,51 @@ function initDatabase() {
     );
   }
 
+  // Exécuter les migrations
+  runMigrations(db);
+
   console.log('✅ Base de données des licences initialisée');
   return db;
+}
+
+/**
+ * Exécute les migrations en attente
+ */
+function runMigrations(db) {
+  // Créer la table de suivi des migrations si elle n'existe pas
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS migrations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      executed_at TEXT DEFAULT (datetime('now'))
+    );
+  `);
+
+  // Liste des migrations disponibles
+  const migrationFiles = [
+    { name: '003_cloud_mode', path: '../migrations/003_cloud_mode' },
+    { name: '004_remove_licenses', path: '../migrations/004_remove_licenses' },
+    { name: '005_populate_stock_movements', path: '../migrations/005_populate_stock_movements' },
+  ];
+
+  for (const migrationInfo of migrationFiles) {
+    // Vérifier si la migration a déjà été exécutée
+    const executed = db.prepare('SELECT * FROM migrations WHERE name = ?').get(migrationInfo.name);
+
+    if (!executed) {
+      try {
+        const migration = require(migrationInfo.path);
+        console.log(`[Migration] Exécution de ${migrationInfo.name}...`);
+        migration.up(db);
+
+        // Marquer comme exécutée
+        db.prepare('INSERT INTO migrations (name) VALUES (?)').run(migrationInfo.name);
+        console.log(`[Migration] ${migrationInfo.name} terminée avec succès`);
+      } catch (error) {
+        console.error(`[Migration] Erreur lors de ${migrationInfo.name}:`, error);
+      }
+    }
+  }
 }
 
 function getDatabase() {

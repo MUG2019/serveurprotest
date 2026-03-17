@@ -225,6 +225,52 @@ router.post('/:restaurantId/tables', tableCRUD.create);
 router.put('/:restaurantId/tables/:id', tableCRUD.update);
 router.delete('/:restaurantId/tables/:id', tableCRUD.delete);
 
+// Update table status
+router.patch('/:restaurantId/tables/:id/status', (req, res) => {
+  try {
+    const db = getDatabase();
+    const { status } = req.body;
+    const restaurantId = req.params.restaurantId;
+    const tableId = req.params.id;
+    const now = Date.now();
+
+    const validStatuses = ['free', 'occupied', 'reserved', 'cleaning'];
+    if (!validStatuses.includes(status)) {
+      return res.status(400).json({ success: false, error: `Statut invalide. Valides: ${validStatuses.join(', ')}` });
+    }
+
+    db.prepare('UPDATE restaurant_tables SET status = ?, updated_at = ? WHERE id = ? AND restaurant_id = ?')
+      .run(status, now, tableId, restaurantId);
+
+    const table = db.prepare('SELECT * FROM restaurant_tables WHERE id = ? AND restaurant_id = ?')
+      .get(tableId, restaurantId);
+
+    recordCloudChange(db, restaurantId, 'table', tableId, 'update', { status });
+
+    res.json({ success: true, data: table });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// Reset all tables to free
+router.post('/:restaurantId/tables/reset', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+    const now = Date.now();
+
+    db.prepare('UPDATE restaurant_tables SET status = \'free\', updated_at = ? WHERE restaurant_id = ?')
+      .run(now, restaurantId);
+
+    recordCloudChange(db, restaurantId, 'tables', 'all', 'reset', { status: 'free' });
+
+    res.json({ success: true, message: 'Toutes les tables ont été réinitialisées' });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 // --- Payment Methods ---
 router.get('/:restaurantId/payment-methods', paymentMethodCRUD.getAll);
 router.get('/:restaurantId/payment-methods/:id', paymentMethodCRUD.getById);
@@ -369,6 +415,635 @@ router.get('/:restaurantId/stock-output-items', (req, res) => {
 
     const items = db.prepare(query).all(...params);
     res.json({ success: true, data: items });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// ============================================
+// ROUTES STOCK AVEC SLASH (pour compatibilité web-admin)
+// ============================================
+
+// GET /stock/outputs - Liste des sorties avec stats
+router.get('/:restaurantId/stock/outputs', (req, res) => {
+  try {
+    const db = getDatabase();
+    const { status } = req.query;
+    const restaurantId = req.params.restaurantId;
+
+    let whereClause = 'WHERE o.restaurant_id = ?';
+    const params = [restaurantId];
+
+    if (status && status !== 'all') {
+      whereClause += ' AND o.status = ?';
+      params.push(status);
+    }
+
+    const outputs = db.prepare(`
+      SELECT
+        o.*,
+        COALESCE(items.items_count, 0) as items_count,
+        COALESCE(items.total_cost, 0) as total_cost
+      FROM restaurant_stock_outputs o
+      LEFT JOIN (
+        SELECT
+          output_id,
+          COUNT(*) as items_count,
+          SUM(COALESCE(total_cost, quantity * unit_cost, 0)) as total_cost
+        FROM restaurant_stock_output_items
+        WHERE restaurant_id = ?
+        GROUP BY output_id
+      ) items ON o.id = items.output_id
+      ${whereClause}
+      ORDER BY o.created_at DESC
+    `).all(restaurantId, ...params);
+
+    res.json({ success: true, data: outputs });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /stock/outputs/stats
+router.get('/:restaurantId/stock/outputs/stats', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+
+    const countStats = db.prepare(`
+      SELECT
+        COUNT(*) as total_outputs,
+        COUNT(CASE WHEN status = 'validated' THEN 1 END) as validated_count,
+        COUNT(CASE WHEN status = 'cancelled' THEN 1 END) as cancelled_count
+      FROM restaurant_stock_outputs
+      WHERE restaurant_id = ?
+    `).get(restaurantId);
+
+    let totalCost = 0;
+    try {
+      const costResult = db.prepare(`
+        SELECT COALESCE(SUM(i.total_cost), 0) as total_cost
+        FROM restaurant_stock_output_items i
+        JOIN restaurant_stock_outputs o ON i.output_id = o.id
+        WHERE i.restaurant_id = ? AND o.status = 'validated'
+      `).get(restaurantId);
+      totalCost = costResult?.total_cost || 0;
+    } catch (e) {}
+
+    res.json({
+      success: true,
+      data: {
+        total_outputs: countStats?.total_outputs || 0,
+        validated_count: countStats?.validated_count || 0,
+        cancelled_count: countStats?.cancelled_count || 0,
+        total_cost: totalCost
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /stock/outputs/:id
+router.get('/:restaurantId/stock/outputs/:id', (req, res) => {
+  try {
+    const db = getDatabase();
+    const output = db.prepare(`
+      SELECT * FROM restaurant_stock_outputs WHERE id = ? AND restaurant_id = ?
+    `).get(req.params.id, req.params.restaurantId);
+
+    if (!output) {
+      return res.status(404).json({ success: false, error: 'Sortie non trouvée' });
+    }
+
+    const items = db.prepare(`
+      SELECT * FROM restaurant_stock_output_items WHERE output_id = ? AND restaurant_id = ?
+    `).all(req.params.id, req.params.restaurantId);
+
+    output.items = items;
+    output.items_count = items.length;
+    output.total_cost = items.reduce((sum, item) => sum + (item.total_cost || 0), 0);
+
+    res.json({ success: true, data: output });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// POST /stock/outputs - Créer une sortie
+router.post('/:restaurantId/stock/outputs', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+    const id = uuidv4();
+    const now = Date.now();
+    const { reference, destination, recipient_name, reason, notes, items } = req.body;
+
+    if (!items || items.length === 0) {
+      return res.status(400).json({ success: false, error: 'Aucun article fourni' });
+    }
+
+    const transaction = db.transaction(() => {
+      // Créer la sortie
+      db.prepare(`
+        INSERT INTO restaurant_stock_outputs (id, restaurant_id, reference, destination, recipient_name, reason, notes, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'validated', ?)
+      `).run(id, restaurantId, reference || `SOR-${now}`, destination || 'cuisine', recipient_name || '', reason || '', notes || '', now);
+
+      // Créer les items et mettre à jour le stock
+      for (const item of items) {
+        const itemId = uuidv4();
+
+        // Récupérer les infos de l'ingrédient
+        let ingredientName = item.ingredient_name || item.name;
+        let ingredientUnit = item.unit;
+        let ingredientCost = item.unit_cost || 0;
+
+        if (item.ingredient_id) {
+          const ingredient = db.prepare(`
+            SELECT name, unit, cost_per_unit FROM restaurant_ingredients WHERE id = ? AND restaurant_id = ?
+          `).get(item.ingredient_id, restaurantId);
+          if (ingredient) {
+            ingredientName = ingredientName || ingredient.name;
+            ingredientUnit = ingredientUnit || ingredient.unit;
+            ingredientCost = ingredientCost || ingredient.cost_per_unit || 0;
+          }
+        }
+
+        const totalCost = item.total_cost || ((item.quantity || 0) * ingredientCost);
+
+        // Créer l'item
+        db.prepare(`
+          INSERT INTO restaurant_stock_output_items (id, restaurant_id, output_id, ingredient_id, ingredient_name, quantity, unit, unit_cost, total_cost)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(itemId, restaurantId, id, item.ingredient_id || null, ingredientName || 'Inconnu', item.quantity || 0, ingredientUnit || 'unité', ingredientCost, totalCost);
+
+        // Mettre à jour le stock
+        if (item.ingredient_id) {
+          db.prepare(`
+            UPDATE restaurant_ingredients SET current_stock = current_stock - ? WHERE id = ? AND restaurant_id = ?
+          `).run(item.quantity || 0, item.ingredient_id, restaurantId);
+
+          // Créer le mouvement
+          const movementId = uuidv4();
+          db.prepare(`
+            INSERT INTO restaurant_stock_movements (id, restaurant_id, ingredient_id, type, quantity, cost_per_unit, total_cost, reference, notes, created_at)
+            VALUES (?, ?, ?, 'out', ?, ?, ?, ?, ?, ?)
+          `).run(movementId, restaurantId, item.ingredient_id, item.quantity || 0, ingredientCost, totalCost, id, reason || 'Sortie stock', now);
+        }
+      }
+
+      recordCloudChange(db, restaurantId, 'stock_output', id, 'create', { id, reference, items });
+    });
+
+    transaction();
+    res.json({ success: true, data: { id } });
+  } catch (error) {
+    console.error('[Stock Output] Error:', error.message);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// PATCH /stock/outputs/:id/cancel - Annuler une sortie
+router.patch('/:restaurantId/stock/outputs/:id/cancel', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+    const outputId = req.params.id;
+
+    const output = db.prepare(`
+      SELECT * FROM restaurant_stock_outputs WHERE id = ? AND restaurant_id = ?
+    `).get(outputId, restaurantId);
+
+    if (!output) {
+      return res.status(404).json({ success: false, error: 'Sortie non trouvée' });
+    }
+
+    if (output.status === 'cancelled') {
+      return res.status(400).json({ success: false, error: 'Déjà annulée' });
+    }
+
+    const transaction = db.transaction(() => {
+      // Mettre à jour le statut
+      db.prepare(`
+        UPDATE restaurant_stock_outputs SET status = 'cancelled', updated_at = ? WHERE id = ? AND restaurant_id = ?
+      `).run(Date.now(), outputId, restaurantId);
+
+      // Restaurer le stock
+      const items = db.prepare(`
+        SELECT * FROM restaurant_stock_output_items WHERE output_id = ? AND restaurant_id = ?
+      `).all(outputId, restaurantId);
+
+      for (const item of items) {
+        if (item.ingredient_id) {
+          db.prepare(`
+            UPDATE restaurant_ingredients SET current_stock = current_stock + ? WHERE id = ? AND restaurant_id = ?
+          `).run(item.quantity || 0, item.ingredient_id, restaurantId);
+
+          // Créer un mouvement d'ajustement
+          const movementId = uuidv4();
+          db.prepare(`
+            INSERT INTO restaurant_stock_movements (id, restaurant_id, ingredient_id, type, quantity, cost_per_unit, total_cost, reference, notes, created_at)
+            VALUES (?, ?, ?, 'adjustment', ?, ?, ?, ?, ?, ?)
+          `).run(movementId, restaurantId, item.ingredient_id, item.quantity || 0, item.unit_cost || 0, item.total_cost || 0, outputId, 'Annulation sortie', Date.now());
+        }
+      }
+
+      recordCloudChange(db, restaurantId, 'stock_output', outputId, 'update', { status: 'cancelled' });
+    });
+
+    transaction();
+    res.json({ success: true, message: 'Sortie annulée' });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /stock/movements - Historique des mouvements
+router.get('/:restaurantId/stock/movements', (req, res) => {
+  try {
+    const db = getDatabase();
+    const { type, ingredient_id, page = 1, limit = 500 } = req.query;
+    const offset = (parseInt(page) - 1) * parseInt(limit);
+    const restaurantId = req.params.restaurantId;
+
+    // Mapping des types mobile → database
+    const typeMapping = {
+      'purchase': 'in',
+      'output': 'out',
+      'usage': 'out',
+      'waste': 'waste',
+      'adjustment': 'adjustment',
+      'transfer': 'transfer',
+      'in': 'in',
+      'out': 'out'
+    };
+
+    let whereClause = 'WHERE m.restaurant_id = ?';
+    const params = [restaurantId];
+
+    if (type && type !== 'all') {
+      const dbType = typeMapping[type] || type;
+      whereClause += ' AND m.type = ?';
+      params.push(dbType);
+    }
+    if (ingredient_id) {
+      whereClause += ' AND m.ingredient_id = ?';
+      params.push(ingredient_id);
+    }
+
+    const countResult = db.prepare(`
+      SELECT COUNT(*) as count FROM restaurant_stock_movements m ${whereClause}
+    `).get(...params);
+
+    const rawMovements = db.prepare(`
+      SELECT m.*, i.name as ingredient_name, i.unit as ingredient_unit, i.current_stock
+      FROM restaurant_stock_movements m
+      LEFT JOIN restaurant_ingredients i ON m.ingredient_id = i.id AND m.restaurant_id = i.restaurant_id
+      ${whereClause}
+      ORDER BY m.created_at DESC
+      LIMIT ? OFFSET ?
+    `).all(...params, parseInt(limit), offset);
+
+    // Mapper les types et ajuster les quantités
+    const movements = rawMovements.map(m => {
+      let mobileType = m.type;
+      if (m.type === 'in') mobileType = 'purchase';
+      else if (m.type === 'out') mobileType = 'output';
+
+      const isExit = ['out', 'waste', 'transfer'].includes(m.type);
+      const displayQuantity = isExit ? -Math.abs(m.quantity) : Math.abs(m.quantity);
+
+      return {
+        ...m,
+        type: mobileType,
+        quantity: displayQuantity,
+        unit: m.ingredient_unit || m.unit || 'unité',
+        unit_cost: m.cost_per_unit || 0,
+        quantity_after: m.current_stock || 0,
+        quantity_before: isExit
+          ? (m.current_stock || 0) + Math.abs(m.quantity)
+          : (m.current_stock || 0) - Math.abs(m.quantity)
+      };
+    });
+
+    res.json({
+      success: true,
+      data: movements,
+      pagination: {
+        page: parseInt(page),
+        limit: parseInt(limit),
+        total: countResult?.count || 0,
+        totalPages: Math.ceil((countResult?.count || 0) / parseInt(limit))
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /stock/stats - Statistiques du stock
+router.get('/:restaurantId/stock/stats', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+
+    const stats = db.prepare(`
+      SELECT
+        COUNT(*) as totalIngredients,
+        SUM(CASE WHEN current_stock <= min_stock THEN 1 ELSE 0 END) as lowStockCount,
+        SUM(current_stock * COALESCE(cost_per_unit, 0)) as totalValue
+      FROM restaurant_ingredients
+      WHERE restaurant_id = ?
+    `).get(restaurantId);
+
+    res.json({
+      success: true,
+      data: {
+        totalIngredients: stats?.totalIngredients || 0,
+        lowStockCount: stats?.lowStockCount || 0,
+        totalValue: stats?.totalValue || 0
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /stock/purchases - Liste des achats
+router.get('/:restaurantId/stock/purchases', (req, res) => {
+  try {
+    const db = getDatabase();
+    const purchases = db.prepare(`
+      SELECT p.*,
+        COALESCE(items.items_count, 0) as items_count
+      FROM restaurant_stock_purchases p
+      LEFT JOIN (
+        SELECT purchase_id, COUNT(*) as items_count
+        FROM restaurant_stock_purchase_items
+        WHERE restaurant_id = ?
+        GROUP BY purchase_id
+      ) items ON p.id = items.purchase_id
+      WHERE p.restaurant_id = ?
+      ORDER BY p.created_at DESC
+    `).all(req.params.restaurantId, req.params.restaurantId);
+
+    res.json({ success: true, data: purchases });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /stock/purchases/:id - Détail d'un achat
+router.get('/:restaurantId/stock/purchases/:id', (req, res) => {
+  try {
+    const db = getDatabase();
+    const purchase = db.prepare('SELECT * FROM restaurant_stock_purchases WHERE id = ? AND restaurant_id = ?')
+      .get(req.params.id, req.params.restaurantId);
+
+    if (!purchase) {
+      return res.status(404).json({ success: false, error: 'Achat non trouvé' });
+    }
+
+    // Récupérer les items
+    purchase.items = db.prepare('SELECT * FROM restaurant_stock_purchase_items WHERE purchase_id = ? AND restaurant_id = ?')
+      .all(req.params.id, req.params.restaurantId);
+
+    res.json({ success: true, data: purchase });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// POST /stock/purchases - Créer un achat
+router.post('/:restaurantId/stock/purchases', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+    const id = uuidv4();
+    const now = Date.now();
+    const { reference, supplier_id, supplier_name, notes, items } = req.body;
+
+    if (!items || items.length === 0) {
+      return res.status(400).json({ success: false, error: 'Aucun article fourni' });
+    }
+
+    const transaction = db.transaction(() => {
+      // Calculer le total
+      const total_amount = items.reduce((sum, item) => sum + ((item.quantity || 0) * (item.unit_cost || 0)), 0);
+
+      // Créer l'achat
+      db.prepare(`
+        INSERT INTO restaurant_stock_purchases (id, restaurant_id, reference, supplier_id, supplier_name, notes, total_amount, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'completed', ?)
+      `).run(id, restaurantId, reference || `ACH-${now}`, supplier_id || null, supplier_name || '', notes || '', total_amount, now);
+
+      // Créer les items et mettre à jour le stock
+      for (const item of items) {
+        const itemId = uuidv4();
+
+        // Récupérer les infos de l'ingrédient
+        let ingredientName = item.ingredient_name || item.name;
+        let ingredientUnit = item.unit;
+
+        if (item.ingredient_id) {
+          const ingredient = db.prepare('SELECT name, unit FROM restaurant_ingredients WHERE id = ? AND restaurant_id = ?')
+            .get(item.ingredient_id, restaurantId);
+          if (ingredient) {
+            ingredientName = ingredientName || ingredient.name;
+            ingredientUnit = ingredientUnit || ingredient.unit;
+          }
+        }
+
+        const totalCost = (item.quantity || 0) * (item.unit_cost || 0);
+
+        // Créer l'item
+        db.prepare(`
+          INSERT INTO restaurant_stock_purchase_items (id, restaurant_id, purchase_id, ingredient_id, ingredient_name, quantity, unit, unit_cost, total_cost)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(itemId, restaurantId, id, item.ingredient_id || null, ingredientName || 'Inconnu', item.quantity || 0, ingredientUnit || 'unité', item.unit_cost || 0, totalCost);
+
+        // Mettre à jour le stock
+        if (item.ingredient_id) {
+          db.prepare('UPDATE restaurant_ingredients SET current_stock = current_stock + ? WHERE id = ? AND restaurant_id = ?')
+            .run(item.quantity || 0, item.ingredient_id, restaurantId);
+
+          // Créer le mouvement
+          const movementId = uuidv4();
+          db.prepare(`
+            INSERT INTO restaurant_stock_movements (id, restaurant_id, ingredient_id, type, quantity, cost_per_unit, total_cost, reference, notes, created_at)
+            VALUES (?, ?, ?, 'in', ?, ?, ?, ?, ?, ?)
+          `).run(movementId, restaurantId, item.ingredient_id, item.quantity || 0, item.unit_cost || 0, totalCost, id, 'Achat stock', now);
+        }
+      }
+
+      recordCloudChange(db, restaurantId, 'stock_purchase', id, 'create', { id, reference, items });
+    });
+
+    transaction();
+    res.json({ success: true, data: { id } });
+  } catch (error) {
+    console.error('[Stock Purchase] Error:', error.message);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /stock/waste - Pertes/gaspillage
+router.get('/:restaurantId/stock/waste', (req, res) => {
+  try {
+    const db = getDatabase();
+    const waste = db.prepare(`
+      SELECT m.*, i.name as ingredient_name
+      FROM restaurant_stock_movements m
+      LEFT JOIN restaurant_ingredients i ON m.ingredient_id = i.id AND m.restaurant_id = i.restaurant_id
+      WHERE m.restaurant_id = ? AND m.type = 'waste'
+      ORDER BY m.created_at DESC
+    `).all(req.params.restaurantId);
+
+    res.json({ success: true, data: waste });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /stock/suppliers - Fournisseurs
+router.get('/:restaurantId/stock/suppliers', (req, res) => {
+  try {
+    const db = getDatabase();
+    // Créer la table si elle n'existe pas
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS restaurant_stock_suppliers (
+        id TEXT NOT NULL,
+        restaurant_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        contact TEXT,
+        phone TEXT,
+        email TEXT,
+        address TEXT,
+        notes TEXT,
+        is_active INTEGER DEFAULT 1,
+        created_at INTEGER,
+        updated_at INTEGER,
+        PRIMARY KEY (id, restaurant_id)
+      )
+    `);
+
+    const suppliers = db.prepare(`
+      SELECT * FROM restaurant_stock_suppliers WHERE restaurant_id = ? ORDER BY name
+    `).all(req.params.restaurantId);
+
+    res.json({ success: true, data: suppliers });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /stock/suppliers/:id - Fournisseur par ID
+router.get('/:restaurantId/stock/suppliers/:id', (req, res) => {
+  try {
+    const db = getDatabase();
+    const supplier = db.prepare(`
+      SELECT * FROM restaurant_stock_suppliers WHERE id = ? AND restaurant_id = ?
+    `).get(req.params.id, req.params.restaurantId);
+
+    if (!supplier) {
+      return res.status(404).json({ success: false, error: 'Fournisseur non trouvé' });
+    }
+
+    res.json({ success: true, data: supplier });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// POST /stock/suppliers - Créer un fournisseur
+router.post('/:restaurantId/stock/suppliers', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+    const id = req.body.id || uuidv4();
+    const now = Date.now();
+    const { name, contact, phone, email, address, notes, is_active } = req.body;
+
+    if (!name) {
+      return res.status(400).json({ success: false, error: 'Le nom est requis' });
+    }
+
+    db.prepare(`
+      INSERT INTO restaurant_stock_suppliers (id, restaurant_id, name, contact, phone, email, address, notes, is_active, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, restaurantId, name, contact || '', phone || '', email || '', address || '', notes || '', is_active !== undefined ? is_active : 1, now, now);
+
+    const supplier = db.prepare('SELECT * FROM restaurant_stock_suppliers WHERE id = ? AND restaurant_id = ?').get(id, restaurantId);
+
+    recordCloudChange(db, restaurantId, 'stock_supplier', id, 'create', supplier);
+
+    res.json({ success: true, data: supplier });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// PUT /stock/suppliers/:id - Modifier un fournisseur
+router.put('/:restaurantId/stock/suppliers/:id', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+    const supplierId = req.params.id;
+    const now = Date.now();
+
+    const existing = db.prepare('SELECT * FROM restaurant_stock_suppliers WHERE id = ? AND restaurant_id = ?')
+      .get(supplierId, restaurantId);
+
+    if (!existing) {
+      return res.status(404).json({ success: false, error: 'Fournisseur non trouvé' });
+    }
+
+    const { name, contact, phone, email, address, notes, is_active } = req.body;
+
+    db.prepare(`
+      UPDATE restaurant_stock_suppliers
+      SET name = COALESCE(?, name),
+          contact = COALESCE(?, contact),
+          phone = COALESCE(?, phone),
+          email = COALESCE(?, email),
+          address = COALESCE(?, address),
+          notes = COALESCE(?, notes),
+          is_active = COALESCE(?, is_active),
+          updated_at = ?
+      WHERE id = ? AND restaurant_id = ?
+    `).run(name, contact, phone, email, address, notes, is_active, now, supplierId, restaurantId);
+
+    const supplier = db.prepare('SELECT * FROM restaurant_stock_suppliers WHERE id = ? AND restaurant_id = ?').get(supplierId, restaurantId);
+
+    recordCloudChange(db, restaurantId, 'stock_supplier', supplierId, 'update', supplier);
+
+    res.json({ success: true, data: supplier });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// DELETE /stock/suppliers/:id - Supprimer un fournisseur
+router.delete('/:restaurantId/stock/suppliers/:id', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+    const supplierId = req.params.id;
+
+    const existing = db.prepare('SELECT * FROM restaurant_stock_suppliers WHERE id = ? AND restaurant_id = ?')
+      .get(supplierId, restaurantId);
+
+    if (!existing) {
+      return res.status(404).json({ success: false, error: 'Fournisseur non trouvé' });
+    }
+
+    db.prepare('DELETE FROM restaurant_stock_suppliers WHERE id = ? AND restaurant_id = ?')
+      .run(supplierId, restaurantId);
+
+    recordCloudChange(db, restaurantId, 'stock_supplier', supplierId, 'delete', null);
+
+    res.json({ success: true });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }
@@ -711,11 +1386,35 @@ router.get('/:restaurantId/alerts', (req, res) => {
   }
 });
 
+// Support both PUT and PATCH for marking alerts as read
 router.put('/:restaurantId/alerts/:id/read', (req, res) => {
   try {
     const db = getDatabase();
     db.prepare('UPDATE restaurant_alerts SET is_read = 1, read_at = ? WHERE id = ? AND restaurant_id = ?')
       .run(Date.now(), req.params.id, req.params.restaurantId);
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.patch('/:restaurantId/alerts/:id/read', (req, res) => {
+  try {
+    const db = getDatabase();
+    db.prepare('UPDATE restaurant_alerts SET is_read = 1, read_at = ? WHERE id = ? AND restaurant_id = ?')
+      .run(Date.now(), req.params.id, req.params.restaurantId);
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// Mark all alerts as read
+router.patch('/:restaurantId/alerts/read-all', (req, res) => {
+  try {
+    const db = getDatabase();
+    db.prepare('UPDATE restaurant_alerts SET is_read = 1, read_at = ? WHERE restaurant_id = ? AND is_read = 0')
+      .run(Date.now(), req.params.restaurantId);
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
@@ -926,6 +1625,595 @@ router.get('/:restaurantId/staff-performance', (req, res) => {
       success: true,
       data: performance.filter(p => p.orderCount > 0 || p.totalTips > 0)
     });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// =====================================================
+// ROUTES STATS MANQUANTES POUR LE DASHBOARD
+// =====================================================
+
+// --- Stats Daily ---
+router.get('/:restaurantId/stats/daily', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayTimestamp = today.getTime();
+
+    // Commandes du jour
+    const todayOrders = db.prepare(`
+      SELECT
+        COUNT(*) as total_orders,
+        COUNT(CASE WHEN status IN ('served', 'completed') THEN 1 END) as served_orders,
+        COUNT(CASE WHEN status = 'cancelled' THEN 1 END) as cancelled_orders,
+        COALESCE(SUM(CASE WHEN status IN ('served', 'completed') THEN total_amount ELSE 0 END), 0) as served_revenue,
+        COALESCE(SUM(total_amount), 0) as total_revenue
+      FROM restaurant_orders
+      WHERE restaurant_id = ? AND created_at >= ?
+    `).get(restaurantId, todayTimestamp);
+
+    // Articles menu
+    const menuCount = db.prepare('SELECT COUNT(*) as count FROM restaurant_menu_items WHERE restaurant_id = ?').get(restaurantId);
+
+    // Utilisateurs
+    const userCount = db.prepare('SELECT COUNT(*) as count FROM restaurant_users WHERE restaurant_id = ?').get(restaurantId);
+
+    // Tables
+    const tableCount = db.prepare('SELECT COUNT(*) as count FROM restaurant_tables WHERE restaurant_id = ?').get(restaurantId);
+
+    res.json({
+      success: true,
+      data: {
+        today_orders: todayOrders?.total_orders || 0,
+        today_served_orders: todayOrders?.served_orders || 0,
+        today_cancelled_orders: todayOrders?.cancelled_orders || 0,
+        today_revenue: todayOrders?.served_revenue || 0,
+        total_menu_items: menuCount?.count || 0,
+        total_users: userCount?.count || 0,
+        total_tables: tableCount?.count || 0
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// --- Stats Dashboard (complet) ---
+router.get('/:restaurantId/stats/dashboard', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+
+    const now = new Date();
+    const todayStart = new Date(now);
+    todayStart.setHours(0, 0, 0, 0);
+
+    // Début de la semaine (lundi)
+    const weekStart = new Date(now);
+    const dayOfWeek = weekStart.getDay();
+    const diff = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+    weekStart.setDate(weekStart.getDate() - diff);
+    weekStart.setHours(0, 0, 0, 0);
+
+    // Début du mois
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    monthStart.setHours(0, 0, 0, 0);
+
+    // Stats aujourd'hui
+    const todayStats = db.prepare(`
+      SELECT
+        COUNT(*) as orders,
+        COUNT(CASE WHEN status IN ('served', 'completed') THEN 1 END) as served_orders,
+        COALESCE(SUM(total_amount), 0) as revenue,
+        COALESCE(SUM(CASE WHEN status IN ('served', 'completed') THEN total_amount ELSE 0 END), 0) as served_revenue
+      FROM restaurant_orders
+      WHERE restaurant_id = ? AND created_at >= ?
+    `).get(restaurantId, todayStart.getTime());
+
+    // Stats semaine
+    const weekStats = db.prepare(`
+      SELECT
+        COUNT(*) as orders,
+        COUNT(CASE WHEN status IN ('served', 'completed') THEN 1 END) as served_orders,
+        COALESCE(SUM(total_amount), 0) as revenue,
+        COALESCE(SUM(CASE WHEN status IN ('served', 'completed') THEN total_amount ELSE 0 END), 0) as served_revenue
+      FROM restaurant_orders
+      WHERE restaurant_id = ? AND created_at >= ?
+    `).get(restaurantId, weekStart.getTime());
+
+    // Stats mois
+    const monthStats = db.prepare(`
+      SELECT
+        COUNT(*) as orders,
+        COUNT(CASE WHEN status IN ('served', 'completed') THEN 1 END) as served_orders,
+        COALESCE(SUM(total_amount), 0) as revenue,
+        COALESCE(SUM(CASE WHEN status IN ('served', 'completed') THEN total_amount ELSE 0 END), 0) as served_revenue
+      FROM restaurant_orders
+      WHERE restaurant_id = ? AND created_at >= ?
+    `).get(restaurantId, monthStart.getTime());
+
+    // Appareils connectés
+    let devicesStats = { online: 0, total: 0 };
+    try {
+      const devices = db.prepare(`
+        SELECT
+          COUNT(*) as total,
+          COUNT(CASE WHEN is_online = 1 THEN 1 END) as online
+        FROM restaurant_connected_devices
+        WHERE restaurant_id = ?
+      `).get(restaurantId);
+      devicesStats = { online: devices?.online || 0, total: devices?.total || 0 };
+    } catch (e) {}
+
+    res.json({
+      success: true,
+      data: {
+        today: {
+          orders: todayStats?.orders || 0,
+          served_orders: todayStats?.served_orders || 0,
+          revenue: todayStats?.revenue || 0,
+          served_revenue: todayStats?.served_revenue || 0
+        },
+        week: {
+          orders: weekStats?.orders || 0,
+          served_orders: weekStats?.served_orders || 0,
+          revenue: weekStats?.revenue || 0,
+          served_revenue: weekStats?.served_revenue || 0
+        },
+        month: {
+          orders: monthStats?.orders || 0,
+          served_orders: monthStats?.served_orders || 0,
+          revenue: monthStats?.revenue || 0,
+          served_revenue: monthStats?.served_revenue || 0
+        },
+        devices: devicesStats
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// --- Payment Stats ---
+router.get('/:restaurantId/stats/payment-stats', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+    const { start, end } = req.query;
+
+    let whereClause = 'WHERE restaurant_id = ?';
+    const params = [restaurantId];
+
+    if (start) {
+      whereClause += ' AND created_at >= ?';
+      params.push(parseInt(start));
+    }
+    if (end) {
+      whereClause += ' AND created_at <= ?';
+      params.push(parseInt(end));
+    }
+
+    // Stats des paiements par méthode
+    const paymentStats = db.prepare(`
+      SELECT
+        COALESCE(payment_method_name, 'Autre') as payment_method,
+        COUNT(*) as count,
+        COALESCE(SUM(amount), 0) as total
+      FROM restaurant_order_payments
+      ${whereClause}
+      GROUP BY payment_method_name
+      ORDER BY total DESC
+    `).all(...params);
+
+    // Aussi récupérer les paiements de sessions de facturation
+    const sessionPaymentStats = db.prepare(`
+      SELECT
+        COALESCE(payment_method_name, 'Autre') as payment_method,
+        COUNT(*) as count,
+        COALESCE(SUM(amount), 0) as total
+      FROM restaurant_bill_session_payments
+      ${whereClause}
+      GROUP BY payment_method_name
+      ORDER BY total DESC
+    `).all(...params);
+
+    // Combiner les résultats
+    const combined = {};
+    [...paymentStats, ...sessionPaymentStats].forEach(stat => {
+      const method = stat.payment_method || 'Autre';
+      if (!combined[method]) {
+        combined[method] = { payment_method: method, count: 0, total: 0 };
+      }
+      combined[method].count += stat.count;
+      combined[method].total += stat.total;
+    });
+
+    res.json({
+      success: true,
+      data: Object.values(combined).sort((a, b) => b.total - a.total)
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// --- Order Type Stats ---
+router.get('/:restaurantId/stats/order-type-stats', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+    const { start, end } = req.query;
+
+    let whereClause = 'WHERE restaurant_id = ? AND status IN (\'served\', \'completed\')';
+    const params = [restaurantId];
+
+    if (start) {
+      whereClause += ' AND created_at >= ?';
+      params.push(parseInt(start));
+    }
+    if (end) {
+      whereClause += ' AND created_at <= ?';
+      params.push(parseInt(end));
+    }
+
+    const orderTypeStats = db.prepare(`
+      SELECT
+        COALESCE(order_type, 'dine_in') as order_type,
+        COUNT(*) as count,
+        COALESCE(SUM(total_amount), 0) as total
+      FROM restaurant_orders
+      ${whereClause}
+      GROUP BY order_type
+      ORDER BY total DESC
+    `).all(...params);
+
+    res.json({
+      success: true,
+      data: orderTypeStats
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// =====================================================
+// ROUTES CASH MANQUANTES
+// =====================================================
+
+// --- Cash Movements ---
+router.get('/:restaurantId/cash/movements', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+    const { start, end, type, limit = 100, offset = 0 } = req.query;
+
+    let whereClause = 'WHERE restaurant_id = ?';
+    const params = [restaurantId];
+
+    if (start) {
+      whereClause += ' AND created_at >= ?';
+      params.push(parseInt(start));
+    }
+    if (end) {
+      whereClause += ' AND created_at <= ?';
+      params.push(parseInt(end));
+    }
+    if (type) {
+      whereClause += ' AND type = ?';
+      params.push(type);
+    }
+
+    const movements = db.prepare(`
+      SELECT * FROM restaurant_cash_movements
+      ${whereClause}
+      ORDER BY created_at DESC
+      LIMIT ? OFFSET ?
+    `).all(...params, parseInt(limit), parseInt(offset));
+
+    res.json({ success: true, data: movements });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// POST /cash/movements - Créer un mouvement de caisse
+router.post('/:restaurantId/cash/movements', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+    const id = uuidv4();
+    const now = Date.now();
+    const { type, amount, description, reference, user_id, user_name } = req.body;
+
+    const validTypes = ['in', 'out', 'open', 'close', 'deposit', 'withdrawal', 'opening', 'closing', 'sale', 'expense', 'payment', 'income', 'revenue'];
+    if (!validTypes.includes(type)) {
+      return res.status(400).json({ success: false, error: `Type invalide. Valides: ${validTypes.join(', ')}` });
+    }
+
+    if (!amount || amount <= 0) {
+      return res.status(400).json({ success: false, error: 'Montant requis et doit être positif' });
+    }
+
+    db.prepare(`
+      INSERT INTO restaurant_cash_movements (id, restaurant_id, type, amount, description, reference, user_id, user_name, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, restaurantId, type, amount, description || '', reference || '', user_id || null, user_name || '', now);
+
+    const movement = db.prepare('SELECT * FROM restaurant_cash_movements WHERE id = ? AND restaurant_id = ?').get(id, restaurantId);
+
+    recordCloudChange(db, restaurantId, 'cash_movement', id, 'create', movement);
+
+    res.json({ success: true, data: movement });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// --- Cash Balance ---
+router.get('/:restaurantId/cash/balance', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+
+    // Calculer le solde depuis les mouvements
+    const balanceResult = db.prepare(`
+      SELECT
+        COALESCE(SUM(CASE WHEN type IN ('in', 'open', 'deposit', 'opening', 'sale', 'income', 'revenue') THEN amount ELSE 0 END), 0) as total_in,
+        COALESCE(SUM(CASE WHEN type IN ('out', 'close', 'withdrawal', 'closing', 'expense', 'payment') THEN amount ELSE 0 END), 0) as total_out
+      FROM restaurant_cash_movements
+      WHERE restaurant_id = ?
+    `).get(restaurantId);
+
+    const balance = (balanceResult?.total_in || 0) - (balanceResult?.total_out || 0);
+
+    res.json({
+      success: true,
+      data: {
+        balance,
+        total_in: balanceResult?.total_in || 0,
+        total_out: balanceResult?.total_out || 0
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// =====================================================
+// ROUTE ORDER-PAYMENTS MANQUANTE
+// =====================================================
+
+router.get('/:restaurantId/order-payments', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+    const { start, end, limit = 500, offset = 0 } = req.query;
+
+    let whereClause = 'WHERE restaurant_id = ?';
+    const params = [restaurantId];
+
+    if (start) {
+      whereClause += ' AND created_at >= ?';
+      params.push(parseInt(start));
+    }
+    if (end) {
+      whereClause += ' AND created_at <= ?';
+      params.push(parseInt(end));
+    }
+
+    const payments = db.prepare(`
+      SELECT * FROM restaurant_order_payments
+      ${whereClause}
+      ORDER BY created_at DESC
+      LIMIT ? OFFSET ?
+    `).all(...params, parseInt(limit), parseInt(offset));
+
+    res.json({ success: true, data: payments });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// =====================================================
+// ROUTE LICENSE/STATUS MANQUANTE
+// =====================================================
+
+router.get('/:restaurantId/license/status', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+
+    // Récupérer les infos de licence
+    const license = db.prepare(`
+      SELECT id, license_key, status, plan, max_devices, activation_date, expiration_date, last_sync
+      FROM licenses
+      WHERE restaurant_id = ? AND status = 'active'
+      LIMIT 1
+    `).get(restaurantId);
+
+    // Récupérer l'état de synchronisation
+    const syncState = db.prepare('SELECT * FROM sync_state WHERE restaurant_id = ?').get(restaurantId);
+
+    // Compter les changements en attente
+    let pendingChanges = 0;
+    try {
+      const pending = db.prepare(`
+        SELECT COUNT(*) as count FROM sync_changelog
+        WHERE restaurant_id = ? AND source = 'cloud' AND applied_to_local = 0
+      `).get(restaurantId);
+      pendingChanges = pending?.count || 0;
+    } catch (e) {}
+
+    res.json({
+      success: true,
+      data: {
+        licenseStatus: license?.status || 'unknown',
+        plan: license?.plan || 'basic',
+        maxDevices: license?.max_devices || 5,
+        expirationDate: license?.expiration_date,
+        lastLicenseSync: license?.last_sync,
+        syncState: syncState || { last_local_version: 0, last_cloud_version: 0 },
+        pendingCloudChanges: pendingChanges
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// =====================================================
+// ROUTES STATS ADDITIONNELLES
+// =====================================================
+
+// --- Finance Report ---
+router.get('/:restaurantId/stats/finance/report', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+    const { start, end } = req.query;
+
+    if (!start || !end) {
+      return res.status(400).json({ success: false, error: 'start et end requis' });
+    }
+
+    const startTs = parseInt(start);
+    const endTs = parseInt(end);
+
+    // Revenus des commandes
+    const orderRevenue = db.prepare(`
+      SELECT
+        COUNT(*) as count,
+        COALESCE(SUM(total_amount), 0) as total,
+        COALESCE(SUM(CASE WHEN status IN ('served', 'completed') THEN total_amount ELSE 0 END), 0) as confirmed
+      FROM restaurant_orders
+      WHERE restaurant_id = ? AND created_at >= ? AND created_at <= ?
+    `).get(restaurantId, startTs, endTs);
+
+    // Paiements
+    const payments = db.prepare(`
+      SELECT
+        payment_method,
+        COUNT(*) as count,
+        COALESCE(SUM(amount), 0) as total
+      FROM restaurant_order_payments
+      WHERE restaurant_id = ? AND created_at >= ? AND created_at <= ?
+      GROUP BY payment_method
+    `).all(restaurantId, startTs, endTs);
+
+    // Dépenses
+    const expenses = db.prepare(`
+      SELECT
+        COALESCE(category, 'Autre') as category,
+        COUNT(*) as count,
+        COALESCE(SUM(amount), 0) as total
+      FROM restaurant_expenses
+      WHERE restaurant_id = ? AND created_at >= ? AND created_at <= ?
+      GROUP BY category
+    `).all(restaurantId, startTs, endTs);
+
+    const totalExpenses = expenses.reduce((sum, e) => sum + e.total, 0);
+    const totalPayments = payments.reduce((sum, p) => sum + p.total, 0);
+
+    res.json({
+      success: true,
+      data: {
+        period: { start: startTs, end: endTs },
+        revenue: {
+          total: orderRevenue?.total || 0,
+          confirmed: orderRevenue?.confirmed || 0,
+          orderCount: orderRevenue?.count || 0
+        },
+        payments: {
+          total: totalPayments,
+          byMethod: payments
+        },
+        expenses: {
+          total: totalExpenses,
+          byCategory: expenses
+        },
+        profit: (orderRevenue?.confirmed || 0) - totalExpenses
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// --- Stats Staff Performance avec dates optionnelles ---
+router.get('/:restaurantId/stats/staff-performance', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+    const { start, end } = req.query;
+
+    let whereClause = 'WHERE restaurant_id = ? AND status != \'cancelled\'';
+    const params = [restaurantId];
+
+    if (start) {
+      whereClause += ' AND created_at >= ?';
+      params.push(parseInt(start));
+    }
+    if (end) {
+      whereClause += ' AND created_at <= ?';
+      params.push(parseInt(end));
+    }
+
+    const performance = db.prepare(`
+      SELECT
+        server_name,
+        server_id,
+        COUNT(*) as order_count,
+        COALESCE(SUM(total_amount), 0) as total_sales,
+        COALESCE(AVG(total_amount), 0) as average_order
+      FROM restaurant_orders
+      ${whereClause}
+      GROUP BY server_id, server_name
+      ORDER BY total_sales DESC
+    `).all(...params);
+
+    res.json({ success: true, data: performance });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// --- Top Items ---
+router.get('/:restaurantId/stats/top-items', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+    const { start, end, limit = 10 } = req.query;
+
+    let whereClause = 'WHERE oi.restaurant_id = ?';
+    const params = [restaurantId];
+
+    if (start) {
+      whereClause += ' AND o.created_at >= ?';
+      params.push(parseInt(start));
+    }
+    if (end) {
+      whereClause += ' AND o.created_at <= ?';
+      params.push(parseInt(end));
+    }
+
+    const topItems = db.prepare(`
+      SELECT
+        oi.name,
+        oi.menu_item_id,
+        SUM(oi.quantity) as total_quantity,
+        COALESCE(SUM(oi.quantity * oi.unit_price), 0) as total_revenue
+      FROM restaurant_order_items oi
+      JOIN restaurant_orders o ON oi.order_id = o.id AND oi.restaurant_id = o.restaurant_id
+      ${whereClause} AND o.status IN ('served', 'completed')
+      GROUP BY oi.menu_item_id, oi.name
+      ORDER BY total_quantity DESC
+      LIMIT ?
+    `).all(...params, parseInt(limit));
+
+    res.json({ success: true, data: topItems });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }

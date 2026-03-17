@@ -1,14 +1,119 @@
 /**
  * Service de gestion des WebSockets avec Socket.io
  * Gère la communication temps réel entre les tablettes
+ * VERSION SECURISEE avec authentification et support multi-restaurant
  */
+
+const { verifyToken } = require('../middleware/auth');
 
 class SocketService {
   constructor(io, databaseService) {
     this.io = io;
     this.db = databaseService;
-    this.connectedDevices = new Map(); // deviceId -> {socket, deviceType, deviceName}
+    this.connectedDevices = new Map(); // deviceId -> {socket, deviceType, deviceName, user, restaurantId}
+
+    // Rate limiting pour les événements WebSocket
+    this.eventCounts = new Map();
+    this.MAX_EVENTS_PER_MINUTE = 100;
+
+    // Obtenir le restaurant_id local (mode mono-restaurant)
+    this.localRestaurantId = this._getLocalRestaurantId();
+
+    // Configurer le middleware d'authentification Socket.io
+    this.setupAuthMiddleware();
     this.setupSocketHandlers();
+
+    // Nettoyer les compteurs d'événements toutes les minutes
+    setInterval(() => this.eventCounts.clear(), 60000);
+  }
+
+  /**
+   * Obtient le restaurant_id local depuis la configuration
+   */
+  _getLocalRestaurantId() {
+    try {
+      return this.db.getConfig('restaurant_id') || 'default';
+    } catch (e) {
+      return 'default';
+    }
+  }
+
+  /**
+   * Génère le nom de la room pour un restaurant
+   */
+  _getRestaurantRoom(restaurantId) {
+    return `restaurant:${restaurantId || this.localRestaurantId}`;
+  }
+
+  /**
+   * Émet un événement à tous les clients d'un restaurant spécifique
+   * @param {string} event - Nom de l'événement
+   * @param {any} data - Données à émettre
+   * @param {string} restaurantId - ID du restaurant (optionnel, utilise local par défaut)
+   */
+  emitToRestaurant(event, data, restaurantId = null) {
+    const room = this._getRestaurantRoom(restaurantId);
+    this.io.to(room).emit(event, data);
+  }
+
+  /**
+   * Émet un événement à tous les clients d'un restaurant sauf l'émetteur
+   * @param {Object} socket - Socket émetteur
+   * @param {string} event - Nom de l'événement
+   * @param {any} data - Données à émettre
+   */
+  broadcastToRestaurant(socket, event, data) {
+    const room = this._getRestaurantRoom(socket.restaurantId);
+    socket.to(room).emit(event, data);
+  }
+
+  /**
+   * Joint un socket à la room de son restaurant
+   */
+  _joinRestaurantRoom(socket, restaurantId = null) {
+    const room = this._getRestaurantRoom(restaurantId);
+    socket.join(room);
+    socket.restaurantId = restaurantId || this.localRestaurantId;
+    console.log(`📍 Socket ${socket.id} a rejoint la room ${room}`);
+  }
+
+  /**
+   * Configure le middleware d'authentification pour Socket.io
+   */
+  setupAuthMiddleware() {
+    this.io.use((socket, next) => {
+      const token = socket.handshake.auth?.token || socket.handshake.query?.token;
+
+      // L'authentification est optionnelle pour permettre la connexion initiale
+      // mais certaines actions nécessiteront une authentification
+      if (token) {
+        const decoded = verifyToken(token);
+        if (decoded) {
+          socket.user = decoded;
+          socket.authenticated = true;
+        } else {
+          // Token invalide mais on autorise quand même la connexion
+          // Les actions sensibles vérifieront l'authentification
+          socket.authenticated = false;
+        }
+      } else {
+        socket.authenticated = false;
+      }
+
+      next();
+    });
+  }
+
+  /**
+   * Vérifie le rate limiting pour un socket
+   */
+  checkRateLimit(socketId) {
+    const count = this.eventCounts.get(socketId) || 0;
+    if (count >= this.MAX_EVENTS_PER_MINUTE) {
+      return false;
+    }
+    this.eventCounts.set(socketId, count + 1);
+    return true;
   }
 
   /**
@@ -16,16 +121,28 @@ class SocketService {
    */
   setupSocketHandlers() {
     this.io.on('connection', (socket) => {
-      console.log(`🔌 Nouveau client connecté: ${socket.id}`);
+      const isAuth = socket.authenticated ? '(authentifié)' : '(non authentifié)';
+      console.log(`Nouveau client connecté: ${socket.id} ${isAuth}`);
 
       // Enregistrement d'un appareil
       socket.on('register_device', (data) => {
-        console.log(`📱 register_device reçu de ${socket.id}:`, JSON.stringify(data));
+        if (!this.checkRateLimit(socket.id)) {
+          socket.emit('error', { message: 'Trop de requêtes', code: 'RATE_LIMIT' });
+          return;
+        }
         this.handleRegisterDevice(socket, data);
       });
 
-      // Création de commande
+      // Création de commande (nécessite au moins un enregistrement)
       socket.on('create_order', (data) => {
+        if (!this.checkRateLimit(socket.id)) {
+          socket.emit('error', { message: 'Trop de requêtes', code: 'RATE_LIMIT' });
+          return;
+        }
+        if (!socket.deviceId) {
+          socket.emit('error', { message: 'Appareil non enregistré', code: 'NOT_REGISTERED' });
+          return;
+        }
         this.handleCreateOrder(socket, data);
       });
 
@@ -224,7 +341,7 @@ class SocketService {
   /**
    * Enregistre un appareil (tablette serveur, cuisine, admin)
    */
-  handleRegisterDevice(socket, { deviceId, deviceType, deviceName }) {
+  handleRegisterDevice(socket, { deviceId, deviceType, deviceName, restaurantId }) {
     try {
       // Valeur par défaut si deviceType n'est pas fourni
       // Types valides: 'server', 'kitchen', 'admin', 'stock_manager'
@@ -232,12 +349,19 @@ class SocketService {
       const type = validTypes.includes(deviceType) ? deviceType : 'server';
       const name = deviceName || `Device-${deviceId?.slice(0, 8) || 'unknown'}`;
 
-      console.log(`📱 Enregistrement appareil: ${name} (${type})`);
+      // Déterminer le restaurant_id (priorité: paramètre > user > local)
+      const effectiveRestaurantId = restaurantId || socket.user?.restaurant_id || this.localRestaurantId;
+
+      console.log(`📱 Enregistrement appareil: ${name} (${type}) - Restaurant: ${effectiveRestaurantId}`);
+
+      // Joindre la room du restaurant
+      this._joinRestaurantRoom(socket, effectiveRestaurantId);
 
       this.connectedDevices.set(deviceId, {
         socket,
         deviceType: type,
         deviceName: name,
+        restaurantId: effectiveRestaurantId,
         connectedAt: Date.now()
       });
 
@@ -259,14 +383,15 @@ class SocketService {
       socket.emit('device_registered', {
         success: true,
         deviceId,
+        restaurantId: effectiveRestaurantId,
         message: `Appareil ${name} enregistré avec succès`
       });
 
       // Envoyer la synchronisation complète
       this.sendFullSync(socket);
 
-      // Notifier les autres appareils
-      socket.broadcast.emit('device_connected', {
+      // Notifier les autres appareils du même restaurant
+      this.broadcastToRestaurant(socket, 'device_connected', {
         deviceId,
         deviceType: type,
         deviceName: name,
@@ -307,11 +432,11 @@ class SocketService {
         billSession
       });
 
-      // Broadcast à tous les autres clients (surtout la cuisine)
-      socket.broadcast.emit('order_created', createdOrder);
+      // Broadcast à tous les autres clients du restaurant (surtout la cuisine)
+      this.broadcastToRestaurant(socket, 'order_created', createdOrder);
 
-      // Broadcast la mise à jour de la session à tous les clients
-      this.io.emit('bill_session_updated', billSession);
+      // Broadcast la mise à jour de la session à tous les clients du restaurant
+      this.emitToRestaurant('bill_session_updated', billSession, socket.restaurantId);
 
       console.log(`✅ Commande ${createdOrder.id} créée et diffusée (session: ${billSession.id})`);
 
@@ -348,8 +473,8 @@ class SocketService {
         order: updatedOrder
       });
 
-      // Broadcast à tous les clients
-      this.io.emit('order_updated', updatedOrder);
+      // Broadcast à tous les clients du restaurant
+      this.emitToRestaurant('order_updated', updatedOrder, socket.restaurantId);
 
       console.log(`✅ Commande ${orderId} mise à jour vers ${status}`);
 
@@ -379,8 +504,8 @@ class SocketService {
         return;
       }
 
-      // Broadcast à tous les clients
-      this.io.emit('menu_updated', updatedItem);
+      // Broadcast à tous les clients du restaurant
+      this.emitToRestaurant('menu_updated', updatedItem, socket.restaurantId);
 
       console.log(`✅ Article menu ${itemId} mis à jour`);
 
@@ -402,8 +527,8 @@ class SocketService {
 
       const createdItem = this.db.createMenuItem(item);
 
-      // Broadcast à tous les clients
-      this.io.emit('menu_item_created', createdItem);
+      // Broadcast à tous les clients du restaurant
+      this.emitToRestaurant('menu_item_created', createdItem, socket.restaurantId);
 
       console.log(`✅ Article menu ${createdItem.id} créé`);
 
@@ -425,8 +550,8 @@ class SocketService {
 
       this.db.deleteMenuItem(itemId);
 
-      // Broadcast à tous les clients
-      this.io.emit('menu_item_deleted', { itemId });
+      // Broadcast à tous les clients du restaurant
+      this.emitToRestaurant('menu_item_deleted', { itemId }, socket.restaurantId);
 
       console.log(`✅ Article menu ${itemId} supprimé`);
 
@@ -448,8 +573,8 @@ class SocketService {
 
       const updatedTable = this.db.updateTableStatus(tableNumber, status);
 
-      // Broadcast à tous les clients
-      this.io.emit('table_updated', updatedTable);
+      // Broadcast à tous les clients du restaurant
+      this.emitToRestaurant('table_updated', updatedTable, socket.restaurantId);
 
       console.log(`✅ Table ${tableNumber} mise à jour`);
 
@@ -472,8 +597,8 @@ class SocketService {
       this.db.resetAllTables();
       const tables = this.db.getAllTables();
 
-      // Broadcast à tous les clients
-      this.io.emit('tables_reset', { tables });
+      // Broadcast à tous les clients du restaurant
+      this.emitToRestaurant('tables_reset', { tables }, socket.restaurantId);
 
       console.log(`✅ Toutes les tables réinitialisées`);
 
@@ -530,13 +655,13 @@ class SocketService {
         session
       });
 
-      // Broadcast à tous les clients
-      this.io.emit('bill_session_created', session);
+      // Broadcast à tous les clients du restaurant
+      this.emitToRestaurant('bill_session_created', session, socket.restaurantId);
 
       // Mettre à jour la table
       const table = this.db.getTableByNumber(tableName);
       if (table) {
-        this.io.emit('table_updated', table);
+        this.emitToRestaurant('table_updated', table, socket.restaurantId);
       }
 
       console.log(`✅ Session ${session.id} créée pour table ${tableName}`);
@@ -567,13 +692,13 @@ class SocketService {
         return;
       }
 
-      // Broadcast à tous les clients
-      this.io.emit('bill_session_closed', session);
+      // Broadcast à tous les clients du restaurant
+      this.emitToRestaurant('bill_session_closed', session, socket.restaurantId);
 
       // Mettre à jour la table
       const table = this.db.getTableByNumber(session.table_name);
       if (table) {
-        this.io.emit('table_updated', table);
+        this.emitToRestaurant('table_updated', table, socket.restaurantId);
       }
 
       console.log(`✅ Session ${sessionId} fermée`);
@@ -604,13 +729,13 @@ class SocketService {
         return;
       }
 
-      // Broadcast à tous les clients
-      this.io.emit('bill_session_paid', session);
+      // Broadcast à tous les clients du restaurant
+      this.emitToRestaurant('bill_session_paid', session, socket.restaurantId);
 
       // Mettre à jour la table
       const table = this.db.getTableByNumber(session.table_name);
       if (table) {
-        this.io.emit('table_updated', table);
+        this.emitToRestaurant('table_updated', table, socket.restaurantId);
       }
 
       console.log(`✅ Session ${sessionId} payée (${paidAmount || session.total_amount} GNF)`);
@@ -641,16 +766,16 @@ class SocketService {
         return;
       }
 
-      // Broadcast mise à jour
-      this.io.emit('bill_session_updated', session);
+      // Broadcast mise à jour au restaurant
+      this.emitToRestaurant('bill_session_updated', session, socket.restaurantId);
 
       // Si la session est maintenant payée
       if (session.status === 'paid') {
-        this.io.emit('bill_session_paid', session);
+        this.emitToRestaurant('bill_session_paid', session, socket.restaurantId);
 
         const table = this.db.getTableByNumber(session.table_name);
         if (table) {
-          this.io.emit('table_updated', table);
+          this.emitToRestaurant('table_updated', table, socket.restaurantId);
         }
       }
 
@@ -731,8 +856,9 @@ class SocketService {
   handleDisconnect(socket) {
     const deviceId = socket.deviceId;
     const deviceName = socket.deviceName || 'Inconnu';
+    const restaurantId = socket.restaurantId;
 
-    console.log(`🔌 Déconnexion client: ${deviceName} (${socket.id})`);
+    console.log(`🔌 Déconnexion client: ${deviceName} (${socket.id}) - Restaurant: ${restaurantId || 'N/A'}`);
 
     if (deviceId) {
       this.connectedDevices.delete(deviceId);
@@ -740,12 +866,14 @@ class SocketService {
       // Marquer l'appareil comme déconnecté dans la base de données
       this.db.markDeviceOffline(deviceId);
 
-      // Notifier les autres appareils
-      socket.broadcast.emit('device_disconnected', {
-        deviceId,
-        deviceName,
-        timestamp: Date.now()
-      });
+      // Notifier les autres appareils du même restaurant
+      if (restaurantId) {
+        this.broadcastToRestaurant(socket, 'device_disconnected', {
+          deviceId,
+          deviceName,
+          timestamp: Date.now()
+        });
+      }
     }
   }
 
@@ -770,7 +898,7 @@ class SocketService {
   handleCreateModifierGroup(socket, { group }) {
     try {
       const created = this.db.createModifierGroup(group);
-      this.io.emit('modifier_group_created', created);
+      this.emitToRestaurant('modifier_group_created', created, socket.restaurantId);
       socket.emit('modifier_group_created_confirmation', { success: true, group: created });
     } catch (error) {
       console.error('❌ Erreur création groupe modificateurs:', error);
@@ -784,7 +912,7 @@ class SocketService {
   handleUpdateModifierGroup(socket, { groupId, updates }) {
     try {
       const updated = this.db.updateModifierGroup(groupId, updates);
-      this.io.emit('modifier_group_updated', updated);
+      this.emitToRestaurant('modifier_group_updated', updated, socket.restaurantId);
     } catch (error) {
       console.error('❌ Erreur mise à jour groupe modificateurs:', error);
       socket.emit('error', { message: error.message });
@@ -797,7 +925,7 @@ class SocketService {
   handleDeleteModifierGroup(socket, { groupId }) {
     try {
       this.db.deleteModifierGroup(groupId);
-      this.io.emit('modifier_group_deleted', { groupId });
+      this.emitToRestaurant('modifier_group_deleted', { groupId }, socket.restaurantId);
     } catch (error) {
       console.error('❌ Erreur suppression groupe modificateurs:', error);
       socket.emit('error', { message: error.message });
@@ -810,7 +938,7 @@ class SocketService {
   handleCreateModifier(socket, { modifier }) {
     try {
       const created = this.db.createModifier(modifier);
-      this.io.emit('modifier_created', created);
+      this.emitToRestaurant('modifier_created', created, socket.restaurantId);
       socket.emit('modifier_created_confirmation', { success: true, modifier: created });
     } catch (error) {
       console.error('❌ Erreur création modificateur:', error);
@@ -824,7 +952,7 @@ class SocketService {
   handleUpdateModifier(socket, { modifierId, updates }) {
     try {
       const updated = this.db.updateModifier(modifierId, updates);
-      this.io.emit('modifier_updated', updated);
+      this.emitToRestaurant('modifier_updated', updated, socket.restaurantId);
     } catch (error) {
       console.error('❌ Erreur mise à jour modificateur:', error);
       socket.emit('error', { message: error.message });
@@ -837,7 +965,7 @@ class SocketService {
   handleDeleteModifier(socket, { modifierId }) {
     try {
       this.db.deleteModifier(modifierId);
-      this.io.emit('modifier_deleted', { modifierId });
+      this.emitToRestaurant('modifier_deleted', { modifierId }, socket.restaurantId);
     } catch (error) {
       console.error('❌ Erreur suppression modificateur:', error);
       socket.emit('error', { message: error.message });
@@ -851,7 +979,7 @@ class SocketService {
     try {
       this.db.addModifierGroupToMenuItem(menuItemId, modifierGroupId, sortOrder || 0);
       const item = this.db.getMenuItemWithModifiers(menuItemId);
-      this.io.emit('menu_item_modifiers_updated', item);
+      this.emitToRestaurant('menu_item_modifiers_updated', item, socket.restaurantId);
     } catch (error) {
       console.error('❌ Erreur liaison groupe modificateurs:', error);
       socket.emit('error', { message: error.message });
@@ -865,7 +993,7 @@ class SocketService {
     try {
       this.db.removeModifierGroupFromMenuItem(menuItemId, modifierGroupId);
       const item = this.db.getMenuItemWithModifiers(menuItemId);
-      this.io.emit('menu_item_modifiers_updated', item);
+      this.emitToRestaurant('menu_item_modifiers_updated', item, socket.restaurantId);
     } catch (error) {
       console.error('❌ Erreur déliaison groupe modificateurs:', error);
       socket.emit('error', { message: error.message });
@@ -881,11 +1009,11 @@ class SocketService {
     try {
       console.log(`📅 Nouvelle réservation pour ${reservation.customer_name}`);
       const created = this.db.createReservation(reservation);
-      this.io.emit('reservation_created', created);
+      this.emitToRestaurant('reservation_created', created, socket.restaurantId);
       socket.emit('reservation_created_confirmation', { success: true, reservation: created });
 
-      // Émettre notification sonore
-      this.io.emit('sound_notification', { event: 'new_reservation', data: created });
+      // Émettre notification sonore au restaurant
+      this.emitToRestaurant('sound_notification', { event: 'new_reservation', data: created }, socket.restaurantId);
     } catch (error) {
       console.error('❌ Erreur création réservation:', error);
       socket.emit('error', { message: error.message });
@@ -898,7 +1026,7 @@ class SocketService {
   handleUpdateReservation(socket, { reservationId, updates }) {
     try {
       const updated = this.db.updateReservation(reservationId, updates);
-      this.io.emit('reservation_updated', updated);
+      this.emitToRestaurant('reservation_updated', updated, socket.restaurantId);
     } catch (error) {
       console.error('❌ Erreur mise à jour réservation:', error);
       socket.emit('error', { message: error.message });
@@ -911,7 +1039,7 @@ class SocketService {
   handleCancelReservation(socket, { reservationId }) {
     try {
       const cancelled = this.db.cancelReservation(reservationId);
-      this.io.emit('reservation_cancelled', cancelled);
+      this.emitToRestaurant('reservation_cancelled', cancelled, socket.restaurantId);
     } catch (error) {
       console.error('❌ Erreur annulation réservation:', error);
       socket.emit('error', { message: error.message });
@@ -950,9 +1078,9 @@ class SocketService {
         ...takeawayInfo
       });
 
-      // Broadcast
-      this.io.emit('order_created', createdOrder);
-      this.io.emit('takeaway_order_created', takeaway);
+      // Broadcast au restaurant
+      this.emitToRestaurant('order_created', createdOrder, socket.restaurantId);
+      this.emitToRestaurant('takeaway_order_created', takeaway, socket.restaurantId);
 
       socket.emit('takeaway_order_created_confirmation', {
         success: true,
@@ -971,7 +1099,7 @@ class SocketService {
   handleUpdateTakeawayOrder(socket, { takeawayId, updates }) {
     try {
       const updated = this.db.updateTakeawayOrder(takeawayId, updates);
-      this.io.emit('takeaway_order_updated', updated);
+      this.emitToRestaurant('takeaway_order_updated', updated, socket.restaurantId);
     } catch (error) {
       console.error('❌ Erreur mise à jour commande à emporter:', error);
       socket.emit('error', { message: error.message });
@@ -1072,7 +1200,7 @@ class SocketService {
     try {
       console.log(`💵 Pourboire de ${tip.amount} GNF`);
       const created = this.db.createTip(tip);
-      this.io.emit('tip_added', created);
+      this.emitToRestaurant('tip_added', created, socket.restaurantId);
       socket.emit('tip_added_confirmation', { success: true, tip: created });
     } catch (error) {
       console.error('❌ Erreur ajout pourboire:', error);
@@ -1098,18 +1226,18 @@ class SocketService {
       const fromTable = session.table_name;
       const updatedSession = this.db.transferTable(billSessionId, toTable, transferredBy, reason);
 
-      // Notifier tous les clients
-      this.io.emit('table_transferred', {
+      // Notifier tous les clients du restaurant
+      this.emitToRestaurant('table_transferred', {
         session: updatedSession,
         fromTable,
         toTable
-      });
+      }, socket.restaurantId);
 
       // Mettre à jour les deux tables
       const oldTable = this.db.getTableByNumber(fromTable);
       const newTable = this.db.getTableByNumber(toTable);
-      if (oldTable) this.io.emit('table_updated', oldTable);
-      if (newTable) this.io.emit('table_updated', newTable);
+      if (oldTable) this.emitToRestaurant('table_updated', oldTable, socket.restaurantId);
+      if (newTable) this.emitToRestaurant('table_updated', newTable, socket.restaurantId);
 
       socket.emit('table_transfer_confirmation', {
         success: true,
@@ -1265,8 +1393,8 @@ class SocketService {
     try {
       console.log(`📦 Changement de stock: ${type}`);
 
-      // Broadcast à tous les clients (y compris l'émetteur pour confirmation)
-      this.io.emit('stock_updated', { type, data, timestamp: Date.now() });
+      // Broadcast à tous les clients du restaurant (y compris l'émetteur pour confirmation)
+      this.emitToRestaurant('stock_updated', { type, data, timestamp: Date.now() }, socket.restaurantId);
 
       console.log(`✅ Notification stock envoyée: ${type}`);
     } catch (error) {
@@ -1295,8 +1423,8 @@ class SocketService {
         console.log(`✅ Notification envoyée à l'appareil ${deviceId}`);
       }
 
-      // Notifier tous les admins
-      this.io.emit('device_list_updated', { timestamp: Date.now() });
+      // Notifier tous les admins du restaurant
+      this.emitToRestaurant('device_list_updated', { timestamp: Date.now() }, socket.restaurantId);
 
     } catch (error) {
       console.error('❌ Erreur notification changement type:', error);

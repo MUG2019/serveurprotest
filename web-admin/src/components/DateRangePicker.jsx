@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Calendar, ChevronDown, X } from 'lucide-react';
+import { Calendar, ChevronDown } from 'lucide-react';
+import DatePickerModal, { DateRangePickerModal } from './DatePickerModal';
 
 const FILTER_OPTIONS = [
   { key: 'today', label: "Aujourd'hui" },
@@ -79,8 +80,6 @@ export default function DateRangePicker({
   className = ''
 }) {
   const [showCustomModal, setShowCustomModal] = useState(false);
-  const [customStart, setCustomStart] = useState('');
-  const [customEnd, setCustomEnd] = useState('');
 
   const filteredOptions = showCustom ? options : options.filter(o => o.key !== 'custom');
 
@@ -92,21 +91,29 @@ export default function DateRangePicker({
     }
   };
 
-  const handleCustomApply = () => {
-    if (customStart && customEnd) {
-      onChange({
-        filter: 'custom',
-        customStart,
-        customEnd
-      });
-      setShowCustomModal(false);
-    }
+  const handleCustomApply = ({ start, end }) => {
+    // Convert Date objects to ISO strings for storage
+    const startStr = start.toISOString().split('T')[0];
+    const endStr = end.toISOString().split('T')[0];
+
+    onChange({
+      filter: 'custom',
+      customStart: startStr,
+      customEnd: endStr
+    });
+    setShowCustomModal(false);
   };
 
   const formatCustomRange = () => {
     if (value.filter === 'custom' && value.customStart && value.customEnd) {
-      const start = new Date(value.customStart).toLocaleDateString('fr-FR');
-      const end = new Date(value.customEnd).toLocaleDateString('fr-FR');
+      const start = new Date(value.customStart).toLocaleDateString('fr-FR', {
+        day: '2-digit',
+        month: 'short'
+      });
+      const end = new Date(value.customEnd).toLocaleDateString('fr-FR', {
+        day: '2-digit',
+        month: 'short'
+      });
       return `${start} - ${end}`;
     }
     return null;
@@ -119,16 +126,21 @@ export default function DateRangePicker({
           <button
             key={f.key}
             onClick={() => handleFilterChange(f.key)}
-            className={`px-4 py-2 text-sm rounded-full whitespace-nowrap transition-colors ${
+            className={`px-4 py-2 text-sm rounded-full whitespace-nowrap transition-all duration-200 active:scale-95 ${
               value.filter === f.key
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
                 : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
             }`}
           >
             {f.key === 'custom' && value.filter === 'custom' ? (
-              <span className="flex items-center gap-1">
-                <Calendar className="w-3 h-3" />
+              <span className="flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5" />
                 {formatCustomRange() || 'Personnalisé'}
+              </span>
+            ) : f.key === 'custom' ? (
+              <span className="flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5" />
+                {f.label}
               </span>
             ) : (
               f.label
@@ -137,64 +149,75 @@ export default function DateRangePicker({
         ))}
       </div>
 
-      {/* Custom date modal */}
-      {showCustomModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-xl p-6 w-full max-w-md mx-4">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-gray-900">Période personnalisée</h3>
-              <button
-                onClick={() => setShowCustomModal(false)}
-                className="text-gray-400 hover:text-gray-600"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      {/* Custom date range modal */}
+      <DateRangePickerModal
+        isOpen={showCustomModal}
+        onClose={() => setShowCustomModal(false)}
+        onSelect={handleCustomApply}
+        startValue={value.customStart ? new Date(value.customStart) : new Date()}
+        endValue={value.customEnd ? new Date(value.customEnd) : new Date()}
+        title="Période personnalisée"
+      />
+    </div>
+  );
+}
 
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Date de début
-                </label>
-                <input
-                  type="date"
-                  value={customStart}
-                  onChange={(e) => setCustomStart(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                />
-              </div>
+/**
+ * Composant simplifié pour sélection de date unique avec modal
+ */
+export function DateInput({
+  value,
+  onChange,
+  label,
+  placeholder = 'Sélectionner une date',
+  minDate,
+  maxDate,
+  className = ''
+}) {
+  const [showPicker, setShowPicker] = useState(false);
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Date de fin
-                </label>
-                <input
-                  type="date"
-                  value={customEnd}
-                  onChange={(e) => setCustomEnd(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                />
-              </div>
-            </div>
+  const formatDate = (date) => {
+    if (!date) return placeholder;
+    const d = new Date(date);
+    return d.toLocaleDateString('fr-FR', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric'
+    });
+  };
 
-            <div className="flex gap-3 mt-6">
-              <button
-                onClick={() => setShowCustomModal(false)}
-                className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
-              >
-                Annuler
-              </button>
-              <button
-                onClick={handleCustomApply}
-                disabled={!customStart || !customEnd}
-                className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Appliquer
-              </button>
-            </div>
-          </div>
-        </div>
+  const handleSelect = (date) => {
+    onChange(date);
+    setShowPicker(false);
+  };
+
+  return (
+    <div className={className}>
+      {label && (
+        <label className="block text-sm font-medium text-gray-700 mb-1">
+          {label}
+        </label>
       )}
+      <button
+        type="button"
+        onClick={() => setShowPicker(true)}
+        className="w-full flex items-center gap-3 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-left hover:bg-gray-100 hover:border-gray-300 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+      >
+        <Calendar className="w-5 h-5 text-indigo-500 flex-shrink-0" />
+        <span className={`flex-1 ${value ? 'text-gray-900' : 'text-gray-400'}`}>
+          {formatDate(value)}
+        </span>
+        <ChevronDown className="w-4 h-4 text-gray-400" />
+      </button>
+
+      <DatePickerModal
+        isOpen={showPicker}
+        onClose={() => setShowPicker(false)}
+        onSelect={handleSelect}
+        value={value}
+        minDate={minDate}
+        maxDate={maxDate}
+      />
     </div>
   );
 }

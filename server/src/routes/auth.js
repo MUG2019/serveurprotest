@@ -9,8 +9,14 @@
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
+const {
+  setRefreshTokenCookie,
+  setCsrfTokenCookie,
+  clearAuthCookies,
+  getRefreshTokenFromCookie
+} = require('../utils/cookieHelper');
 
-module.exports = function(db, { generateToken, authenticate, loginLimiter }) {
+module.exports = function(db, { generateToken, generateTokenPair, authenticate, authenticateRefresh, revokeToken, loginLimiter }) {
 
   /**
    * @swagger
@@ -60,8 +66,20 @@ module.exports = function(db, { generateToken, authenticate, loginLimiter }) {
       // Ne pas retourner le hash du mot de passe
       const { password_hash, ...userData } = user;
 
-      // Générer le token JWT
-      const token = generateToken(userData);
+      // Générer la paire de tokens (access + refresh)
+      const tokens = generateTokenPair ? generateTokenPair(userData) : {
+        accessToken: generateToken(userData),
+        refreshToken: null,
+        expiresIn: process.env.JWT_EXPIRES_IN || '24h'
+      };
+
+      // Définir le refresh token dans un cookie httpOnly (plus sécurisé)
+      if (tokens.refreshToken) {
+        setRefreshTokenCookie(res, tokens.refreshToken);
+      }
+
+      // Générer un token CSRF pour les requêtes futures
+      const csrfToken = setCsrfTokenCookie(res);
 
       // Audit log
       try {
@@ -79,8 +97,10 @@ module.exports = function(db, { generateToken, authenticate, loginLimiter }) {
         success: true,
         data: {
           user: userData,
-          token,
-          expiresIn: process.env.JWT_EXPIRES_IN || '7d'
+          token: tokens.accessToken, // Maintenir la compatibilité
+          accessToken: tokens.accessToken,
+          expiresIn: tokens.expiresIn,
+          csrfToken // Le client doit envoyer ce token dans le header X-CSRF-Token
         }
       });
     } catch (error) {
@@ -133,39 +153,152 @@ module.exports = function(db, { generateToken, authenticate, loginLimiter }) {
    *   post:
    *     summary: Rafraîchir le token JWT
    *     tags: [Auth]
-   *     security:
-   *       - bearerAuth: []
+   *     description: |
+   *       Peut utiliser soit le cookie httpOnly (recommandé),
+   *       soit le body { refreshToken } pour compatibilité mobile
+   *     requestBody:
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             properties:
+   *               refreshToken:
+   *                 type: string
+   *                 description: Refresh token (optionnel si cookie présent)
    *     responses:
    *       200:
    *         description: Nouveau token généré
-   *         content:
-   *           application/json:
-   *             schema:
-   *               $ref: '#/components/schemas/LoginResponse'
    *       401:
    *         description: Token invalide ou utilisateur désactivé
    */
-  router.post('/refresh', authenticate, (req, res) => {
+  router.post('/refresh', (req, res) => {
     try {
-      const user = db.getUserById(req.user.id);
+      // Essayer d'obtenir le refresh token depuis le cookie d'abord, puis du body
+      const refreshToken = getRefreshTokenFromCookie(req) || req.body.refreshToken;
+
+      if (!refreshToken) {
+        return res.status(401).json({
+          success: false,
+          error: 'Refresh token requis',
+          code: 'NO_REFRESH_TOKEN'
+        });
+      }
+
+      // Vérifier le refresh token avec la fonction dédiée
+      const { verifyToken } = require('../middleware/auth');
+      const decoded = verifyToken(refreshToken);
+
+      if (!decoded) {
+        clearAuthCookies(res);
+        return res.status(401).json({
+          success: false,
+          error: 'Refresh token invalide ou expiré',
+          code: 'INVALID_REFRESH_TOKEN'
+        });
+      }
+
+      if (decoded.type !== 'refresh') {
+        return res.status(401).json({
+          success: false,
+          error: 'Token fourni n\'est pas un refresh token',
+          code: 'WRONG_TOKEN_TYPE'
+        });
+      }
+
+      // Récupérer l'utilisateur frais de la DB
+      const user = db.getUserById(decoded.id);
 
       if (!user || !user.is_active) {
-        return res.status(401).json({ success: false, error: 'Utilisateur invalide ou désactivé' });
+        clearAuthCookies(res);
+        return res.status(401).json({
+          success: false,
+          error: 'Utilisateur invalide ou désactivé',
+          code: 'USER_INVALID'
+        });
       }
 
       const { password_hash, ...userData } = user;
-      const token = generateToken(userData);
+
+      // Générer une nouvelle paire de tokens
+      const tokens = generateTokenPair ? generateTokenPair(userData) : {
+        accessToken: generateToken(userData),
+        refreshToken: null,
+        expiresIn: process.env.JWT_EXPIRES_IN || '24h'
+      };
+
+      // Rotation du refresh token (sécurité renforcée)
+      if (tokens.refreshToken) {
+        // Révoquer l'ancien refresh token
+        if (revokeToken) {
+          revokeToken(refreshToken, { reason: 'token_rotation' });
+        }
+        setRefreshTokenCookie(res, tokens.refreshToken);
+      }
+
+      // Nouveau token CSRF
+      const csrfToken = setCsrfTokenCookie(res);
 
       res.json({
         success: true,
         data: {
           user: userData,
-          token,
-          expiresIn: process.env.JWT_EXPIRES_IN || '7d'
+          token: tokens.accessToken,
+          accessToken: tokens.accessToken,
+          expiresIn: tokens.expiresIn,
+          csrfToken
         }
       });
     } catch (error) {
       console.error('Erreur lors du refresh token:', error);
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  /**
+   * @swagger
+   * /api/auth/logout:
+   *   post:
+   *     summary: Déconnexion
+   *     tags: [Auth]
+   *     security:
+   *       - bearerAuth: []
+   *     responses:
+   *       200:
+   *         description: Déconnexion réussie
+   */
+  router.post('/logout', authenticate, (req, res) => {
+    try {
+      // Révoquer le token actuel
+      if (revokeToken && req.token) {
+        revokeToken(req.token, { reason: 'logout', revokedBy: req.user.id });
+      }
+
+      // Révoquer le refresh token du cookie
+      const refreshToken = getRefreshTokenFromCookie(req);
+      if (revokeToken && refreshToken) {
+        revokeToken(refreshToken, { reason: 'logout', revokedBy: req.user.id });
+      }
+
+      // Supprimer les cookies
+      clearAuthCookies(res);
+
+      // Audit log
+      try {
+        db.createAuditLog({
+          user_id: req.user.id,
+          action: 'logout',
+          entity_type: 'user',
+          entity_id: req.user.id,
+          ip_address: req.ip
+        });
+      } catch (e) { /* ignore audit errors */ }
+
+      res.json({
+        success: true,
+        message: 'Déconnexion réussie'
+      });
+    } catch (error) {
+      console.error('Erreur lors de la déconnexion:', error);
       res.status(500).json({ success: false, error: error.message });
     }
   });

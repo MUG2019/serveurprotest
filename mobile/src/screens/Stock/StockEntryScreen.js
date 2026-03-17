@@ -18,7 +18,7 @@ import {
   Switch,
   StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { Icon, Button, Card, Badge, Input, DatePicker } from '../../components/ui';
@@ -30,8 +30,9 @@ import typography from '../../theme/typography';
 import { spacing, borderRadius, shadows } from '../../theme/spacing';
 import { getServerUrl, fetchFromServer } from '../../utils/api';
 
-const StockEntryScreen = ({ navigation }) => {
+const StockEntryScreen = ({ navigation, route }) => {
   const currency = useCurrency();
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [ingredients, setIngredients] = useState([]);
@@ -42,10 +43,51 @@ const StockEntryScreen = ({ navigation }) => {
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
   const [paid, setPaid] = useState(true);
+  const [prefillApplied, setPrefillApplied] = useState(false);
+
+  // Récupérer les données pré-remplies depuis la navigation
+  const prefill = route?.params?.prefill;
 
   useEffect(() => {
     loadIngredients();
   }, []);
+
+  // Appliquer le pré-remplissage après le chargement des ingrédients
+  useEffect(() => {
+    if (prefill && !prefillApplied && ingredients.length > 0) {
+      // Pré-remplir le fournisseur si disponible
+      if (prefill.supplier) {
+        setSupplier(prefill.supplier);
+      }
+
+      // Trouver l'ingrédient et l'ajouter aux entrées
+      const ingredient = ingredients.find(i => i.id === prefill.ingredient_id);
+      if (ingredient) {
+        setEntries([{
+          ingredient_id: ingredient.id,
+          ingredient_name: ingredient.name,
+          unit: prefill.unit || ingredient.unit,
+          quantity: String(prefill.quantity || ''),
+          unit_price: String(ingredient.cost_per_unit || ingredient.unit_price || 0),
+          batch_number: '',
+          expiry_date: '',
+        }]);
+      } else if (prefill.ingredient_name) {
+        // Si l'ingrédient n'est pas trouvé par ID, créer une entrée avec les données disponibles
+        setEntries([{
+          ingredient_id: prefill.ingredient_id,
+          ingredient_name: prefill.ingredient_name,
+          unit: prefill.unit || 'unité',
+          quantity: String(prefill.quantity || ''),
+          unit_price: '0',
+          batch_number: '',
+          expiry_date: '',
+        }]);
+      }
+
+      setPrefillApplied(true);
+    }
+  }, [prefill, prefillApplied, ingredients]);
 
   const loadIngredients = async () => {
     try {
@@ -322,7 +364,7 @@ const StockEntryScreen = ({ navigation }) => {
         <ScrollView
           ref={scrollViewRef}
           style={styles.content}
-          contentContainerStyle={styles.contentContainer}
+          contentContainerStyle={[styles.contentContainer, { paddingBottom: spacing.lg + insets.bottom }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={true}
         >

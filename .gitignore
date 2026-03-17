@@ -7,17 +7,30 @@ build/
 release/
 out/
 
-# Environment & secrets
+# Environment & secrets - CRITIQUE: ne jamais committer ces fichiers!
 .env
-.env.local
-.env.production
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
 *.pem
 *.key
+secrets/
+credentials/
 
 # Database files
 *.db
 *.db-shm
 *.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Backups (contiennent des données sensibles)
+backups/
+*.backup
+*.bak
 
 # Logs
 logs/

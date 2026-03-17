@@ -5,7 +5,7 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, RefreshControl, ScrollView, StatusBar, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ScrollView, StatusBar, TouchableOpacity } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
@@ -20,7 +20,7 @@ import colors from '../../theme/colors';
 import typography from '../../theme/typography';
 import { spacing, borderRadius, shadows } from '../../theme/spacing';
 import { ORDER_STATUS } from '../../utils/constants';
-import { isSmallScreen, screenWidth } from '../../utils/responsive';
+import { isSmallScreen, isCompactHeader, screenWidth } from '../../utils/responsive';
 import { getServerUrl, fetchFromServer } from '../../utils/api';
 
 const ALERT_INTERVAL_MS = 15000; // 15 secondes
@@ -29,7 +29,6 @@ const KitchenDashboardScreen = ({ navigation, onLogout, currentUser }) => {
   const insets = useSafeAreaInsets();
   const [orders, setOrders] = useState([]);
   const [connected, setConnected] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [newOrdersCount, setNewOrdersCount] = useState(0);
   const scrollViewRef = useRef(null);
   const alertIntervalRef = useRef(null);
@@ -48,11 +47,13 @@ const KitchenDashboardScreen = ({ navigation, onLogout, currentUser }) => {
     loadOrders();
     setupListeners();
 
-    // Actualiser toutes les 10 secondes
-    const interval = setInterval(loadOrders, 10000);
+    // PAS de polling automatique - on utilise uniquement les WebSockets
+    // Le rafraîchissement se fait via:
+    // 1. WebSocket events (order_created, order_updated, etc.)
+    // 2. Pull to refresh manuel
+    // 3. Bouton de rafraîchissement
 
     return () => {
-      clearInterval(interval);
       if (alertIntervalRef.current) {
         clearInterval(alertIntervalRef.current);
       }
@@ -168,8 +169,11 @@ const KitchenDashboardScreen = ({ navigation, onLogout, currentUser }) => {
   };
 
   const handleOrderCreated = async (order) => {
-    // Ajouter la commande à la liste
-    setOrders(prev => [order, ...prev]);
+    console.log('🍳🔥 CUISINE: Nouvelle commande reçue!', order.id);
+    console.log('🍳🔥 Table:', order.table_name);
+
+    // Ajouter la commande à la fin de la liste (FIFO - première arrivée, première servie)
+    setOrders(prev => [...prev, order]);
 
     // Notification sonore et visuelle
     await NotificationService.notifyNewOrder(order);
@@ -180,7 +184,7 @@ const KitchenDashboardScreen = ({ navigation, onLogout, currentUser }) => {
     Toast.show({
       type: 'info',
       text1: '🍽️ Nouvelle commande',
-      text2: `Table ${order.table_number}`,
+      text2: order.table_name || order.table_number || 'Nouvelle table',
       visibilityTime: 5000,
     });
 
@@ -189,8 +193,25 @@ const KitchenDashboardScreen = ({ navigation, onLogout, currentUser }) => {
   };
 
   const handleOrderUpdated = (order) => {
-    // Recharger les commandes depuis le serveur pour avoir les données à jour
-    loadOrders();
+    // Mettre à jour localement au lieu de recharger toute la liste
+    // Cela évite d'interrompre le scroll de l'utilisateur
+    setOrders(prev => {
+      const index = prev.findIndex(o => o.id === order.id);
+      if (index >= 0) {
+        // Commande existante - la mettre à jour
+        const updated = [...prev];
+        updated[index] = { ...updated[index], ...order };
+
+        // Si la commande est servie ou annulée, la retirer de la liste
+        if (order.status === 'served' || order.status === 'cancelled') {
+          return updated.filter(o => o.id !== order.id);
+        }
+        return updated;
+      } else {
+        // Nouvelle commande - l'ajouter au début
+        return [order, ...prev];
+      }
+    });
   };
 
   const handleOrderCancelled = (order) => {
@@ -208,10 +229,11 @@ const KitchenDashboardScreen = ({ navigation, onLogout, currentUser }) => {
     if (session && session.orders) {
       const paidOrderIds = session.orders.map(o => o.id);
       setOrders(prev => prev.filter(o => !paidOrderIds.includes(o.id)));
-    } else {
-      // Recharger toutes les commandes pour être sûr
-      loadOrders();
+    } else if (session && session.id) {
+      // Retirer les commandes de cette session par bill_session_id
+      setOrders(prev => prev.filter(o => o.bill_session_id !== session.id));
     }
+    // Ne pas recharger toute la liste pour éviter d'interrompre le scroll
   };
 
   const handleStatusChange = async (orderId, newStatus) => {
@@ -264,16 +286,17 @@ const KitchenDashboardScreen = ({ navigation, onLogout, currentUser }) => {
     }
   };
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await loadOrders();
-    setRefreshing(false);
+  // Trier les commandes par date de création (plus anciennes en premier = FIFO)
+  const sortByCreatedAt = (a, b) => {
+    const dateA = new Date(a.created_at).getTime();
+    const dateB = new Date(b.created_at).getTime();
+    return dateA - dateB; // Ascending: oldest first
   };
 
-  // Grouper les commandes par statut
-  const newOrders = orders.filter(o => o.status === ORDER_STATUS.NEW);
-  const preparingOrders = orders.filter(o => o.status === ORDER_STATUS.PREPARING);
-  const readyOrders = orders.filter(o => o.status === ORDER_STATUS.READY);
+  // Grouper les commandes par statut et trier chaque groupe
+  const newOrders = orders.filter(o => o.status === ORDER_STATUS.NEW).sort(sortByCreatedAt);
+  const preparingOrders = orders.filter(o => o.status === ORDER_STATUS.PREPARING).sort(sortByCreatedAt);
+  const readyOrders = orders.filter(o => o.status === ORDER_STATUS.READY).sort(sortByCreatedAt);
 
   const renderColumn = (title, icon, data, statusColor) => (
     <View style={styles.column}>
@@ -313,41 +336,36 @@ const KitchenDashboardScreen = ({ navigation, onLogout, currentUser }) => {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <View style={styles.titleRow}>
-            <Icon name="utensils" size={isSmallScreen ? 20 : 24} color={colors.accent} />
+            <Icon name="utensils" size={isCompactHeader ? 20 : 24} color={colors.accent} />
             <Text style={styles.title}>Cuisine</Text>
+            {newOrdersCount > 0 && (
+              <Badge variant="error" size="sm" icon="bell">
+                {newOrdersCount}
+              </Badge>
+            )}
           </View>
-          <Text style={styles.subtitle}>Tableau de bord des commandes</Text>
+          {!isCompactHeader && (
+            <Text style={styles.subtitle}>Tableau de bord des commandes</Text>
+          )}
         </View>
         <View style={styles.headerRight}>
-          {newOrdersCount > 0 && (
-            <Badge variant="error" size="sm" icon="bell">
-              {newOrdersCount} nouvelle{newOrdersCount > 1 ? 's' : ''}
-            </Badge>
-          )}
+          <ConnectionIndicator connected={connected} compact={isCompactHeader} />
           <TouchableOpacity
             style={styles.profileButton}
             onPress={() => navigation.navigate('Profile')}
           >
             <Icon name="user" size={18} color={colors.accent} />
           </TouchableOpacity>
-          <LogoutButton onLogout={onLogout} />
-          <ConnectionIndicator connected={connected} />
+          <LogoutButton onLogout={onLogout} compact={isCompactHeader} />
         </View>
       </View>
 
-      {/* Vue Kanban */}
+      {/* Vue Kanban - Sans pull-to-refresh pour éviter les interruptions de scroll */}
       <ScrollView
         ref={scrollViewRef}
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.kanban}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.accent}
-          />
-        }
       >
         {renderColumn('NOUVELLES', 'alertCircle', newOrders, colors.statusNew)}
         {renderColumn('EN PREPARATION', 'clock', preparingOrders, colors.statusPreparing)}
@@ -388,8 +406,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: isSmallScreen ? spacing.sm : spacing.lg,
-    paddingVertical: isSmallScreen ? spacing.sm : spacing.md,
+    paddingHorizontal: isCompactHeader ? spacing.md : spacing.lg,
+    paddingVertical: isCompactHeader ? spacing.sm : spacing.md,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
@@ -397,6 +415,7 @@ const styles = StyleSheet.create({
   },
   headerLeft: {
     flex: 1,
+    marginRight: spacing.sm,
   },
   titleRow: {
     flexDirection: 'row',
@@ -405,24 +424,25 @@ const styles = StyleSheet.create({
   },
   title: {
     ...typography.h4,
-    fontSize: isSmallScreen ? 18 : typography.h4.fontSize,
+    fontSize: isCompactHeader ? 17 : typography.h4.fontSize,
     color: colors.textPrimary,
+    fontWeight: '700',
   },
   subtitle: {
     ...typography.caption,
     color: colors.textSecondary,
     marginTop: spacing.xs,
-    marginLeft: isSmallScreen ? 28 : 32,
+    marginLeft: 32,
   },
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: isSmallScreen ? spacing.xs : spacing.sm,
+    gap: spacing.sm,
   },
   profileButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 8,
     backgroundColor: colors.accentBg,
     alignItems: 'center',
     justifyContent: 'center',

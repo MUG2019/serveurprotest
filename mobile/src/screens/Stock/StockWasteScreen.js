@@ -16,9 +16,10 @@ import {
   TextInput,
   Alert,
   ScrollView,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Picker } from '@react-native-picker/picker';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import SocketService from '../../services/SocketService';
@@ -32,13 +33,13 @@ import { spacing, borderRadius, shadows } from '../../theme/spacing';
 import { fetchFromServer } from '../../utils/api';
 import { exportToCSV, EXPORT_COLUMNS } from '../../utils/export';
 
-const StockWasteScreen = ({ navigation, onLogout, currentUser }) => {
+const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
   const currency = useCurrency();
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [connected, setConnected] = useState(false);
   const [wasteList, setWasteList] = useState([]);
-  const [wasteReasons, setWasteReasons] = useState([]);
   const [ingredients, setIngredients] = useState([]);
   const [stats, setStats] = useState(null);
   const [modalVisible, setModalVisible] = useState(false);
@@ -46,27 +47,30 @@ const StockWasteScreen = ({ navigation, onLogout, currentUser }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [formData, setFormData] = useState({
     ingredient_id: '',
-    waste_reason_id: '',
+    reason: '',
     quantity: '',
     batch_number: '',
     notes: '',
   });
   const [saving, setSaving] = useState(false);
+  const [prefillApplied, setPrefillApplied] = useState(false);
+  const [ingredientPickerVisible, setIngredientPickerVisible] = useState(false);
 
-  // Add reason modal
-  const [showAddReasonModal, setShowAddReasonModal] = useState(false);
-  const [newReasonName, setNewReasonName] = useState('');
-  const [newReasonDescription, setNewReasonDescription] = useState('');
-  const [savingReason, setSavingReason] = useState(false);
-
-  // Rejection modal (admin)
-  const [showRejectModal, setShowRejectModal] = useState(false);
-  const [rejectWasteId, setRejectWasteId] = useState(null);
-  const [rejectionReason, setRejectionReason] = useState('');
-  const [processingAction, setProcessingAction] = useState(false);
-
-  // Check if current user is admin
-  const isAdmin = currentUser?.role === 'admin';
+  // Gérer le prefill depuis la page des expirations
+  useEffect(() => {
+    if (route?.params?.prefill && !prefillApplied && ingredients.length > 0) {
+      const { ingredient_id, batch_number, quantity } = route.params.prefill;
+      setFormData(prev => ({
+        ...prev,
+        ingredient_id: ingredient_id || '',
+        batch_number: batch_number || '',
+        quantity: quantity ? String(quantity) : '',
+        reason: 'Périmé', // Raison par défaut pour les expirations
+      }));
+      setModalVisible(true);
+      setPrefillApplied(true);
+    }
+  }, [route?.params?.prefill, prefillApplied, ingredients]);
 
   useEffect(() => {
     loadData();
@@ -97,20 +101,17 @@ const StockWasteScreen = ({ navigation, onLogout, currentUser }) => {
 
   const loadData = async () => {
     try {
-      const [wasteRes, reasonsRes, ingredientsRes, statsRes] = await Promise.all([
+      const [wasteRes, ingredientsRes, statsRes] = await Promise.all([
         fetchFromServer('/api/stock/waste?limit=100'),
-        fetchFromServer('/api/stock/waste-reasons'),
         fetchFromServer('/api/stock/ingredients'),
         fetchFromServer('/api/stock/waste/stats'),
       ]);
 
       const wasteData = await wasteRes.json();
-      const reasonsData = await reasonsRes.json();
       const ingredientsData = await ingredientsRes.json();
       const statsData = await statsRes.json();
 
       if (wasteData.success) setWasteList(wasteData.data || []);
-      if (reasonsData.success) setWasteReasons(reasonsData.data || []);
       if (ingredientsData.success) setIngredients(ingredientsData.data || []);
       if (statsData.success) setStats(statsData.data);
     } catch (error) {
@@ -134,7 +135,7 @@ const StockWasteScreen = ({ navigation, onLogout, currentUser }) => {
   const openCreateModal = () => {
     setFormData({
       ingredient_id: ingredients[0]?.id || '',
-      waste_reason_id: wasteReasons[0]?.id || '',
+      reason: '',
       quantity: '',
       batch_number: '',
       notes: '',
@@ -143,7 +144,7 @@ const StockWasteScreen = ({ navigation, onLogout, currentUser }) => {
   };
 
   const handleSave = async () => {
-    if (!formData.ingredient_id || !formData.waste_reason_id || !formData.quantity) {
+    if (!formData.ingredient_id || !formData.reason.trim() || !formData.quantity) {
       Toast.show({
         type: 'error',
         text1: 'Erreur',
@@ -168,7 +169,7 @@ const StockWasteScreen = ({ navigation, onLogout, currentUser }) => {
         method: 'POST',
         body: JSON.stringify({
           ingredient_id: formData.ingredient_id,
-          waste_reason_id: formData.waste_reason_id,
+          reason: formData.reason.trim(),
           quantity: quantity,
           batch_number: formData.batch_number || null,
           notes: formData.notes || null,
@@ -200,146 +201,8 @@ const StockWasteScreen = ({ navigation, onLogout, currentUser }) => {
     }
   };
 
-  const handleAddReason = async () => {
-    if (!newReasonName.trim()) {
-      Toast.show({ type: 'error', text1: 'Erreur', text2: 'Le nom est requis' });
-      return;
-    }
-    setSavingReason(true);
-    try {
-      const res = await fetchFromServer('/api/stock/waste-reasons', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: newReasonName.trim(),
-          description: newReasonDescription.trim() || null,
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        Toast.show({ type: 'success', text1: 'Succes', text2: 'Raison ajoutee' });
-        setShowAddReasonModal(false);
-        setNewReasonName('');
-        setNewReasonDescription('');
-        // Reload reasons and select the new one
-        const reasonsRes = await fetchFromServer('/api/stock/waste-reasons');
-        const reasonsData = await reasonsRes.json();
-        if (reasonsData.success) {
-          setWasteReasons(reasonsData.data || []);
-          // Select the newly created reason
-          if (data.data?.id) {
-            setFormData({ ...formData, waste_reason_id: data.data.id });
-          }
-        }
-      } else {
-        throw new Error(data.error);
-      }
-    } catch (error) {
-      Toast.show({ type: 'error', text1: 'Erreur', text2: error.message || 'Echec creation' });
-    } finally {
-      setSavingReason(false);
-    }
-  };
-
-  // Handle approve waste (admin only)
-  const handleApprove = async (wasteId) => {
-    Alert.alert(
-      'Confirmer l\'approbation',
-      'Voulez-vous vraiment approuver cette perte ?',
-      [
-        { text: 'Annuler', style: 'cancel' },
-        {
-          text: 'Approuver',
-          onPress: async () => {
-            setProcessingAction(true);
-            try {
-              const response = await fetchFromServer(`/api/stock/waste/${wasteId}/approve`, {
-                method: 'PATCH',
-              });
-              const data = await response.json();
-              if (data.success) {
-                Toast.show({
-                  type: 'success',
-                  text1: 'Succès',
-                  text2: 'Perte approuvée',
-                });
-                loadData();
-              } else {
-                throw new Error(data.error || 'Erreur lors de l\'approbation');
-              }
-            } catch (error) {
-              console.error('Erreur approbation:', error);
-              Toast.show({
-                type: 'error',
-                text1: 'Erreur',
-                text2: error.message,
-              });
-            } finally {
-              setProcessingAction(false);
-            }
-          },
-        },
-      ]
-    );
-  };
-
-  // Open rejection modal
-  const openRejectModal = (wasteId) => {
-    setRejectWasteId(wasteId);
-    setRejectionReason('');
-    setShowRejectModal(true);
-  };
-
-  // Handle reject waste (admin only)
-  const handleReject = async () => {
-    if (!rejectionReason.trim()) {
-      Toast.show({
-        type: 'error',
-        text1: 'Erreur',
-        text2: 'Veuillez saisir une raison de rejet',
-      });
-      return;
-    }
-
-    setProcessingAction(true);
-    try {
-      const response = await fetchFromServer(`/api/stock/waste/${rejectWasteId}/reject`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          rejection_reason: rejectionReason.trim(),
-        }),
-      });
-      const data = await response.json();
-      if (data.success) {
-        Toast.show({
-          type: 'success',
-          text1: 'Succès',
-          text2: 'Perte rejetée',
-        });
-        setShowRejectModal(false);
-        setRejectWasteId(null);
-        setRejectionReason('');
-        loadData();
-      } else {
-        throw new Error(data.error || 'Erreur lors du rejet');
-      }
-    } catch (error) {
-      console.error('Erreur rejet:', error);
-      Toast.show({
-        type: 'error',
-        text1: 'Erreur',
-        text2: error.message,
-      });
-    } finally {
-      setProcessingAction(false);
-    }
-  };
-
   const getFilteredWaste = () => {
     let filtered = wasteList;
-    if (filter !== 'all') {
-      filtered = filtered.filter((item) => item.status === filter);
-    }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       filtered = filtered.filter(
@@ -447,35 +310,6 @@ const StockWasteScreen = ({ navigation, onLogout, currentUser }) => {
             {item.notes}
           </Text>
         )}
-
-        {item.status === 'rejected' && item.rejection_reason && (
-          <View style={styles.rejectionBox}>
-            <Icon name="x-circle" size={14} color={colors.error} />
-            <Text style={styles.rejectionText}>{item.rejection_reason}</Text>
-          </View>
-        )}
-
-        {/* Action buttons for admin on pending items */}
-        {isAdmin && item.status === 'pending' && (
-          <View style={styles.actionButtonsContainer}>
-            <TouchableOpacity
-              style={[styles.actionButton, styles.approveButton]}
-              onPress={() => handleApprove(item.id)}
-              disabled={processingAction}
-            >
-              <Icon name="check" size={16} color={colors.surface} />
-              <Text style={styles.actionButtonText}>Approuver</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.actionButton, styles.rejectButton]}
-              onPress={() => openRejectModal(item.id)}
-              disabled={processingAction}
-            >
-              <Icon name="x" size={16} color={colors.surface} />
-              <Text style={styles.actionButtonText}>Rejeter</Text>
-            </TouchableOpacity>
-          </View>
-        )}
       </View>
     </Card>
   );
@@ -558,32 +392,6 @@ const StockWasteScreen = ({ navigation, onLogout, currentUser }) => {
         )}
       </View>
 
-      {/* Filtres */}
-      <View style={styles.filterContainer}>
-        {['all', 'pending', 'approved', 'rejected'].map((f) => (
-          <TouchableOpacity
-            key={f}
-            style={[styles.filterButton, filter === f && styles.filterButtonActive]}
-            onPress={() => setFilter(f)}
-          >
-            <Text
-              style={[
-                styles.filterText,
-                filter === f && styles.filterTextActive,
-              ]}
-            >
-              {f === 'all'
-                ? 'Tout'
-                : f === 'pending'
-                ? 'En attente'
-                : f === 'approved'
-                ? 'Approuvé'
-                : 'Rejeté'}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
       {/* Liste des pertes */}
       <FlatList
         data={getFilteredWaste()}
@@ -592,7 +400,7 @@ const StockWasteScreen = ({ navigation, onLogout, currentUser }) => {
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom: spacing.lg + insets.bottom }]}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Icon name="trash-2" size={48} color={colors.textLight} />
@@ -611,9 +419,14 @@ const StockWasteScreen = ({ navigation, onLogout, currentUser }) => {
         visible={modalVisible}
         animationType="slide"
         transparent={true}
+        statusBarTranslucent={true}
         onRequestClose={() => setModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+        >
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Enregistrer une perte</Text>
@@ -622,62 +435,45 @@ const StockWasteScreen = ({ navigation, onLogout, currentUser }) => {
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={styles.modalBody}>
+            <ScrollView
+              style={styles.modalBody}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={true}
+              contentContainerStyle={styles.modalBodyContent}
+            >
               <View style={styles.formGroup}>
-                <Text style={styles.label}>Ingrédient *</Text>
-                <View style={styles.pickerContainer}>
-                  <Picker
-                    selectedValue={formData.ingredient_id}
-                    onValueChange={(value) =>
-                      setFormData({ ...formData, ingredient_id: value })
-                    }
-                    style={styles.picker}
-                  >
-                    <Picker.Item label="Sélectionner..." value="" />
-                    {ingredients.map((ing) => (
-                      <Picker.Item
-                        key={ing.id}
-                        label={`${ing.name} (${ing.current_stock} ${ing.unit})`}
-                        value={ing.id}
-                      />
-                    ))}
-                  </Picker>
-                </View>
+                <Text style={styles.label}>Ingredient *</Text>
+                <TouchableOpacity
+                  style={styles.selectButton}
+                  onPress={() => setIngredientPickerVisible(true)}
+                >
+                  <Text style={[
+                    styles.selectButtonText,
+                    !formData.ingredient_id && { color: colors.textLight }
+                  ]}>
+                    {formData.ingredient_id
+                      ? ingredients.find(i => i.id === formData.ingredient_id)?.name || 'Selectionner...'
+                      : 'Selectionner un ingredient...'}
+                  </Text>
+                  <Icon name="chevronDown" size={20} color={colors.textLight} />
+                </TouchableOpacity>
               </View>
 
               <View style={styles.formGroup}>
-                <View style={styles.labelRow}>
-                  <Text style={styles.label}>Raison de la perte *</Text>
-                  <TouchableOpacity
-                    style={styles.addReasonBtn}
-                    onPress={() => setShowAddReasonModal(true)}
-                  >
-                    <Icon name="add" size={14} color={colors.primary} />
-                    <Text style={styles.addReasonText}>Nouvelle raison</Text>
-                  </TouchableOpacity>
-                </View>
-                <View style={styles.pickerContainer}>
-                  <Picker
-                    selectedValue={formData.waste_reason_id}
-                    onValueChange={(value) =>
-                      setFormData({ ...formData, waste_reason_id: value })
-                    }
-                    style={styles.picker}
-                  >
-                    <Picker.Item label="Sélectionner..." value="" />
-                    {wasteReasons.map((reason) => (
-                      <Picker.Item
-                        key={reason.id}
-                        label={reason.name}
-                        value={reason.id}
-                      />
-                    ))}
-                  </Picker>
-                </View>
+                <Text style={styles.label}>Raison de la perte *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={formData.reason}
+                  onChangeText={(text) =>
+                    setFormData({ ...formData, reason: text })
+                  }
+                  placeholder="Ex: Perime, Endommage, Erreur de preparation..."
+                  placeholderTextColor={colors.textLight}
+                />
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={styles.label}>Quantité perdue *</Text>
+                <Text style={styles.label}>Quantite perdue *</Text>
                 <TextInput
                   style={styles.input}
                   value={formData.quantity}
@@ -691,14 +487,14 @@ const StockWasteScreen = ({ navigation, onLogout, currentUser }) => {
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={styles.label}>Numéro de lot (optionnel)</Text>
+                <Text style={styles.label}>Numero de lot (optionnel)</Text>
                 <TextInput
                   style={styles.input}
                   value={formData.batch_number}
                   onChangeText={(text) =>
                     setFormData({ ...formData, batch_number: text })
                   }
-                  placeholder="Numéro de lot"
+                  placeholder="Numero de lot"
                   placeholderTextColor={colors.textLight}
                 />
               </View>
@@ -711,7 +507,7 @@ const StockWasteScreen = ({ navigation, onLogout, currentUser }) => {
                   onChangeText={(text) =>
                     setFormData({ ...formData, notes: text })
                   }
-                  placeholder="Détails supplémentaires..."
+                  placeholder="Details supplementaires..."
                   placeholderTextColor={colors.textLight}
                   multiline
                   numberOfLines={3}
@@ -734,119 +530,63 @@ const StockWasteScreen = ({ navigation, onLogout, currentUser }) => {
               />
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
-      {/* Modal ajout raison */}
+      {/* Modal de sélection d'ingrédient */}
       <Modal
-        visible={showAddReasonModal}
+        visible={ingredientPickerVisible}
         animationType="slide"
         transparent={true}
-        onRequestClose={() => setShowAddReasonModal(false)}
+        statusBarTranslucent={true}
+        onRequestClose={() => setIngredientPickerVisible(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { maxHeight: '50%' }]}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Nouvelle raison de perte</Text>
-              <TouchableOpacity onPress={() => setShowAddReasonModal(false)}>
-                <Icon name="close" size={24} color={colors.text} />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.modalBody}>
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Nom *</Text>
-                <TextInput
-                  style={styles.input}
-                  value={newReasonName}
-                  onChangeText={setNewReasonName}
-                  placeholder="Ex: Casse, Vol, Perime..."
-                  placeholderTextColor={colors.textLight}
-                />
-              </View>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Description (optionnel)</Text>
-                <TextInput
-                  style={[styles.input, styles.multilineInput]}
-                  value={newReasonDescription}
-                  onChangeText={setNewReasonDescription}
-                  placeholder="Description..."
-                  placeholderTextColor={colors.textLight}
-                  multiline
-                  numberOfLines={2}
-                />
-              </View>
-            </View>
-
-            <View style={styles.modalFooter}>
-              <Button
-                title="Annuler"
-                variant="outline"
-                onPress={() => { setShowAddReasonModal(false); setNewReasonName(''); setNewReasonDescription(''); }}
-                style={{ flex: 1, marginRight: spacing.sm }}
-              />
-              <Button
-                title={savingReason ? '...' : 'Ajouter'}
-                onPress={handleAddReason}
-                disabled={savingReason}
-                style={{ flex: 1 }}
-              />
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Modal de rejet (admin) */}
-      <Modal
-        visible={showRejectModal}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setShowRejectModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { maxHeight: '50%' }]}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Rejeter la perte</Text>
-              <TouchableOpacity onPress={() => setShowRejectModal(false)}>
+        <View style={styles.pickerModalOverlay}>
+          <View style={styles.pickerModalContent}>
+            <View style={styles.pickerModalHeader}>
+              <Text style={styles.pickerModalTitle}>Selectionner un ingredient</Text>
+              <TouchableOpacity onPress={() => setIngredientPickerVisible(false)}>
                 <Icon name="x" size={24} color={colors.text} />
               </TouchableOpacity>
             </View>
-
-            <View style={styles.modalBody}>
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Raison du rejet *</Text>
-                <TextInput
-                  style={[styles.input, styles.multilineInput]}
-                  value={rejectionReason}
-                  onChangeText={setRejectionReason}
-                  placeholder="Expliquez pourquoi cette perte est rejetée..."
-                  placeholderTextColor={colors.textLight}
-                  multiline
-                  numberOfLines={4}
-                  autoFocus
-                />
-              </View>
-            </View>
-
-            <View style={styles.modalFooter}>
-              <Button
-                title="Annuler"
-                variant="outline"
-                onPress={() => {
-                  setShowRejectModal(false);
-                  setRejectWasteId(null);
-                  setRejectionReason('');
-                }}
-                style={{ flex: 1, marginRight: spacing.sm }}
-              />
-              <Button
-                title={processingAction ? 'Envoi...' : 'Confirmer le rejet'}
-                onPress={handleReject}
-                disabled={processingAction || !rejectionReason.trim()}
-                style={{ flex: 1, backgroundColor: colors.error }}
-              />
-            </View>
+            <FlatList
+              data={ingredients.filter(ing => (ing.current_stock || ing.quantity || 0) > 0)}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={[
+                    styles.pickerItem,
+                    formData.ingredient_id === item.id && styles.pickerItemSelected
+                  ]}
+                  onPress={() => {
+                    setFormData({ ...formData, ingredient_id: item.id });
+                    setIngredientPickerVisible(false);
+                  }}
+                >
+                  <View style={styles.pickerItemContent}>
+                    <Text style={[
+                      styles.pickerItemText,
+                      formData.ingredient_id === item.id && styles.pickerItemTextSelected
+                    ]}>
+                      {item.name}
+                    </Text>
+                    <Text style={styles.pickerItemSubtext}>
+                      Stock: {item.current_stock || item.quantity || 0} {item.unit}
+                    </Text>
+                  </View>
+                  {formData.ingredient_id === item.id && (
+                    <Icon name="check" size={20} color={colors.primary} />
+                  )}
+                </TouchableOpacity>
+              )}
+              ListEmptyComponent={
+                <View style={styles.emptyPickerContainer}>
+                  <Icon name="package" size={40} color={colors.textLight} />
+                  <Text style={styles.emptyPickerText}>Aucun ingredient en stock</Text>
+                  <Text style={styles.emptyPickerSubtext}>Tous les ingredients sont a zero</Text>
+                </View>
+              }
+            />
           </View>
         </View>
       </Modal>
@@ -1109,6 +849,10 @@ const styles = StyleSheet.create({
   },
   modalBody: {
     padding: spacing.md,
+    maxHeight: '70%',
+  },
+  modalBodyContent: {
+    paddingBottom: spacing.xl,
   },
   modalFooter: {
     flexDirection: 'row',
@@ -1164,6 +908,86 @@ const styles = StyleSheet.create({
   picker: {
     height: 50,
     color: colors.text,
+  },
+  selectButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.md,
+    padding: spacing.md,
+    minHeight: 50,
+  },
+  selectButtonText: {
+    ...typography.body,
+    color: colors.text,
+    flex: 1,
+  },
+  pickerModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  pickerModalContent: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: borderRadius.xl,
+    borderTopRightRadius: borderRadius.xl,
+    maxHeight: '70%',
+  },
+  pickerModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  pickerModalTitle: {
+    ...typography.h4,
+    color: colors.text,
+  },
+  pickerItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  pickerItemSelected: {
+    backgroundColor: colors.primaryBg || colors.primary + '15',
+  },
+  pickerItemContent: {
+    flex: 1,
+  },
+  pickerItemText: {
+    ...typography.body,
+    color: colors.text,
+  },
+  pickerItemTextSelected: {
+    color: colors.primary,
+    fontWeight: '600',
+  },
+  pickerItemSubtext: {
+    ...typography.caption,
+    color: colors.textLight,
+    marginTop: 2,
+  },
+  emptyPickerContainer: {
+    padding: spacing.xl,
+    alignItems: 'center',
+  },
+  emptyPickerText: {
+    ...typography.body,
+    color: colors.textLight,
+    marginTop: spacing.md,
+  },
+  emptyPickerSubtext: {
+    ...typography.caption,
+    color: colors.textLight,
+    marginTop: spacing.xs,
   },
 });
 
