@@ -88,6 +88,11 @@ jobs:
                 rm -rf /var/www/web-admin-new
             fi
 
+            # Update landing page
+            echo "=== Updating landing page ==="
+            mkdir -p /var/www/landing
+            cp -r /home/serveurpro/serveurPro/landing-page/* /var/www/landing/ 2>/dev/null || true
+
             systemctl reload nginx
 
             echo "=== Deployment completed successfully! ==="

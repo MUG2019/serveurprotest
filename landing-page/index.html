@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Le Serveur Pro - Solution de gestion complète pour restaurants, bars et établissements. Commandes, facturation, inventaire et plus encore.">
+    <meta name="keywords" content="restaurant, POS, caisse, gestion, commandes, facturation, Guinée, Afrique">
+    <title>Le Serveur Pro - Solution de Gestion pour Restaurants</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍽️</text></svg>">
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar">
+        <div class="container">
+            <a href="#" class="logo">
+                <div class="logo-icon">
+                    <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <rect width="40" height="40" rx="10" fill="url(#logo-gradient)"/>
+                        <path d="M12 28V14h4l4 8 4-8h4v14h-4v-8l-4 8-4-8v8h-4z" fill="white"/>
+                        <defs>
+                            <linearGradient id="logo-gradient" x1="0" y1="0" x2="40" y2="40">
+                                <stop stop-color="#6366f1"/>
+                                <stop offset="1" stop-color="#8b5cf6"/>
+                            </linearGradient>
+                        </defs>
+                    </svg>
+                </div>
+                <span>Le Serveur Pro</span>
+            </a>
+            <div class="nav-links">
+                <a href="#features">Fonctionnalités</a>
+                <a href="#how-it-works">Comment ça marche</a>
+                <a href="#pricing">Tarifs</a>
+                <a href="#contact">Contact</a>
+            </div>
+            <div class="nav-actions">
+                <a href="/portal" class="btn btn-outline">Connexion</a>
+                <a href="/admin" class="btn btn-primary">Dashboard Admin</a>
+            </div>
+            <button class="mobile-menu-btn" onclick="toggleMobileMenu()">
+                <span></span>
+                <span></span>
+                <span></span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Mobile Menu -->
+    <div class="mobile-menu" id="mobileMenu">
+        <a href="#features" onclick="toggleMobileMenu()">Fonctionnalités</a>
+        <a href="#how-it-works" onclick="toggleMobileMenu()">Comment ça marche</a>
+        <a href="#pricing" onclick="toggleMobileMenu()">Tarifs</a>
+        <a href="#contact" onclick="toggleMobileMenu()">Contact</a>
+        <div class="mobile-menu-actions">
+            <a href="/portal" class="btn btn-outline">Connexion</a>
+            <a href="/admin" class="btn btn-primary">Dashboard Admin</a>
+        </div>
+    </div>
+
+    <!-- Hero Section -->
+    <section class="hero">
+        <div class="hero-bg">
+            <div class="hero-shape shape-1"></div>
+            <div class="hero-shape shape-2"></div>
+            <div class="hero-shape shape-3"></div>
+        </div>
+        <div class="container">
+            <div class="hero-content">
+                <div class="hero-badge">
+                    <span class="badge-dot"></span>
+                    Nouveau: Application Mobile disponible
+                </div>
+                <h1>Gérez votre restaurant <span class="gradient-text">comme un pro</span></h1>
+                <p class="hero-description">
+                    La solution tout-en-un pour digitaliser votre établissement.
+                    Commandes, facturation, inventaire et statistiques en temps réel.
+                </p>
+                <div class="hero-buttons">
+                    <a href="#contact" class="btn btn-primary btn-lg">
+                        Demander une démo
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M5 12h14M12 5l7 7-7 7"/>
+                        </svg>
+                    </a>
+                    <a href="#features" class="btn btn-outline btn-lg">
+                        Découvrir les fonctionnalités
+                    </a>
+                </div>
+                <div class="hero-stats">
+                    <div class="stat">
+                        <span class="stat-number">500+</span>
+                        <span class="stat-label">Restaurants</span>
+                    </div>
+                    <div class="stat-divider"></div>
+                    <div class="stat">
+                        <span class="stat-number">10K+</span>
+                        <span class="stat-label">Commandes/jour</span>
+                    </div>
+                    <div class="stat-divider"></div>
+                    <div class="stat">
+                        <span class="stat-number">99.9%</span>
+                        <span class="stat-label">Disponibilité</span>
+                    </div>
+                </div>
+            </div>
+            <div class="hero-visual">
+                <div class="hero-illustration">
+                    <!-- Restaurant Dashboard Illustration -->
+                    <svg viewBox="0 0 500 400" fill="none" xmlns="http://www.w3.org/2000/svg" class="illustration-main">
+                        <!-- Background Card -->
+                        <rect x="50" y="30" width="400" height="340" rx="20" fill="white" filter="url(#shadow)"/>
+
+                        <!-- Header -->
+                        <rect x="50" y="30" width="400" height="60" rx="20" fill="url(#header-gradient)"/>
+                        <circle cx="85" cy="60" r="15" fill="rgba(255,255,255,0.2)"/>
+                        <rect x="110" y="52" width="100" height="16" rx="8" fill="rgba(255,255,255,0.3)"/>
+
+                        <!-- Stats Cards -->
+                        <rect x="70" y="110" width="110" height="80" rx="12" fill="#f0fdf4"/>
+                        <rect x="85" y="125" width="40" height="8" rx="4" fill="#22c55e"/>
+                        <text x="85" y="165" font-family="Inter" font-size="24" font-weight="700" fill="#15803d">2,450</text>
+                        <text x="85" y="180" font-family="Inter" font-size="10" fill="#6b7280">Commandes</text>
+
+                        <rect x="195" y="110" width="110" height="80" rx="12" fill="#eff6ff"/>
+                        <rect x="210" y="125" width="40" height="8" rx="4" fill="#3b82f6"/>
+                        <text x="210" y="165" font-family="Inter" font-size="24" font-weight="700" fill="#1d4ed8">18.5M</text>
+                        <text x="210" y="180" font-family="Inter" font-size="10" fill="#6b7280">Revenus (GNF)</text>
+
+                        <rect x="320" y="110" width="110" height="80" rx="12" fill="#fef3c7"/>
+                        <rect x="335" y="125" width="40" height="8" rx="4" fill="#f59e0b"/>
+                        <text x="335" y="165" font-family="Inter" font-size="24" font-weight="700" fill="#b45309">24</text>
+                        <text x="335" y="180" font-family="Inter" font-size="10" fill="#6b7280">Tables actives</text>
+
+                        <!-- Chart Area -->
+                        <rect x="70" y="210" width="240" height="140" rx="12" fill="#f9fafb"/>
+                        <text x="85" y="235" font-family="Inter" font-size="12" font-weight="600" fill="#374151">Ventes de la semaine</text>
+
+                        <!-- Chart Bars -->
+                        <rect x="95" y="300" width="25" height="35" rx="4" fill="#6366f1"/>
+                        <rect x="130" y="280" width="25" height="55" rx="4" fill="#6366f1"/>
+                        <rect x="165" y="260" width="25" height="75" rx="4" fill="#6366f1"/>
+                        <rect x="200" y="275" width="25" height="60" rx="4" fill="#6366f1"/>
+                        <rect x="235" y="250" width="25" height="85" rx="4" fill="#8b5cf6"/>
+                        <rect x="270" y="290" width="25" height="45" rx="4" fill="#6366f1"/>
+
+                        <!-- Orders List -->
+                        <rect x="325" y="210" width="105" height="140" rx="12" fill="#f9fafb"/>
+                        <text x="335" y="235" font-family="Inter" font-size="11" font-weight="600" fill="#374151">Commandes</text>
+
+                        <rect x="335" y="250" width="85" height="25" rx="6" fill="white"/>
+                        <circle cx="347" cy="262" r="5" fill="#22c55e"/>
+                        <rect x="357" y="258" width="50" height="8" rx="4" fill="#e5e7eb"/>
+
+                        <rect x="335" y="282" width="85" height="25" rx="6" fill="white"/>
+                        <circle cx="347" cy="294" r="5" fill="#f59e0b"/>
+                        <rect x="357" y="290" width="50" height="8" rx="4" fill="#e5e7eb"/>
+
+                        <rect x="335" y="314" width="85" height="25" rx="6" fill="white"/>
+                        <circle cx="347" cy="326" r="5" fill="#3b82f6"/>
+                        <rect x="357" y="322" width="50" height="8" rx="4" fill="#e5e7eb"/>
+
+                        <!-- Floating Elements -->
+                        <g class="float-element" style="animation: float 3s ease-in-out infinite">
+                            <rect x="380" y="50" width="80" height="50" rx="10" fill="white" filter="url(#shadow-sm)"/>
+                            <circle cx="400" cy="75" r="12" fill="#22c55e"/>
+                            <path d="M395 75l4 4 8-8" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                            <rect x="420" y="68" width="30" height="6" rx="3" fill="#e5e7eb"/>
+                            <rect x="420" y="78" width="20" height="4" rx="2" fill="#f3f4f6"/>
+                        </g>
+
+                        <!-- Definitions -->
+                        <defs>
+                            <linearGradient id="header-gradient" x1="50" y1="30" x2="450" y2="90">
+                                <stop stop-color="#6366f1"/>
+                                <stop offset="1" stop-color="#8b5cf6"/>
+                            </linearGradient>
+                            <filter id="shadow" x="-20" y="-20" width="500" height="440">
+                                <feDropShadow dx="0" dy="10" stdDeviation="20" flood-opacity="0.1"/>
+                            </filter>
+                            <filter id="shadow-sm" x="-10" y="-10" width="150" height="100">
+                                <feDropShadow dx="0" dy="4" stdDeviation="8" flood-opacity="0.1"/>
+                            </filter>
+                        </defs>
+                    </svg>
+
+                    <!-- Floating Cards -->
+                    <div class="floating-card card-1">
+                        <div class="card-icon green">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
+                            </svg>
+                        </div>
+                        <div class="card-content">
+                            <span class="card-value">+25%</span>
+                            <span class="card-label">Revenus</span>
+                        </div>
+                    </div>
+
+                    <div class="floating-card card-2">
+                        <div class="card-icon blue">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+                                <circle cx="9" cy="7" r="4"/>
+                                <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>
+                            </svg>
+                        </div>
+                        <div class="card-content">
+                            <span class="card-value">142</span>
+                            <span class="card-label">Clients servis</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Trusted By Section -->
+    <section class="trusted-by">
+        <div class="container">
+            <p class="trusted-label">Ils nous font confiance</p>
+            <div class="trusted-logos">
+                <div class="trusted-logo">Restaurant Le Diplomate</div>
+                <div class="trusted-logo">Café de Paris</div>
+                <div class="trusted-logo">Lounge Prestige</div>
+                <div class="trusted-logo">Fast Food Express</div>
+                <div class="trusted-logo">Hôtel Riviera</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Features Section -->
+    <section class="features" id="features">
+        <div class="container">
+            <div class="section-header">
+                <span class="section-badge">Fonctionnalités</span>
+                <h2>Tout ce dont vous avez besoin pour <span class="gradient-text">réussir</span></h2>
+                <p>Une suite complète d'outils conçus pour optimiser la gestion de votre établissement</p>
+            </div>
+
+            <div class="features-grid">
+                <div class="feature-card">
+                    <div class="feature-icon">
+                        <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <rect width="48" height="48" rx="12" fill="#eff6ff"/>
+                            <path d="M14 32V16h6l4 8 4-8h6v16h-6v-8l-4 8-4-8v8h-6z" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+                    <h3>Gestion des Commandes</h3>
+                    <p>Prenez les commandes sur tablette, smartphone ou ordinateur. Synchronisation en temps réel avec la cuisine.</p>
+                    <ul class="feature-list">
+                        <li>Commandes par table</li>
+                        <li>Notes et modifications</li>
+                        <li>Impression cuisine automatique</li>
+                    </ul>
+                </div>
+
+                <div class="feature-card">
+                    <div class="feature-icon">
+                        <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <rect width="48" height="48" rx="12" fill="#f0fdf4"/>
+                            <rect x="12" y="14" width="24" height="20" rx="3" stroke="#22c55e" stroke-width="2"/>
+                            <path d="M12 22h24" stroke="#22c55e" stroke-width="2"/>
+                            <path d="M18 28h6M18 32h10" stroke="#22c55e" stroke-width="2" stroke-linecap="round"/>
+                        </svg>
+                    </div>
+                    <h3>Facturation & Paiements</h3>
+                    <p>Factures professionnelles, division de l'addition, multiples moyens de paiement acceptés.</p>
+                    <ul class="feature-list">
+                        <li>Factures PDF</li>
+                        <li>Paiements multiples</li>
+                        <li>Pourboires intégrés</li>
+                    </ul>
+                </div>
+
+                <div class="feature-card">
+                    <div class="feature-icon">
+                        <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <rect width="48" height="48" rx="12" fill="#fef3c7"/>
+                            <path d="M24 14v20M14 24h20" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>
+                            <circle cx="24" cy="24" r="10" stroke="#f59e0b" stroke-width="2"/>
+                        </svg>
+                    </div>
+                    <h3>Gestion des Tables</h3>
+                    <p>Plan de salle interactif, statut des tables en temps réel, réservations intégrées.</p>
+                    <ul class="feature-list">
+                        <li>Plan visuel des tables</li>
+                        <li>Statuts en temps réel</li>
+                        <li>Gestion des zones</li>
+                    </ul>
+                </div>
+
+                <div class="feature-card">
+                    <div class="feature-icon">
+                        <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <rect width="48" height="48" rx="12" fill="#fce7f3"/>
+                            <path d="M16 34V22l8-8 8 8v12H16z" stroke="#ec4899" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path d="M20 34v-6h8v6" stroke="#ec4899" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+                    <h3>Inventaire & Stock</h3>
+                    <p>Suivez vos stocks en temps réel, alertes de rupture, historique des mouvements.</p>
+                    <ul class="feature-list">
+                        <li>Alertes stock bas</li>
+                        <li>Historique complet</li>
+                        <li>Rapports détaillés</li>
+                    </ul>
+                </div>
+
+                <div class="feature-card">
+                    <div class="feature-icon">
+                        <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <rect width="48" height="48" rx="12" fill="#f3e8ff"/>
+                            <path d="M14 34V18l4-4h12l4 4v16H14z" stroke="#a855f7" stroke-width="2"/>
+                            <path d="M20 24h8M20 28h8M20 32h4" stroke="#a855f7" stroke-width="2" stroke-linecap="round"/>
+                        </svg>
+                    </div>
+                    <h3>Statistiques & Rapports</h3>
+                    <p>Tableaux de bord en temps réel, rapports de ventes, analyses des performances.</p>
+                    <ul class="feature-list">
+                        <li>Dashboard en direct</li>
+                        <li>Rapports exportables</li>
+                        <li>Tendances & analytics</li>
+                    </ul>
+                </div>
+
+                <div class="feature-card">
+                    <div class="feature-icon">
+                        <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <rect width="48" height="48" rx="12" fill="#ecfeff"/>
+                            <rect x="14" y="18" width="20" height="14" rx="2" stroke="#06b6d4" stroke-width="2"/>
+                            <path d="M18 14v4M30 14v4M14 24h20" stroke="#06b6d4" stroke-width="2" stroke-linecap="round"/>
+                        </svg>
+                    </div>
+                    <h3>Multi-appareils</h3>
+                    <p>Synchronisation entre tous vos appareils. Tablettes, smartphones et ordinateurs.</p>
+                    <ul class="feature-list">
+                        <li>Sync temps réel</li>
+                        <li>Mode hors-ligne</li>
+                        <li>Backup cloud</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- How It Works Section -->
+    <section class="how-it-works" id="how-it-works">
+        <div class="container">
+            <div class="section-header">
+                <span class="section-badge">Comment ça marche</span>
+                <h2>Démarrez en <span class="gradient-text">quelques minutes</span></h2>
+                <p>Un processus simple pour digitaliser votre établissement</p>
+            </div>
+
+            <div class="steps">
+                <div class="step">
+                    <div class="step-number">1</div>
+                    <div class="step-content">
+                        <div class="step-illustration">
+                            <svg viewBox="0 0 200 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <rect x="40" y="20" width="120" height="120" rx="16" fill="#f3f4f6"/>
+                                <rect x="55" y="35" width="90" height="60" rx="8" fill="white"/>
+                                <rect x="65" y="50" width="50" height="8" rx="4" fill="#6366f1"/>
+                                <rect x="65" y="65" width="70" height="6" rx="3" fill="#e5e7eb"/>
+                                <rect x="65" y="77" width="55" height="6" rx="3" fill="#e5e7eb"/>
+                                <rect x="55" y="105" width="40" height="25" rx="6" fill="#6366f1"/>
+                                <rect x="105" y="105" width="40" height="25" rx="6" fill="#e5e7eb"/>
+                            </svg>
+                        </div>
+                        <h3>Créez votre compte</h3>
+                        <p>Inscrivez-vous et configurez votre établissement en quelques clics. Menu, tables, personnel.</p>
+                    </div>
+                </div>
+
+                <div class="step-connector">
+                    <svg viewBox="0 0 100 20" fill="none">
+                        <path d="M0 10h100" stroke="#e5e7eb" stroke-width="2" stroke-dasharray="6 4"/>
+                        <path d="M90 5l10 5-10 5" fill="#6366f1"/>
+                    </svg>
+                </div>
+
+                <div class="step">
+                    <div class="step-number">2</div>
+                    <div class="step-content">
+                        <div class="step-illustration">
+                            <svg viewBox="0 0 200 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <rect x="50" y="30" width="60" height="100" rx="10" fill="#374151"/>
+                                <rect x="55" y="40" width="50" height="80" rx="6" fill="white"/>
+                                <circle cx="80" cy="135" r="5" fill="#6b7280"/>
+                                <rect x="62" y="50" width="36" height="20" rx="4" fill="#6366f1"/>
+                                <rect x="62" y="76" width="36" height="8" rx="4" fill="#e5e7eb"/>
+                                <rect x="62" y="90" width="28" height="8" rx="4" fill="#e5e7eb"/>
+                                <rect x="62" y="104" width="36" height="10" rx="5" fill="#22c55e"/>
+
+                                <rect x="120" y="50" width="50" height="70" rx="8" fill="#f3f4f6"/>
+                                <rect x="128" y="60" width="34" height="6" rx="3" fill="#6366f1"/>
+                                <rect x="128" y="72" width="34" height="20" rx="4" fill="white"/>
+                                <rect x="128" y="98" width="20" height="12" rx="4" fill="#22c55e"/>
+                            </svg>
+                        </div>
+                        <h3>Téléchargez l'application</h3>
+                        <p>Installez l'app sur vos appareils. Disponible sur Android, iOS et Windows.</p>
+                    </div>
+                </div>
+
+                <div class="step-connector">
+                    <svg viewBox="0 0 100 20" fill="none">
+                        <path d="M0 10h100" stroke="#e5e7eb" stroke-width="2" stroke-dasharray="6 4"/>
+                        <path d="M90 5l10 5-10 5" fill="#6366f1"/>
+                    </svg>
+                </div>
+
+                <div class="step">
+                    <div class="step-number">3</div>
+                    <div class="step-content">
+                        <div class="step-illustration">
+                            <svg viewBox="0 0 200 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <circle cx="100" cy="80" r="50" fill="#f0fdf4" stroke="#22c55e" stroke-width="2"/>
+                                <path d="M75 80l15 15 35-35" stroke="#22c55e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+                                <circle cx="45" cy="45" r="15" fill="#eff6ff"/>
+                                <path d="M40 45h10M45 40v10" stroke="#3b82f6" stroke-width="2" stroke-linecap="round"/>
+                                <circle cx="155" cy="45" r="15" fill="#fef3c7"/>
+                                <path d="M155 38v14M150 48l5 5 5-5" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                <circle cx="155" cy="115" r="15" fill="#fce7f3"/>
+                                <path d="M150 115h10" stroke="#ec4899" stroke-width="2" stroke-linecap="round"/>
+                                <circle cx="155" cy="115" r="3" fill="#ec4899"/>
+                            </svg>
+                        </div>
+                        <h3>Commencez à servir</h3>
+                        <p>Votre équipe peut immédiatement prendre des commandes et gérer les tables.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Pricing Section -->
+    <section class="pricing" id="pricing">
+        <div class="container">
+            <div class="section-header">
+                <span class="section-badge">Tarification</span>
+                <h2>Des offres adaptées à <span class="gradient-text">vos besoins</span></h2>
+                <p>Choisissez le plan qui correspond à la taille de votre établissement</p>
+            </div>
+
+            <div class="pricing-grid">
+                <div class="pricing-card">
+                    <div class="pricing-header">
+                        <h3>Starter</h3>
+                        <p>Pour les petits établissements</p>
+                    </div>
+                    <div class="pricing-price">
+                        <span class="currency">GNF</span>
+                        <span class="amount">500K</span>
+                        <span class="period">/mois</span>
+                    </div>
+                    <ul class="pricing-features">
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2">
+                                <path d="M20 6L9 17l-5-5"/>
+                            </svg>
+                            Jusqu'à 3 appareils
+                        </li>
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2">
+                                <path d="M20 6L9 17l-5-5"/>
+                            </svg>
+                            Gestion des commandes
+                        </li>
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2">
+                                <path d="M20 6L9 17l-5-5"/>
+                            </svg>
+                            Facturation de base
+                        </li>
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2">
+                                <path d="M20 6L9 17l-5-5"/>
+                            </svg>
+                            Rapports journaliers
+                        </li>
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2">
+                                <path d="M20 6L9 17l-5-5"/>
+                            </svg>
+                            Support email
+                        </li>
+                    </ul>
+                    <a href="#contact" class="btn btn-outline btn-block">Choisir Starter</a>
+                </div>
+
+                <div class="pricing-card popular">
+                    <div class="popular-badge">Le plus populaire</div>
+                    <div class="pricing-header">
+                        <h3>Pro</h3>
+                        <p>Pour les restaurants en croissance</p>
+                    </div>
+                    <div class="pricing-price">
+                        <span class="currency">GNF</span>
+                        <span class="amount">1M</span>
+                        <span class="period">/mois</span>
+                    </div>
+                    <ul class="pricing-features">
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2">
+                                <path d="M20 6L9 17l-5-5"/>
+                            </svg>
+                            Jusqu'à 10 appareils
+                        </li>
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2">
+                                <path d="M20 6L9 17l-5-5"/>
+                            </svg>
+                            Tout du plan Starter
+                        </li>
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2">
+                                <path d="M20 6L9 17l-5-5"/>
+                            </svg>
+                            Gestion des stocks
+                        </li>
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2">
+                                <path d="M20 6L9 17l-5-5"/>
+                            </svg>
+                            Analytics avancés
+                        </li>
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2">
+                                <path d="M20 6L9 17l-5-5"/>
+                            </svg>
+                            Support prioritaire
+                        </li>
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2">
+                                <path d="M20 6L9 17l-5-5"/>
+                            </svg>
+                            Formation incluse
+                        </li>
+                    </ul>
+                    <a href="#contact" class="btn btn-primary btn-block">Choisir Pro</a>
+                </div>
+
+                <div class="pricing-card">
+                    <div class="pricing-header">
+                        <h3>Enterprise</h3>
+                        <p>Pour les grands établissements</p>
+                    </div>
+                    <div class="pricing-price">
+                        <span class="amount">Sur mesure</span>
+                    </div>
+                    <ul class="pricing-features">
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2">
+                                <path d="M20 6L9 17l-5-5"/>
+                            </svg>
+                            Appareils illimités
+                        </li>
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2">
+                                <path d="M20 6L9 17l-5-5"/>
+                            </svg>
+                            Tout du plan Pro
+                        </li>
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2">
+                                <path d="M20 6L9 17l-5-5"/>
+                            </svg>
+                            Multi-établissements
+                        </li>
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2">
+                                <path d="M20 6L9 17l-5-5"/>
+                            </svg>
+                            API personnalisée
+                        </li>
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2">
+                                <path d="M20 6L9 17l-5-5"/>
+                            </svg>
+                            Account manager dédié
+                        </li>
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2">
+                                <path d="M20 6L9 17l-5-5"/>
+                            </svg>
+                            SLA garanti
+                        </li>
+                    </ul>
+                    <a href="#contact" class="btn btn-outline btn-block">Nous contacter</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Testimonials Section -->
+    <section class="testimonials">
+        <div class="container">
+            <div class="section-header">
+                <span class="section-badge">Témoignages</span>
+                <h2>Ce que disent <span class="gradient-text">nos clients</span></h2>
+            </div>
+
+            <div class="testimonials-grid">
+                <div class="testimonial-card">
+                    <div class="testimonial-content">
+                        <div class="stars">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                        </div>
+                        <p>"Le Serveur Pro a transformé notre restaurant. Les commandes sont plus rapides, moins d'erreurs, et nos clients sont plus satisfaits."</p>
+                    </div>
+                    <div class="testimonial-author">
+                        <div class="author-avatar">MD</div>
+                        <div class="author-info">
+                            <strong>Mamadou Diallo</strong>
+                            <span>Restaurant Le Diplomate, Conakry</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="testimonial-card">
+                    <div class="testimonial-content">
+                        <div class="stars">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                        </div>
+                        <p>"L'application est intuitive et fonctionne même hors connexion. Le support technique est excellent et très réactif."</p>
+                    </div>
+                    <div class="testimonial-author">
+                        <div class="author-avatar">FB</div>
+                        <div class="author-info">
+                            <strong>Fatoumata Barry</strong>
+                            <span>Café de Paris, Dakar</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="testimonial-card">
+                    <div class="testimonial-content">
+                        <div class="stars">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                        </div>
+                        <p>"Les statistiques m'aident à prendre de meilleures décisions. J'ai augmenté mon chiffre d'affaires de 30% en 6 mois."</p>
+                    </div>
+                    <div class="testimonial-author">
+                        <div class="author-avatar">AK</div>
+                        <div class="author-info">
+                            <strong>Abdoulaye Keita</strong>
+                            <span>Lounge Prestige, Abidjan</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- CTA Section -->
+    <section class="cta" id="contact">
+        <div class="container">
+            <div class="cta-content">
+                <h2>Prêt à digitaliser votre établissement ?</h2>
+                <p>Rejoignez des centaines de restaurants qui font confiance à Le Serveur Pro</p>
+                <div class="cta-form">
+                    <form id="contactForm">
+                        <div class="form-row">
+                            <input type="text" name="name" placeholder="Votre nom" required>
+                            <input type="tel" name="phone" placeholder="Numéro de téléphone" required>
+                        </div>
+                        <div class="form-row">
+                            <input type="email" name="email" placeholder="Email" required>
+                            <input type="text" name="restaurant" placeholder="Nom de l'établissement">
+                        </div>
+                        <textarea name="message" placeholder="Décrivez votre besoin..." rows="3"></textarea>
+                        <button type="submit" class="btn btn-primary btn-lg">
+                            Demander une démo gratuite
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M5 12h14M12 5l7 7-7 7"/>
+                            </svg>
+                        </button>
+                    </form>
+                </div>
+                <div class="cta-contact">
+                    <div class="contact-item">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z"/>
+                        </svg>
+                        <span>+224 622 00 00 00</span>
+                    </div>
+                    <div class="contact-item">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
+                            <polyline points="22,6 12,13 2,6"/>
+                        </svg>
+                        <span>contact@leserveurpro.com</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container">
+            <div class="footer-grid">
+                <div class="footer-brand">
+                    <a href="#" class="logo">
+                        <div class="logo-icon">
+                            <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <rect width="40" height="40" rx="10" fill="url(#logo-gradient-footer)"/>
+                                <path d="M12 28V14h4l4 8 4-8h4v14h-4v-8l-4 8-4-8v8h-4z" fill="white"/>
+                                <defs>
+                                    <linearGradient id="logo-gradient-footer" x1="0" y1="0" x2="40" y2="40">
+                                        <stop stop-color="#6366f1"/>
+                                        <stop offset="1" stop-color="#8b5cf6"/>
+                                    </linearGradient>
+                                </defs>
+                            </svg>
+                        </div>
+                        <span>Le Serveur Pro</span>
+                    </a>
+                    <p>La solution de gestion complète pour restaurants, bars et établissements en Afrique.</p>
+                    <div class="social-links">
+                        <a href="#" aria-label="Facebook">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z"/>
+                            </svg>
+                        </a>
+                        <a href="#" aria-label="Twitter">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M23 3a10.9 10.9 0 01-3.14 1.53 4.48 4.48 0 00-7.86 3v1A10.66 10.66 0 013 4s-4 9 5 13a11.64 11.64 0 01-7 2c9 5 20 0 20-11.5a4.5 4.5 0 00-.08-.83A7.72 7.72 0 0023 3z"/>
+                            </svg>
+                        </a>
+                        <a href="#" aria-label="LinkedIn">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M16 8a6 6 0 016 6v7h-4v-7a2 2 0 00-2-2 2 2 0 00-2 2v7h-4v-7a6 6 0 016-6zM2 9h4v12H2zM4 6a2 2 0 100-4 2 2 0 000 4z"/>
+                            </svg>
+                        </a>
+                    </div>
+                </div>
+
+                <div class="footer-links">
+                    <h4>Produit</h4>
+                    <a href="#features">Fonctionnalités</a>
+                    <a href="#pricing">Tarifs</a>
+                    <a href="/download">Téléchargements</a>
+                    <a href="#">Changelog</a>
+                </div>
+
+                <div class="footer-links">
+                    <h4>Entreprise</h4>
+                    <a href="#">À propos</a>
+                    <a href="#">Carrières</a>
+                    <a href="#">Partenaires</a>
+                    <a href="#contact">Contact</a>
+                </div>
+
+                <div class="footer-links">
+                    <h4>Ressources</h4>
+                    <a href="#">Documentation</a>
+                    <a href="#">Support</a>
+                    <a href="#">FAQ</a>
+                    <a href="#">Blog</a>
+                </div>
+            </div>
+
+            <div class="footer-bottom">
+                <p>&copy; 2024 Le Serveur Pro. Tous droits réservés.</p>
+                <p class="developed-by">
+                    Développé avec <span class="heart">❤</span> par
+                    <a href="https://velionlabs.com" target="_blank" rel="noopener">Velion Labs</a>
+                </p>
+                <div class="footer-legal">
+                    <a href="#">Mentions légales</a>
+                    <a href="#">Politique de confidentialité</a>
+                    <a href="#">CGU</a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>
