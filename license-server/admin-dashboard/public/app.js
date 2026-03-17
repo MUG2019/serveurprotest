@@ -135,6 +135,9 @@ function setupEventListeners() {
   // Version
   document.getElementById('btnAddVersion')?.addEventListener('click', showAddVersionModal);
 
+  // Payments
+  document.getElementById('btnAddPayment')?.addEventListener('click', showAddPaymentModal);
+
   // Password form
   document.getElementById('passwordForm')?.addEventListener('submit', handleChangePassword);
 
@@ -484,12 +487,154 @@ function showEditMaxDevices(restaurantId, currentMax) {
 // Load Payments
 async function loadPayments() {
   try {
-    const { getDatabase } = await import('./database.js').catch(() => null);
-    // For now, show empty state as payments need to be implemented
+    const payments = await apiCall('/api/admin/payments');
     const tbody = document.getElementById('paymentsTable');
-    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-secondary)">Aucun paiement enregistre</td></tr>';
+
+    if (!payments || payments.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-secondary)">Aucun paiement enregistre</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = payments.map(p => `
+      <tr>
+        <td>${formatDate(p.created_at)}</td>
+        <td>${p.restaurant_name || 'N/A'}</td>
+        <td><strong>${formatCurrency(p.amount, p.currency)}</strong></td>
+        <td>${getPaymentMethodLabel(p.payment_method)}</td>
+        <td>
+          <span class="badge ${p.status === 'completed' ? 'badge-success' : p.status === 'pending' ? 'badge-warning' : 'badge-danger'}">
+            ${p.status === 'completed' ? 'Complété' : p.status === 'pending' ? 'En attente' : 'Annulé'}
+          </span>
+        </td>
+      </tr>
+    `).join('');
   } catch (error) {
     console.error('Erreur chargement paiements:', error);
+    const tbody = document.getElementById('paymentsTable');
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--danger)">Erreur de chargement</td></tr>';
+  }
+}
+
+function getPaymentMethodLabel(method) {
+  const labels = {
+    cash: 'Espèces',
+    card: 'Carte bancaire',
+    transfer: 'Virement',
+    mobile: 'Mobile Money',
+    check: 'Chèque',
+    other: 'Autre'
+  };
+  return labels[method] || method || 'N/A';
+}
+
+// Modal pour enregistrer un paiement
+async function showAddPaymentModal() {
+  // Charger la liste des restaurants
+  let restaurants = [];
+  try {
+    restaurants = await apiCall('/api/restaurants');
+  } catch (e) {
+    console.error('Erreur chargement restaurants:', e);
+  }
+
+  const restaurantOptions = restaurants.map(r =>
+    `<option value="${r.id}">${r.name} (${r.owner_name || 'N/A'})</option>`
+  ).join('');
+
+  openModal('Enregistrer un Paiement', `
+    <form id="addPaymentForm">
+      <div class="form-group">
+        <label>Etablissement *</label>
+        <select name="restaurantId" required>
+          <option value="">-- Sélectionner --</option>
+          ${restaurantOptions}
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Montant *</label>
+          <input type="number" name="amount" required min="0" step="0.01" placeholder="0.00">
+        </div>
+        <div class="form-group">
+          <label>Devise</label>
+          <select name="currency">
+            <option value="EUR">EUR (€)</option>
+            <option value="USD">USD ($)</option>
+            <option value="XOF">XOF (CFA)</option>
+            <option value="GNF">GNF (FG)</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Méthode de paiement</label>
+          <select name="paymentMethod">
+            <option value="cash">Espèces</option>
+            <option value="card">Carte bancaire</option>
+            <option value="transfer">Virement</option>
+            <option value="mobile">Mobile Money</option>
+            <option value="check">Chèque</option>
+            <option value="other">Autre</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Statut</label>
+          <select name="status">
+            <option value="completed">Complété</option>
+            <option value="pending">En attente</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Référence</label>
+        <input type="text" name="paymentReference" placeholder="N° de transaction, chèque, etc.">
+      </div>
+      <div class="form-group">
+        <label>Notes</label>
+        <textarea name="notes" rows="2" placeholder="Notes additionnelles..."></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal()">Annuler</button>
+        <button type="submit" class="btn btn-primary">Enregistrer</button>
+      </div>
+    </form>
+  `);
+
+  document.getElementById('addPaymentForm').addEventListener('submit', handleAddPayment);
+}
+
+async function handleAddPayment(e) {
+  e.preventDefault();
+  const form = e.target;
+  const formData = new FormData(form);
+  const submitBtn = form.querySelector('button[type="submit"]');
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Enregistrement...';
+
+  try {
+    await apiCall('/api/admin/payments', {
+      method: 'POST',
+      body: JSON.stringify({
+        restaurantId: formData.get('restaurantId'),
+        amount: formData.get('amount'),
+        currency: formData.get('currency'),
+        paymentMethod: formData.get('paymentMethod'),
+        paymentReference: formData.get('paymentReference'),
+        notes: formData.get('notes'),
+        status: formData.get('status')
+      })
+    });
+
+    closeModal();
+    loadPayments();
+    loadDashboardStats();
+    alert('Paiement enregistré avec succès!');
+  } catch (error) {
+    alert('Erreur: ' + error.message);
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Enregistrer';
   }
 }
 
@@ -1316,12 +1461,19 @@ function formatDate(timestamp) {
   });
 }
 
-function formatCurrency(amount) {
-  return new Intl.NumberFormat('fr-GN', {
+function formatCurrency(amount, currency = 'GNF') {
+  const currencyConfig = {
+    GNF: { locale: 'fr-GN', decimals: 0 },
+    XOF: { locale: 'fr-SN', decimals: 0 },
+    EUR: { locale: 'fr-FR', decimals: 2 },
+    USD: { locale: 'en-US', decimals: 2 }
+  };
+  const config = currencyConfig[currency] || currencyConfig.GNF;
+  return new Intl.NumberFormat(config.locale, {
     style: 'currency',
-    currency: 'GNF',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0
+    currency: currency || 'GNF',
+    minimumFractionDigits: config.decimals,
+    maximumFractionDigits: config.decimals
   }).format(amount || 0);
 }
 

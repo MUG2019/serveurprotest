@@ -289,4 +289,165 @@ router.get('/activity-logs', authenticateAdmin, (req, res) => {
   }
 });
 
+// =====================================================
+// PAIEMENTS (abonnements des restaurants)
+// =====================================================
+
+// Obtenir tous les paiements
+router.get('/payments', authenticateAdmin, (req, res) => {
+  try {
+    const { limit = 50, status, restaurantId } = req.query;
+    const db = getDatabase();
+
+    let query = `
+      SELECT p.*, r.name as restaurant_name, r.owner_name
+      FROM payments p
+      LEFT JOIN restaurants r ON p.restaurant_id = r.id
+    `;
+    const conditions = [];
+    const params = [];
+
+    if (status) {
+      conditions.push('p.status = ?');
+      params.push(status);
+    }
+
+    if (restaurantId) {
+      conditions.push('p.restaurant_id = ?');
+      params.push(restaurantId);
+    }
+
+    if (conditions.length > 0) {
+      query += ' WHERE ' + conditions.join(' AND ');
+    }
+
+    query += ' ORDER BY p.created_at DESC LIMIT ?';
+    params.push(parseInt(limit));
+
+    const payments = db.prepare(query).all(...params);
+    res.json(payments);
+  } catch (error) {
+    console.error('Erreur récupération paiements:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Créer un paiement
+router.post('/payments', authenticateAdmin, (req, res) => {
+  try {
+    const { restaurantId, amount, currency, paymentMethod, paymentReference, notes, status } = req.body;
+
+    if (!restaurantId || !amount) {
+      return res.status(400).json({ error: 'Restaurant et montant requis' });
+    }
+
+    const db = getDatabase();
+
+    // Vérifier que le restaurant existe
+    const restaurant = db.prepare('SELECT id, name FROM restaurants WHERE id = ?').get(restaurantId);
+    if (!restaurant) {
+      return res.status(404).json({ error: 'Restaurant non trouvé' });
+    }
+
+    const id = uuidv4();
+    const now = Date.now();
+    const paymentStatus = status || 'completed';
+
+    db.prepare(`
+      INSERT INTO payments (id, restaurant_id, license_id, amount, currency, payment_method, payment_reference, notes, status, created_at, completed_at)
+      VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      restaurantId,
+      parseFloat(amount),
+      currency || 'EUR',
+      paymentMethod || 'cash',
+      paymentReference || '',
+      notes || '',
+      paymentStatus,
+      now,
+      paymentStatus === 'completed' ? now : null
+    );
+
+    // Log d'activité
+    try {
+      db.prepare(`
+        INSERT INTO activity_logs (id, entity_type, entity_id, action, details, created_at)
+        VALUES (?, 'payment', ?, 'create', ?, ?)
+      `).run(uuidv4(), id, JSON.stringify({ restaurantId, amount, paymentMethod }), now);
+    } catch (e) { /* ignore */ }
+
+    res.status(201).json({
+      success: true,
+      payment: {
+        id,
+        restaurantId,
+        restaurantName: restaurant.name,
+        amount: parseFloat(amount),
+        currency: currency || 'EUR',
+        paymentMethod: paymentMethod || 'cash',
+        status: paymentStatus,
+        createdAt: now
+      }
+    });
+  } catch (error) {
+    console.error('Erreur création paiement:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Mettre à jour le statut d'un paiement
+router.patch('/payments/:id', authenticateAdmin, (req, res) => {
+  try {
+    const { status, notes } = req.body;
+    const db = getDatabase();
+
+    const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(req.params.id);
+    if (!payment) {
+      return res.status(404).json({ error: 'Paiement non trouvé' });
+    }
+
+    const updates = [];
+    const values = [];
+
+    if (status) {
+      updates.push('status = ?');
+      values.push(status);
+      if (status === 'completed' && !payment.completed_at) {
+        updates.push('completed_at = ?');
+        values.push(Date.now());
+      }
+    }
+
+    if (notes !== undefined) {
+      updates.push('notes = ?');
+      values.push(notes);
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ error: 'Aucune modification' });
+    }
+
+    values.push(req.params.id);
+    db.prepare(`UPDATE payments SET ${updates.join(', ')} WHERE id = ?`).run(...values);
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Erreur mise à jour paiement:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Supprimer un paiement
+router.delete('/payments/:id', authenticateAdmin, (req, res) => {
+  try {
+    const db = getDatabase();
+    db.prepare('DELETE FROM payments WHERE id = ?').run(req.params.id);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Erreur suppression paiement:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
 module.exports = router;

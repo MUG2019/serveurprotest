@@ -27,7 +27,7 @@ router.get('/dashboard', authenticateAdmin, (req, res) => {
     const oneMonthAgo = now - 30 * 24 * 60 * 60 * 1000;
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
-    const todayStartMs = todayStart.getTime();
+    const todayStartISO = todayStart.toISOString().replace('T', ' ').substring(0, 19);
 
     // Stats générales
     const totalRestaurants = db.prepare('SELECT COUNT(*) as count FROM restaurants').get().count;
@@ -42,9 +42,10 @@ router.get('/dashboard', authenticateAdmin, (req, res) => {
       activeToday = db.prepare(`
         SELECT COUNT(DISTINCT restaurant_id) as count FROM active_cloud_devices
         WHERE last_ping > ?
-      `).get(todayStartMs).count;
+      `).get(todayStartISO).count;
     } catch (e) {
       // Table peut ne pas exister
+      console.error('Erreur active_cloud_devices:', e.message);
     }
 
     // Revenus
