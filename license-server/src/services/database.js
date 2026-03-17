@@ -1151,6 +1151,7 @@ function runMigrations(db) {
     { name: '005_populate_stock_movements', path: '../migrations/005_populate_stock_movements' },
     { name: '006_fix_payments_table', path: '../migrations/006_fix_payments_table' },
     { name: '007_subscription_system', path: '../migrations/007_subscription_system' },
+    { name: '008_fix_cloud_sync_log', path: '../migrations/008_fix_cloud_sync_log' },
   ];
 
   for (const migrationInfo of migrationFiles) {
