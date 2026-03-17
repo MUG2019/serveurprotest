@@ -704,6 +704,19 @@ section {
     align-items: start;
 }
 
+.pricing-grid-4 {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 24px;
+}
+
+.pricing-grid-4 .pricing-card {
+    padding: 32px 24px;
+}
+
+.pricing-grid-4 .pricing-card.popular {
+    transform: scale(1.02);
+}
+
 .pricing-card {
     position: relative;
     padding: 40px 32px;
@@ -1206,13 +1219,15 @@ section {
         padding: 10px 0;
     }
 
-    .pricing-grid {
-        grid-template-columns: 1fr;
-        max-width: 400px;
+    .pricing-grid,
+    .pricing-grid-4 {
+        grid-template-columns: repeat(2, 1fr);
+        max-width: 800px;
         margin: 0 auto;
     }
 
-    .pricing-card.popular {
+    .pricing-card.popular,
+    .pricing-grid-4 .pricing-card.popular {
         transform: none;
     }
 
@@ -1252,6 +1267,12 @@ section {
 
     .features-grid {
         grid-template-columns: 1fr;
+    }
+
+    .pricing-grid,
+    .pricing-grid-4 {
+        grid-template-columns: 1fr;
+        max-width: 400px;
     }
 
     .cta-form .form-row {
