@@ -6356,14 +6356,19 @@ router.post('/tables', (req, res) => {
   try {
     const db = req.app.locals.db;
     const id = req.body.id || uuidv4();
-    const { name, table_number, capacity, zone_id, status, position_x, position_y } = req.body;
+    const { name, table_name, table_number, capacity, zone_id, status, position_x, position_y } = req.body;
+
+    // Utiliser name ou table_name (compatibilité)
+    const tableName = name || table_name || `Table ${table_number || 1}`;
 
     db.prepare(`
-      INSERT INTO restaurant_tables (id, restaurant_id, name, table_number, capacity, zone_id, status, position_x, position_y, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, req.restaurantId, name || `Table ${table_number}`, table_number || 1, capacity || 4, zone_id || null, status || 'free', position_x || 0, position_y || 0, Date.now());
+      INSERT INTO restaurant_tables (id, restaurant_id, table_name, name, table_number, capacity, zone_id, status, position_x, position_y, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, req.restaurantId, tableName, tableName, table_number || 1, capacity || 4, zone_id || null, status || 'free', position_x || 0, position_y || 0, Date.now());
 
-    res.status(201).json({ success: true, id, data: { id } });
+    const newTable = db.prepare(`SELECT * FROM restaurant_tables WHERE id = ? AND restaurant_id = ?`).get(id, req.restaurantId);
+
+    res.status(201).json({ success: true, id, data: newTable });
   } catch (error) {
     console.error('[CloudSync] Erreur POST tables:', error.message);
     res.status(500).json({ success: false, message: error.message });
@@ -6373,21 +6378,28 @@ router.post('/tables', (req, res) => {
 router.put('/tables/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { name, table_number, capacity, zone_id, status, position_x, position_y } = req.body;
+    const { name, table_name, table_number, capacity, zone_id, status, position_x, position_y } = req.body;
+
+    // Utiliser name ou table_name (compatibilité)
+    const tableName = name || table_name;
 
     db.prepare(`
       UPDATE restaurant_tables
-      SET name = COALESCE(?, name),
+      SET table_name = COALESCE(?, table_name),
+          name = COALESCE(?, name),
           table_number = COALESCE(?, table_number),
           capacity = COALESCE(?, capacity),
           zone_id = COALESCE(?, zone_id),
           status = COALESCE(?, status),
           position_x = COALESCE(?, position_x),
-          position_y = COALESCE(?, position_y)
+          position_y = COALESCE(?, position_y),
+          last_updated = ?
       WHERE id = ? AND restaurant_id = ?
-    `).run(name, table_number, capacity, zone_id, status, position_x, position_y, req.params.id, req.restaurantId);
+    `).run(tableName, tableName, table_number, capacity, zone_id, status, position_x, position_y, Date.now(), req.params.id, req.restaurantId);
 
-    res.json({ success: true });
+    const updatedTable = db.prepare(`SELECT * FROM restaurant_tables WHERE id = ? AND restaurant_id = ?`).get(req.params.id, req.restaurantId);
+
+    res.json({ success: true, data: updatedTable });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
