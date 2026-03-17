@@ -134,7 +134,6 @@ router.post('/login', checkLoginBlock, loginLimiter, async (req, res) => {
     }
 
     const db = getDatabase();
-    const isEmail = username.includes('@');
 
     // 1. Vérifier si c'est un super admin du license server
     const admin = db.prepare('SELECT * FROM admins WHERE username = ? AND is_active = 1').get(username);
@@ -164,57 +163,56 @@ router.post('/login', checkLoginBlock, loginLimiter, async (req, res) => {
       });
     }
 
-    // 2. Si c'est un email, vérifier dans restaurant_admins (même table que mobile)
-    if (isEmail) {
-      const restaurantAdmin = db.prepare(`
-        SELECT ra.*, r.name as restaurant_name, r.is_active as restaurant_active
-        FROM restaurant_admins ra
-        JOIN restaurants r ON ra.restaurant_id = r.id
-        WHERE ra.email = ? AND ra.is_active = 1
-      `).get(username.toLowerCase());
+    // 2. Vérifier dans restaurant_admins (même identifiant pour mobile et portail)
+    // Le champ 'email' contient maintenant le nom d'utilisateur admin
+    const restaurantAdmin = db.prepare(`
+      SELECT ra.*, r.name as restaurant_name, r.is_active as restaurant_active
+      FROM restaurant_admins ra
+      JOIN restaurants r ON ra.restaurant_id = r.id
+      WHERE ra.email = ? AND ra.is_active = 1
+    `).get(username.toLowerCase());
 
-      if (restaurantAdmin) {
-        const validPassword = await bcrypt.compare(password, restaurantAdmin.password_hash);
-        if (validPassword) {
-          if (!restaurantAdmin.restaurant_active) {
-            return res.status(403).json({ error: 'Restaurant inactif ou supprimé' });
-          }
-
-          resetLoginAttempts(req);
-
-          const token = jwt.sign(
-            {
-              id: restaurantAdmin.id,
-              username: restaurantAdmin.email,
-              role: 'restaurant_owner',
-              restaurantId: restaurantAdmin.restaurant_id,
-              fullName: restaurantAdmin.name
-            },
-            PORTAL_JWT_SECRET,
-            { expiresIn: PORTAL_TOKEN_EXPIRY }
-          );
-
-          db.prepare(`UPDATE restaurant_admins SET last_login = datetime('now') WHERE id = ?`).run(restaurantAdmin.id);
-
-          console.log(`✅ Login restaurant admin (email) réussi: ${username}`);
-
-          return res.json({
-            success: true,
-            token,
-            user: {
-              id: restaurantAdmin.id,
-              username: restaurantAdmin.email,
-              fullName: restaurantAdmin.name,
-              role: 'restaurant_owner',
-              restaurantId: restaurantAdmin.restaurant_id,
-              restaurantName: restaurantAdmin.restaurant_name
-            }
-          });
+    if (restaurantAdmin) {
+      const validPassword = await bcrypt.compare(password, restaurantAdmin.password_hash);
+      if (validPassword) {
+        if (!restaurantAdmin.restaurant_active) {
+          return res.status(403).json({ error: 'Restaurant inactif ou supprimé' });
         }
+
+        resetLoginAttempts(req);
+
+        const token = jwt.sign(
+          {
+            id: restaurantAdmin.id,
+            username: restaurantAdmin.email,
+            role: 'restaurant_owner',
+            restaurantId: restaurantAdmin.restaurant_id,
+            fullName: restaurantAdmin.name
+          },
+          PORTAL_JWT_SECRET,
+          { expiresIn: PORTAL_TOKEN_EXPIRY }
+        );
+
+        db.prepare(`UPDATE restaurant_admins SET last_login = datetime('now') WHERE id = ?`).run(restaurantAdmin.id);
+
+        console.log(`✅ Login restaurant admin réussi: ${username}`);
+
+        return res.json({
+          success: true,
+          token,
+          user: {
+            id: restaurantAdmin.id,
+            username: restaurantAdmin.email,
+            fullName: restaurantAdmin.name,
+            role: 'restaurant_owner',
+            restaurantId: restaurantAdmin.restaurant_id,
+            restaurantName: restaurantAdmin.restaurant_name
+          }
+        });
       }
     }
 
-    // 3. Vérifier si c'est un utilisateur portail (par username)
+    // 3. Vérifier si c'est un utilisateur portail (par username) - fallback pour anciens comptes
     const portalUser = db.prepare('SELECT * FROM restaurant_portal_users WHERE username = ? AND is_active = 1').get(username);
     if (portalUser && bcrypt.compareSync(password, portalUser.password_hash)) {
       const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ? AND is_active = 1').get(portalUser.restaurant_id);

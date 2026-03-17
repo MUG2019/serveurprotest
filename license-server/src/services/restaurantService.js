@@ -50,16 +50,20 @@ function createRestaurant(data) {
     adminPasswordHash = bcrypt.hashSync(adminPassword, 10);
   }
 
-  // Vérifier que le username n'est pas déjà pris pour le portail
+  // Vérifier que le username n'est pas déjà pris
   if (adminUsername) {
     const existingPortalUser = db.prepare('SELECT id FROM restaurant_portal_users WHERE username = ?').get(adminUsername);
     if (existingPortalUser) {
+      throw new Error('Ce nom d\'utilisateur est déjà utilisé pour le portail');
+    }
+    const existingCloudAdmin = db.prepare('SELECT id FROM restaurant_admins WHERE email = ?').get(adminUsername.toLowerCase());
+    if (existingCloudAdmin) {
       throw new Error('Ce nom d\'utilisateur est déjà utilisé');
     }
   }
 
-  // Email admin pour connexion cloud (utilise adminEmail si fourni, sinon email du restaurant)
-  const cloudAdminEmail = (adminEmail || email || '').toLowerCase().trim();
+  // Identifiant admin pour connexion cloud (utilise adminUsername, sinon adminEmail, sinon email)
+  const cloudAdminIdentifier = (adminUsername || adminEmail || email || '').toLowerCase().trim();
 
   // Créer le restaurant et les utilisateurs dans une transaction
   const createWithUsers = db.transaction(() => {
@@ -81,17 +85,17 @@ function createRestaurant(data) {
       `).run(portalUserId, id, adminUsername, adminPasswordHash, ownerName || adminUsername, now);
     }
 
-    // Créer l'admin cloud pour connexion mobile (si email fourni)
-    if (cloudAdminEmail && adminPasswordHash) {
+    // Créer l'admin cloud pour connexion mobile (utilise le username comme identifiant)
+    if (cloudAdminIdentifier && adminPasswordHash) {
       const cloudAdminId = uuidv4();
       try {
         db.prepare(`
           INSERT INTO restaurant_admins (id, restaurant_id, email, password_hash, name, is_active, created_at)
           VALUES (?, ?, ?, ?, ?, 1, datetime('now'))
-        `).run(cloudAdminId, id, cloudAdminEmail, adminPasswordHash, ownerName || adminUsername || 'Admin');
+        `).run(cloudAdminId, id, cloudAdminIdentifier, adminPasswordHash, ownerName || adminUsername || 'Admin');
       } catch (e) {
-        // Email peut être déjà utilisé, continuer sans erreur
-        console.log('[RestaurantService] Note: restaurant_admins email déjà utilisé ou table non migrée:', e.message);
+        // Identifiant peut être déjà utilisé, continuer sans erreur
+        console.log('[RestaurantService] Note: restaurant_admins identifiant déjà utilisé:', e.message);
       }
     }
   });
@@ -110,7 +114,7 @@ function createRestaurant(data) {
     city,
     currency: currency || 'GNF',
     adminUsername,
-    adminEmail: cloudAdminEmail,
+    adminIdentifier: cloudAdminIdentifier,
     maxDevices: maxDevices || 5
   };
 }
