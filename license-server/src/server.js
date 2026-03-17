@@ -218,6 +218,95 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: Date.now() });
 });
 
+// Database diagnostic endpoint (public)
+app.get('/db-diagnostic', (req, res) => {
+  try {
+    const db = getDatabase();
+    const results = {
+      timestamp: Date.now(),
+      status: 'ok',
+      tables: {},
+      migrations: []
+    };
+
+    // Check all restaurant_* tables
+    const tables = [
+      'restaurants',
+      'restaurant_zones',
+      'restaurant_tables',
+      'restaurant_categories',
+      'restaurant_menu_items',
+      'restaurant_orders',
+      'restaurant_order_items',
+      'restaurant_payment_methods',
+      'restaurant_expense_categories',
+      'restaurant_expenses',
+      'restaurant_users',
+      'restaurant_ingredients',
+      'restaurant_bill_sessions',
+      'migrations'
+    ];
+
+    for (const table of tables) {
+      try {
+        const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+        const count = db.prepare(`SELECT COUNT(*) as count FROM ${table}`).get();
+        results.tables[table] = {
+          exists: true,
+          rowCount: count?.count || 0,
+          columns: columns.map(c => c.name)
+        };
+      } catch (e) {
+        results.tables[table] = {
+          exists: false,
+          error: e.message
+        };
+      }
+    }
+
+    // Get executed migrations
+    try {
+      const migrations = db.prepare('SELECT * FROM migrations ORDER BY executed_at DESC').all();
+      results.migrations = migrations;
+    } catch (e) {
+      results.migrations = { error: e.message };
+    }
+
+    // Test basic operations
+    results.tests = {};
+    const testId = 'db-test-' + Date.now();
+
+    // Test zones table
+    try {
+      db.prepare(`SELECT * FROM restaurant_zones LIMIT 1`).get();
+      results.tests.zones_read = 'OK';
+    } catch (e) {
+      results.tests.zones_read = 'FAILED: ' + e.message;
+    }
+
+    // Test tables table
+    try {
+      db.prepare(`SELECT * FROM restaurant_tables LIMIT 1`).get();
+      results.tests.tables_read = 'OK';
+    } catch (e) {
+      results.tests.tables_read = 'FAILED: ' + e.message;
+    }
+
+    // Test categories table
+    try {
+      db.prepare(`SELECT * FROM restaurant_categories LIMIT 1`).get();
+      results.tests.categories_read = 'OK';
+    } catch (e) {
+      results.tests.categories_read = 'FAILED: ' + e.message;
+    }
+
+    res.json(results);
+  } catch (error) {
+    console.error('[DB Diagnostic] Erreur:', error);
+    res.status(500).json({ status: 'error', message: error.message });
+  }
+});
+
 // Initialize database and start server
 initDatabase();
 
