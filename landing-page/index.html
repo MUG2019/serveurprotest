@@ -10,25 +10,14 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍽️</text></svg>">
+    <link rel="icon" type="image/png" href="logo.png">
 </head>
 <body>
     <!-- Navigation -->
     <nav class="navbar">
         <div class="container">
             <a href="#" class="logo">
-                <div class="logo-icon">
-                    <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <rect width="40" height="40" rx="10" fill="url(#logo-gradient)"/>
-                        <path d="M12 28V14h4l4 8 4-8h4v14h-4v-8l-4 8-4-8v8h-4z" fill="white"/>
-                        <defs>
-                            <linearGradient id="logo-gradient" x1="0" y1="0" x2="40" y2="40">
-                                <stop stop-color="#6366f1"/>
-                                <stop offset="1" stop-color="#8b5cf6"/>
-                            </linearGradient>
-                        </defs>
-                    </svg>
-                </div>
+                <img src="logo.png" alt="Le Serveur Pro" class="logo-img">
                 <span>Le Serveur Pro</span>
             </a>
             <div class="nav-links">
@@ -228,6 +217,58 @@
                 <div class="trusted-logo">Lounge Prestige</div>
                 <div class="trusted-logo">Fast Food Express</div>
                 <div class="trusted-logo">Hôtel Riviera</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Team in Action Section -->
+    <section class="team-action">
+        <div class="container">
+            <div class="section-header">
+                <span class="section-badge">Notre solution en action</span>
+                <h2>Une équipe <span class="gradient-text">efficace et connectée</span></h2>
+                <p>Découvrez comment Le Serveur Pro transforme le quotidien de vos équipes</p>
+            </div>
+
+            <div class="team-grid">
+                <div class="team-card">
+                    <div class="team-image">
+                        <img src="https://images.unsplash.com/photo-1600880292203-757bb62b4baf?w=600&h=400&fit=crop&crop=faces" alt="Serveur prenant une commande sur tablette" loading="lazy">
+                        <div class="team-overlay">
+                            <span class="team-icon">📱</span>
+                        </div>
+                    </div>
+                    <div class="team-content">
+                        <h3>Prise de commande intuitive</h3>
+                        <p>Vos serveurs prennent les commandes rapidement sur tablette. Interface simple, aucune formation longue requise.</p>
+                    </div>
+                </div>
+
+                <div class="team-card">
+                    <div class="team-image">
+                        <img src="https://images.unsplash.com/photo-1583394293214-28ez1d72e23c?w=600&h=400&fit=crop&crop=faces" alt="Cuisinier recevant les commandes" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1581349485608-9469926a8e5e?w=600&h=400&fit=crop'">
+                        <div class="team-overlay">
+                            <span class="team-icon">👨‍🍳</span>
+                        </div>
+                    </div>
+                    <div class="team-content">
+                        <h3>Cuisine synchronisée</h3>
+                        <p>Les commandes arrivent instantanément en cuisine. Plus d'erreurs, plus de tickets perdus, une efficacité maximale.</p>
+                    </div>
+                </div>
+
+                <div class="team-card">
+                    <div class="team-image">
+                        <img src="https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?w=600&h=400&fit=crop&crop=faces" alt="Manager analysant les statistiques" loading="lazy">
+                        <div class="team-overlay">
+                            <span class="team-icon">📊</span>
+                        </div>
+                    </div>
+                    <div class="team-content">
+                        <h3>Statistiques en temps réel</h3>
+                        <p>Suivez vos performances, analysez vos ventes et prenez les bonnes décisions grâce à des rapports détaillés.</p>
+                    </div>
+                </div>
             </div>
         </div>
     </section>
@@ -719,18 +760,7 @@
             <div class="footer-grid">
                 <div class="footer-brand">
                     <a href="#" class="logo">
-                        <div class="logo-icon">
-                            <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <rect width="40" height="40" rx="10" fill="url(#logo-gradient-footer)"/>
-                                <path d="M12 28V14h4l4 8 4-8h4v14h-4v-8l-4 8-4-8v8h-4z" fill="white"/>
-                                <defs>
-                                    <linearGradient id="logo-gradient-footer" x1="0" y1="0" x2="40" y2="40">
-                                        <stop stop-color="#6366f1"/>
-                                        <stop offset="1" stop-color="#8b5cf6"/>
-                                    </linearGradient>
-                                </defs>
-                            </svg>
-                        </div>
+                        <img src="logo.png" alt="Le Serveur Pro" class="logo-img">
                         <span>Le Serveur Pro</span>
                     </a>
                     <p>La solution de gestion complète pour restaurants, bars et établissements en Afrique.</p>
