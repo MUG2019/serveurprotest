@@ -355,7 +355,7 @@ router.post('/payments', authenticateAdmin, (req, res) => {
 
     db.prepare(`
       INSERT INTO payments (id, restaurant_id, license_id, amount, currency, payment_method, payment_reference, notes, status, created_at, completed_at)
-      VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       restaurantId,
