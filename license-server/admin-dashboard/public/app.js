@@ -922,24 +922,28 @@ function showAddRestaurantModal() {
       <hr style="border-color: var(--border); margin: 1.5rem 0;">
       <h4 style="margin-bottom: 1rem; color: var(--primary);">Identifiants Admin du Restaurant *</h4>
       <p style="font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 1rem;">
-        Ces identifiants seront utilises par le restaurant pour se connecter a son systeme.
+        Ces identifiants seront utilises par le restaurant pour se connecter (App Mobile + Portail Web).
       </p>
       <div class="form-row">
         <div class="form-group">
-          <label>Nom d'utilisateur Admin *</label>
-          <input type="text" name="adminUsername" required placeholder="Ex: admin_restaurant1" minlength="3">
+          <label>Email Admin * <small style="color:var(--text-secondary)">(connexion mobile + portail)</small></label>
+          <input type="email" name="adminEmail" required placeholder="admin@restaurant.com">
         </div>
         <div class="form-group">
-          <label>Mot de passe Admin *</label>
-          <div class="password-wrapper">
-            <input type="password" name="adminPassword" id="modalAdminPassword" required placeholder="Min. 6 caracteres" minlength="6">
-            <button type="button" class="password-toggle" onclick="togglePassword('modalAdminPassword', this)">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                <circle cx="12" cy="12" r="3"></circle>
-              </svg>
-            </button>
-          </div>
+          <label>Username <small style="color:var(--text-secondary)">(optionnel, portail uniquement)</small></label>
+          <input type="text" name="adminUsername" placeholder="Ex: admin_resto" minlength="3">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Mot de passe Admin *</label>
+        <div class="password-wrapper">
+          <input type="password" name="adminPassword" id="modalAdminPassword" required placeholder="Min. 6 caracteres" minlength="6">
+          <button type="button" class="password-toggle" onclick="togglePassword('modalAdminPassword', this)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
         </div>
       </div>
 
@@ -992,7 +996,8 @@ async function handleAddRestaurant(e) {
     city: formData.get('city'),
     address: formData.get('address'),
     currency: formData.get('currency'),
-    adminUsername: formData.get('adminUsername'),
+    adminEmail: formData.get('adminEmail'),
+    adminUsername: formData.get('adminUsername') || null,
     adminPassword: formData.get('adminPassword'),
     maxDevices: parseInt(formData.get('maxDevices'))
   };
