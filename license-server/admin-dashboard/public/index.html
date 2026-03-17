@@ -233,27 +233,58 @@
             <div class="search-box">
               <input type="text" id="restaurantSearch" placeholder="Rechercher un etablissement...">
             </div>
+            <div class="filter-box">
+              <select id="subscriptionFilter">
+                <option value="">Tous les statuts</option>
+                <option value="active">Actifs</option>
+                <option value="expiring_soon">Expire bientot</option>
+                <option value="expired">Expires</option>
+                <option value="never_paid">Jamais paye</option>
+              </select>
+            </div>
             <button class="btn btn-primary" id="btnAddRestaurant">
               + Nouvel Etablissement
             </button>
           </div>
+          <!-- Stats abonnements -->
+          <div class="subscription-stats" id="subscriptionStats">
+            <div class="sub-stat active" data-filter="active">
+              <span class="sub-stat-value" id="subStatActive">0</span>
+              <span class="sub-stat-label">Actifs</span>
+            </div>
+            <div class="sub-stat warning" data-filter="expiring_soon">
+              <span class="sub-stat-value" id="subStatExpiring">0</span>
+              <span class="sub-stat-label">Expire bientot</span>
+            </div>
+            <div class="sub-stat danger" data-filter="expired">
+              <span class="sub-stat-value" id="subStatExpired">0</span>
+              <span class="sub-stat-label">Expires</span>
+            </div>
+            <div class="sub-stat neutral" data-filter="never_paid">
+              <span class="sub-stat-value" id="subStatNeverPaid">0</span>
+              <span class="sub-stat-label">Jamais paye</span>
+            </div>
+          </div>
           <div class="card">
             <div class="card-body">
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th style="width: 40px;">Type</th>
-                    <th>Nom</th>
-                    <th>Proprietaire</th>
-                    <th>Pays</th>
-                    <th>Appareils</th>
-                    <th>Statut</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="restaurantsTable">
-                </tbody>
-              </table>
+              <div class="table-responsive">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th style="width: 40px;">Type</th>
+                      <th>Nom</th>
+                      <th>Proprietaire</th>
+                      <th>Pays</th>
+                      <th>Abonnement</th>
+                      <th>Expiration</th>
+                      <th>Statut</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="restaurantsTable">
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>
@@ -270,19 +301,23 @@
               </button>
             </div>
             <div class="card-body">
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Restaurant</th>
-                    <th>Montant</th>
-                    <th>Methode</th>
-                    <th>Statut</th>
-                  </tr>
-                </thead>
-                <tbody id="paymentsTable">
-                </tbody>
-              </table>
+              <div class="table-responsive">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Restaurant</th>
+                      <th>Montant</th>
+                      <th>Abonnement</th>
+                      <th>Debut</th>
+                      <th>Fin</th>
+                      <th>Statut</th>
+                    </tr>
+                  </thead>
+                  <tbody id="paymentsTable">
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>

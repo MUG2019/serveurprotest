@@ -130,13 +130,31 @@ function setupEventListeners() {
   document.getElementById('btnAddRestaurant')?.addEventListener('click', showAddRestaurantModal);
   document.getElementById('restaurantSearch')?.addEventListener('input', debounce(loadRestaurants, 300));
 
+  // Subscription filter
+  document.getElementById('subscriptionFilter')?.addEventListener('change', loadRestaurants);
+
+  // Subscription stats clickable filters
+  document.querySelectorAll('.sub-stat').forEach(stat => {
+    stat.addEventListener('click', () => {
+      const filter = stat.dataset.filter;
+      const filterSelect = document.getElementById('subscriptionFilter');
+      if (filterSelect) {
+        filterSelect.value = filter;
+        loadRestaurants();
+      }
+      // Highlight selected stat
+      document.querySelectorAll('.sub-stat').forEach(s => s.classList.remove('selected'));
+      stat.classList.add('selected');
+    });
+  });
+
   // License search removed - using max_devices now
 
   // Version
   document.getElementById('btnAddVersion')?.addEventListener('click', showAddVersionModal);
 
   // Payments
-  document.getElementById('btnAddPayment')?.addEventListener('click', showAddPaymentModal);
+  document.getElementById('btnAddPayment')?.addEventListener('click', () => showAddPaymentModal());
 
   // Password form
   document.getElementById('passwordForm')?.addEventListener('submit', handleChangePassword);
@@ -422,39 +440,100 @@ function renderRecentRestaurants(restaurants) {
     }).join('');
 }
 
-// Load Restaurants
+// Load Subscription Stats
+async function loadSubscriptionStats() {
+  try {
+    const stats = await apiCall('/api/admin/subscription-stats');
+    document.getElementById('subStatActive').textContent = stats.active || 0;
+    document.getElementById('subStatExpiring').textContent = stats.expiringSoon || 0;
+    document.getElementById('subStatExpired').textContent = stats.expired || 0;
+    document.getElementById('subStatNeverPaid').textContent = stats.neverPaid || 0;
+  } catch (error) {
+    console.error('Erreur chargement stats abonnements:', error);
+  }
+}
+
+// Get subscription badge HTML
+function getSubscriptionBadge(status, daysRemaining) {
+  const badges = {
+    active: { label: 'Actif', icon: '●' },
+    expiring_soon: { label: `Expire dans ${daysRemaining}j`, icon: '⚠' },
+    expired: { label: 'Expire', icon: '✕' },
+    never_paid: { label: 'Jamais paye', icon: '○' }
+  };
+  const badge = badges[status] || badges.never_paid;
+  return `<span class="subscription-badge ${status}">${badge.icon} ${badge.label}</span>`;
+}
+
+// Get subscription type label
+function getSubscriptionTypeLabel(type) {
+  const types = {
+    monthly: '1 Mois',
+    semi_annual: '6 Mois',
+    annual: '1 An'
+  };
+  return types[type] || '-';
+}
+
+// Load Restaurants with subscription status
 async function loadRestaurants() {
   try {
     const search = document.getElementById('restaurantSearch')?.value || '';
-    const restaurants = await apiCall(`/api/restaurants?search=${encodeURIComponent(search)}&includeInactive=true`);
+    const subscriptionFilter = document.getElementById('subscriptionFilter')?.value || '';
+
+    // Charger les stats d'abonnement
+    loadSubscriptionStats();
+
+    // Utiliser la nouvelle route avec les statuts d'abonnement
+    let url = `/api/admin/restaurants-subscriptions?search=${encodeURIComponent(search)}`;
+    if (subscriptionFilter) {
+      url += `&subscriptionStatus=${subscriptionFilter}`;
+    }
+
+    const restaurants = await apiCall(url);
 
     const tbody = document.getElementById('restaurantsTable');
     tbody.innerHTML = restaurants.length === 0
-      ? '<tr><td colspan="7" style="text-align:center;color:var(--text-secondary)">Aucun etablissement</td></tr>'
+      ? '<tr><td colspan="8" style="text-align:center;color:var(--text-secondary)">Aucun etablissement</td></tr>'
       : restaurants.map(r => {
         const typeInfo = ESTABLISHMENT_TYPES[r.establishment_type] || ESTABLISHMENT_TYPES.restaurant;
-        const maxDevices = r.max_devices || 5;
-        const activeDevices = r.active_devices || 0;
+        const subscriptionStatus = r.subscription_status || 'never_paid';
+        const daysRemaining = r.days_remaining;
+
+        // Formater la date d'expiration
+        let expirationText = '-';
+        if (r.subscription_end) {
+          const expDate = new Date(r.subscription_end);
+          expirationText = expDate.toLocaleDateString('fr-FR');
+          if (daysRemaining !== null && daysRemaining <= 7 && daysRemaining > 0) {
+            expirationText += ` <span class="days-remaining warning">(${daysRemaining}j)</span>`;
+          } else if (daysRemaining !== null && daysRemaining <= 0) {
+            expirationText = `<span class="days-remaining urgent">${expDate.toLocaleDateString('fr-FR')}</span>`;
+          }
+        }
+
         return `
         <tr>
           <td><span title="${typeInfo.label}">${typeInfo.icon}</span></td>
           <td><strong>${r.name}</strong></td>
           <td>${r.owner_name}</td>
           <td>${r.country || '-'}</td>
-          <td>${activeDevices} / ${maxDevices} appareils</td>
           <td>
-            <span class="badge ${r.is_active ? 'badge-success' : 'badge-danger'}">
-              ${r.is_active ? 'Actif' : 'Bloque'}
-            </span>
+            ${r.subscription_type
+              ? `<span class="subscription-type ${r.subscription_type}">${getSubscriptionTypeLabel(r.subscription_type)}</span>`
+              : '-'
+            }
           </td>
+          <td>${expirationText}</td>
+          <td>${getSubscriptionBadge(subscriptionStatus, daysRemaining)}</td>
           <td>
             <div class="action-buttons">
               <button class="btn btn-sm btn-secondary" onclick="viewRestaurant('${r.id}')">Voir</button>
+              <button class="btn btn-sm btn-primary" onclick="showAddPaymentForRestaurant('${r.id}', '${r.name.replace(/'/g, "\\'")}')">Payer</button>
               ${r.is_active
                 ? `<button class="btn btn-sm btn-warning" onclick="blockRestaurant('${r.id}')">Bloquer</button>`
                 : `<button class="btn btn-sm btn-success" onclick="unblockRestaurant('${r.id}')">Debloquer</button>`
               }
-              <button class="btn btn-sm btn-danger" onclick="deleteRestaurant('${r.id}', '${r.name.replace(/'/g, "\\'")}')">Supprimer</button>
             </div>
           </td>
         </tr>
@@ -509,34 +588,43 @@ function showEditMaxDevices(restaurantId, currentMax) {
   });
 }
 
-// Load Payments
+// Load Payments with subscription info
 async function loadPayments() {
   try {
     const payments = await apiCall('/api/admin/payments');
     const tbody = document.getElementById('paymentsTable');
 
     if (!payments || payments.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-secondary)">Aucun paiement enregistre</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-secondary)">Aucun paiement enregistre</td></tr>';
       return;
     }
 
-    tbody.innerHTML = payments.map(p => `
-      <tr>
-        <td>${formatDate(p.created_at)}</td>
-        <td>${p.restaurant_name || 'N/A'}</td>
-        <td><strong>${formatCurrency(p.amount, p.currency)}</strong></td>
-        <td>${getPaymentMethodLabel(p.payment_method)}</td>
-        <td>
-          <span class="badge ${p.status === 'completed' ? 'badge-success' : p.status === 'pending' ? 'badge-warning' : 'badge-danger'}">
-            ${p.status === 'completed' ? 'Complété' : p.status === 'pending' ? 'En attente' : 'Annulé'}
-          </span>
-        </td>
-      </tr>
-    `).join('');
+    tbody.innerHTML = payments.map(p => {
+      const startDate = p.subscription_start ? new Date(p.subscription_start).toLocaleDateString('fr-FR') : '-';
+      const endDate = p.subscription_end ? new Date(p.subscription_end).toLocaleDateString('fr-FR') : '-';
+      const subscriptionStatus = p.subscription_status || 'unknown';
+
+      return `
+        <tr>
+          <td>${formatDate(p.created_at)}</td>
+          <td>${p.restaurant_name || 'N/A'}</td>
+          <td><strong>${formatCurrency(p.amount, p.currency)}</strong></td>
+          <td>
+            ${p.subscription_type
+              ? `<span class="subscription-type ${p.subscription_type}">${getSubscriptionTypeLabel(p.subscription_type)}</span>`
+              : '-'
+            }
+          </td>
+          <td>${startDate}</td>
+          <td>${endDate}</td>
+          <td>${getSubscriptionBadge(subscriptionStatus, p.days_remaining)}</td>
+        </tr>
+      `;
+    }).join('');
   } catch (error) {
     console.error('Erreur chargement paiements:', error);
     const tbody = document.getElementById('paymentsTable');
-    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--danger)">Erreur de chargement</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--danger)">Erreur de chargement</td></tr>';
   }
 }
 
@@ -553,7 +641,7 @@ function getPaymentMethodLabel(method) {
 }
 
 // Modal pour enregistrer un paiement
-async function showAddPaymentModal() {
+async function showAddPaymentModal(preselectedRestaurantId = null, preselectedRestaurantName = null) {
   // Charger la liste des restaurants
   let restaurants = [];
   try {
@@ -563,18 +651,41 @@ async function showAddPaymentModal() {
   }
 
   const restaurantOptions = restaurants.map(r =>
-    `<option value="${r.id}">${r.name} (${r.owner_name || 'N/A'})</option>`
+    `<option value="${r.id}" ${r.id === preselectedRestaurantId ? 'selected' : ''}>${r.name} (${r.owner_name || 'N/A'})</option>`
   ).join('');
 
   openModal('Enregistrer un Paiement', `
     <form id="addPaymentForm">
       <div class="form-group">
         <label>Etablissement *</label>
-        <select name="restaurantId" required>
-          <option value="">-- Sélectionner --</option>
+        <select name="restaurantId" required ${preselectedRestaurantId ? 'disabled' : ''}>
+          <option value="">-- Selectionner --</option>
           ${restaurantOptions}
         </select>
+        ${preselectedRestaurantId ? `<input type="hidden" name="restaurantId" value="${preselectedRestaurantId}">` : ''}
       </div>
+
+      <div class="form-group">
+        <label>Duree de l'abonnement *</label>
+        <div class="subscription-options">
+          <div class="subscription-option" data-value="monthly" onclick="selectSubscription(this)">
+            <div class="duration">1</div>
+            <div class="label">Mois</div>
+          </div>
+          <div class="subscription-option selected" data-value="semi_annual" onclick="selectSubscription(this)">
+            <div class="duration">6</div>
+            <div class="label">Mois</div>
+            <div class="discount">Recommande</div>
+          </div>
+          <div class="subscription-option" data-value="annual" onclick="selectSubscription(this)">
+            <div class="duration">12</div>
+            <div class="label">Mois</div>
+            <div class="discount">Meilleure offre</div>
+          </div>
+        </div>
+        <input type="hidden" name="subscriptionType" id="subscriptionTypeInput" value="semi_annual">
+      </div>
+
       <div class="form-row">
         <div class="form-group">
           <label>Montant *</label>
@@ -583,36 +694,36 @@ async function showAddPaymentModal() {
         <div class="form-group">
           <label>Devise</label>
           <select name="currency">
-            <option value="EUR">EUR (€)</option>
-            <option value="USD">USD ($)</option>
+            <option value="EUR">EUR</option>
+            <option value="USD">USD</option>
             <option value="XOF">XOF (CFA)</option>
-            <option value="GNF">GNF (FG)</option>
+            <option value="GNF" selected>GNF</option>
           </select>
         </div>
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label>Méthode de paiement</label>
+          <label>Methode de paiement</label>
           <select name="paymentMethod">
-            <option value="cash">Espèces</option>
+            <option value="cash">Especes</option>
             <option value="card">Carte bancaire</option>
             <option value="transfer">Virement</option>
             <option value="mobile">Mobile Money</option>
-            <option value="check">Chèque</option>
+            <option value="check">Cheque</option>
             <option value="other">Autre</option>
           </select>
         </div>
         <div class="form-group">
           <label>Statut</label>
           <select name="status">
-            <option value="completed">Complété</option>
+            <option value="completed">Complete</option>
             <option value="pending">En attente</option>
           </select>
         </div>
       </div>
       <div class="form-group">
-        <label>Référence</label>
-        <input type="text" name="paymentReference" placeholder="N° de transaction, chèque, etc.">
+        <label>Reference</label>
+        <input type="text" name="paymentReference" placeholder="N de transaction, cheque, etc.">
       </div>
       <div class="form-group">
         <label>Notes</label>
@@ -620,12 +731,24 @@ async function showAddPaymentModal() {
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" onclick="closeModal()">Annuler</button>
-        <button type="submit" class="btn btn-primary">Enregistrer</button>
+        <button type="submit" class="btn btn-primary">Enregistrer le paiement</button>
       </div>
     </form>
   `);
 
   document.getElementById('addPaymentForm').addEventListener('submit', handleAddPayment);
+}
+
+// Fonction pour payer directement un restaurant
+function showAddPaymentForRestaurant(restaurantId, restaurantName) {
+  showAddPaymentModal(restaurantId, restaurantName);
+}
+
+// Selectionner le type d'abonnement
+function selectSubscription(element) {
+  document.querySelectorAll('.subscription-option').forEach(el => el.classList.remove('selected'));
+  element.classList.add('selected');
+  document.getElementById('subscriptionTypeInput').value = element.dataset.value;
 }
 
 async function handleAddPayment(e) {
@@ -638,7 +761,8 @@ async function handleAddPayment(e) {
   submitBtn.textContent = 'Enregistrement...';
 
   try {
-    await apiCall('/api/admin/payments', {
+    const subscriptionType = formData.get('subscriptionType') || 'semi_annual';
+    const result = await apiCall('/api/admin/payments', {
       method: 'POST',
       body: JSON.stringify({
         restaurantId: formData.get('restaurantId'),
@@ -647,19 +771,27 @@ async function handleAddPayment(e) {
         paymentMethod: formData.get('paymentMethod'),
         paymentReference: formData.get('paymentReference'),
         notes: formData.get('notes'),
-        status: formData.get('status')
+        status: formData.get('status'),
+        subscriptionType: subscriptionType
       })
     });
 
     closeModal();
     loadPayments();
+    loadRestaurants();
     loadDashboardStats();
-    alert('Paiement enregistré avec succès!');
+
+    // Afficher un message de confirmation avec les dates
+    const startDate = new Date(result.payment.subscriptionStart).toLocaleDateString('fr-FR');
+    const endDate = new Date(result.payment.subscriptionEnd).toLocaleDateString('fr-FR');
+    const durationLabels = { monthly: '1 mois', semi_annual: '6 mois', annual: '1 an' };
+
+    alert(`Paiement enregistre avec succes!\n\nAbonnement: ${durationLabels[subscriptionType]}\nDebut: ${startDate}\nExpiration: ${endDate}`);
   } catch (error) {
     alert('Erreur: ' + error.message);
   } finally {
     submitBtn.disabled = false;
-    submitBtn.textContent = 'Enregistrer';
+    submitBtn.textContent = 'Enregistrer le paiement';
   }
 }
 

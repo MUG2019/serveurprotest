@@ -391,19 +391,33 @@ router.get('/activity-logs', authenticateAdmin, (req, res) => {
 // PAIEMENTS (abonnements des restaurants)
 // =====================================================
 
-// Obtenir tous les paiements
+// Obtenir tous les paiements avec statut d'abonnement
 router.get('/payments', authenticateAdmin, (req, res) => {
   try {
-    const { limit = 50, status, restaurantId } = req.query;
+    const { limit = 50, status, restaurantId, subscriptionStatus } = req.query;
     const db = getDatabase();
+    const now = Date.now();
 
     let query = `
-      SELECT p.*, r.name as restaurant_name, r.owner_name
+      SELECT p.*,
+        r.name as restaurant_name,
+        r.owner_name,
+        CASE
+          WHEN p.subscription_end IS NULL THEN 'unknown'
+          WHEN p.subscription_end < ? THEN 'expired'
+          WHEN p.subscription_end < ? + (7 * 24 * 60 * 60 * 1000) THEN 'expiring_soon'
+          ELSE 'active'
+        END as subscription_status,
+        CASE
+          WHEN p.subscription_end IS NOT NULL THEN
+            CAST((p.subscription_end - ?) / (24 * 60 * 60 * 1000) AS INTEGER)
+          ELSE NULL
+        END as days_remaining
       FROM payments p
       LEFT JOIN restaurants r ON p.restaurant_id = r.id
     `;
     const conditions = [];
-    const params = [];
+    const params = [now, now, now];
 
     if (status) {
       conditions.push('p.status = ?');
@@ -430,13 +444,26 @@ router.get('/payments', authenticateAdmin, (req, res) => {
   }
 });
 
-// Créer un paiement
+// Créer un paiement avec abonnement
 router.post('/payments', authenticateAdmin, (req, res) => {
   try {
-    const { restaurantId, amount, currency, paymentMethod, paymentReference, notes, status } = req.body;
+    const {
+      restaurantId,
+      amount,
+      currency,
+      paymentMethod,
+      paymentReference,
+      notes,
+      status,
+      subscriptionType // 'monthly', 'semi_annual', 'annual'
+    } = req.body;
 
     if (!restaurantId || !amount) {
       return res.status(400).json({ error: 'Restaurant et montant requis' });
+    }
+
+    if (!subscriptionType || !['monthly', 'semi_annual', 'annual'].includes(subscriptionType)) {
+      return res.status(400).json({ error: 'Type d\'abonnement requis (monthly, semi_annual, annual)' });
     }
 
     const db = getDatabase();
@@ -451,9 +478,37 @@ router.post('/payments', authenticateAdmin, (req, res) => {
     const now = Date.now();
     const paymentStatus = status || 'completed';
 
+    // Calculer les dates d'abonnement
+    let subscriptionStart = now;
+    let subscriptionEnd = now;
+
+    // Vérifier s'il y a un abonnement actif pour prolonger
+    const currentSubscription = db.prepare(`
+      SELECT subscription_end FROM payments
+      WHERE restaurant_id = ? AND status = 'completed' AND subscription_end > ?
+      ORDER BY subscription_end DESC LIMIT 1
+    `).get(restaurantId, now);
+
+    if (currentSubscription && currentSubscription.subscription_end > now) {
+      // Prolonger à partir de la fin de l'abonnement actuel
+      subscriptionStart = currentSubscription.subscription_end;
+    }
+
+    // Calculer la date de fin selon le type d'abonnement
+    const durations = {
+      'monthly': 30 * 24 * 60 * 60 * 1000,      // 30 jours
+      'semi_annual': 180 * 24 * 60 * 60 * 1000, // 180 jours (6 mois)
+      'annual': 365 * 24 * 60 * 60 * 1000       // 365 jours (1 an)
+    };
+    subscriptionEnd = subscriptionStart + durations[subscriptionType];
+
     db.prepare(`
-      INSERT INTO payments (id, restaurant_id, license_id, amount, currency, payment_method, payment_reference, notes, status, created_at, completed_at)
-      VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO payments (
+        id, restaurant_id, license_id, amount, currency, payment_method,
+        payment_reference, notes, status, created_at, completed_at,
+        subscription_type, subscription_start, subscription_end
+      )
+      VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       restaurantId,
@@ -464,7 +519,10 @@ router.post('/payments', authenticateAdmin, (req, res) => {
       notes || '',
       paymentStatus,
       now,
-      paymentStatus === 'completed' ? now : null
+      paymentStatus === 'completed' ? now : null,
+      subscriptionType,
+      subscriptionStart,
+      subscriptionEnd
     );
 
     // Log d'activité
@@ -472,7 +530,13 @@ router.post('/payments', authenticateAdmin, (req, res) => {
       db.prepare(`
         INSERT INTO activity_logs (id, entity_type, entity_id, action, details, created_at)
         VALUES (?, 'payment', ?, 'create', ?, ?)
-      `).run(uuidv4(), id, JSON.stringify({ restaurantId, amount, paymentMethod }), now);
+      `).run(uuidv4(), id, JSON.stringify({
+        restaurantId,
+        amount,
+        paymentMethod,
+        subscriptionType,
+        subscriptionEnd
+      }), now);
     } catch (e) { /* ignore */ }
 
     res.status(201).json({
@@ -485,6 +549,9 @@ router.post('/payments', authenticateAdmin, (req, res) => {
         currency: currency || 'EUR',
         paymentMethod: paymentMethod || 'cash',
         status: paymentStatus,
+        subscriptionType,
+        subscriptionStart,
+        subscriptionEnd,
         createdAt: now
       }
     });
@@ -544,6 +611,210 @@ router.delete('/payments/:id', authenticateAdmin, (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error('Erreur suppression paiement:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// =====================================================
+// GESTION DES ABONNEMENTS
+// =====================================================
+
+// Obtenir les statistiques d'abonnement globales
+router.get('/subscription-stats', authenticateAdmin, (req, res) => {
+  try {
+    const db = getDatabase();
+    const now = Date.now();
+    const sevenDaysFromNow = now + (7 * 24 * 60 * 60 * 1000);
+
+    // Compter les restaurants par statut d'abonnement
+    const stats = {
+      total: 0,
+      active: 0,
+      expiringSoon: 0,
+      expired: 0,
+      neverPaid: 0
+    };
+
+    // Total des restaurants
+    stats.total = db.prepare('SELECT COUNT(*) as count FROM restaurants').get().count;
+
+    // Restaurants avec abonnement actif
+    stats.active = db.prepare(`
+      SELECT COUNT(DISTINCT r.id) as count
+      FROM restaurants r
+      INNER JOIN payments p ON r.id = p.restaurant_id
+      WHERE p.status = 'completed'
+        AND p.subscription_end > ?
+        AND p.subscription_end >= ?
+    `).get(sevenDaysFromNow, now).count;
+
+    // Restaurants avec abonnement expirant bientôt (7 jours)
+    stats.expiringSoon = db.prepare(`
+      SELECT COUNT(DISTINCT r.id) as count
+      FROM restaurants r
+      INNER JOIN payments p ON r.id = p.restaurant_id
+      WHERE p.status = 'completed'
+        AND p.subscription_end > ?
+        AND p.subscription_end <= ?
+        AND p.subscription_end = (
+          SELECT MAX(p2.subscription_end) FROM payments p2
+          WHERE p2.restaurant_id = r.id AND p2.status = 'completed'
+        )
+    `).get(now, sevenDaysFromNow).count;
+
+    // Restaurants avec abonnement expiré
+    stats.expired = db.prepare(`
+      SELECT COUNT(DISTINCT r.id) as count
+      FROM restaurants r
+      WHERE EXISTS (
+        SELECT 1 FROM payments p WHERE p.restaurant_id = r.id AND p.status = 'completed'
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM payments p WHERE p.restaurant_id = r.id
+        AND p.status = 'completed' AND p.subscription_end > ?
+      )
+    `).get(now).count;
+
+    // Restaurants sans aucun paiement
+    stats.neverPaid = db.prepare(`
+      SELECT COUNT(*) as count
+      FROM restaurants r
+      WHERE NOT EXISTS (
+        SELECT 1 FROM payments p WHERE p.restaurant_id = r.id AND p.status = 'completed'
+      )
+    `).get().count;
+
+    res.json(stats);
+  } catch (error) {
+    console.error('Erreur stats abonnements:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Obtenir les restaurants avec leur statut d'abonnement
+router.get('/restaurants-subscriptions', authenticateAdmin, (req, res) => {
+  try {
+    const { subscriptionStatus, search, limit = 100 } = req.query;
+    const db = getDatabase();
+    const now = Date.now();
+    const sevenDaysFromNow = now + (7 * 24 * 60 * 60 * 1000);
+
+    let query = `
+      SELECT
+        r.id,
+        r.name,
+        r.owner_name,
+        r.email,
+        r.phone,
+        r.country,
+        r.city,
+        r.establishment_type,
+        r.is_active,
+        r.created_at,
+        p.id as last_payment_id,
+        p.amount as last_payment_amount,
+        p.currency as last_payment_currency,
+        p.subscription_type,
+        p.subscription_start,
+        p.subscription_end,
+        p.created_at as last_payment_date,
+        CASE
+          WHEN p.subscription_end IS NULL THEN 'never_paid'
+          WHEN p.subscription_end < ? THEN 'expired'
+          WHEN p.subscription_end <= ? THEN 'expiring_soon'
+          ELSE 'active'
+        END as subscription_status,
+        CASE
+          WHEN p.subscription_end IS NOT NULL THEN
+            CAST((p.subscription_end - ?) / (24 * 60 * 60 * 1000) AS INTEGER)
+          ELSE NULL
+        END as days_remaining
+      FROM restaurants r
+      LEFT JOIN (
+        SELECT p1.*
+        FROM payments p1
+        WHERE p1.status = 'completed'
+          AND p1.subscription_end = (
+            SELECT MAX(p2.subscription_end)
+            FROM payments p2
+            WHERE p2.restaurant_id = p1.restaurant_id AND p2.status = 'completed'
+          )
+      ) p ON r.id = p.restaurant_id
+    `;
+
+    const params = [now, sevenDaysFromNow, now];
+    const conditions = [];
+
+    // Filtre par statut d'abonnement
+    if (subscriptionStatus) {
+      switch (subscriptionStatus) {
+        case 'active':
+          conditions.push('p.subscription_end > ?');
+          params.push(sevenDaysFromNow);
+          break;
+        case 'expiring_soon':
+          conditions.push('p.subscription_end > ? AND p.subscription_end <= ?');
+          params.push(now, sevenDaysFromNow);
+          break;
+        case 'expired':
+          conditions.push('p.subscription_end IS NOT NULL AND p.subscription_end < ?');
+          params.push(now);
+          break;
+        case 'never_paid':
+          conditions.push('p.subscription_end IS NULL');
+          break;
+      }
+    }
+
+    // Recherche par nom
+    if (search) {
+      conditions.push('(r.name LIKE ? OR r.owner_name LIKE ? OR r.email LIKE ?)');
+      params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+    }
+
+    if (conditions.length > 0) {
+      query += ' WHERE ' + conditions.join(' AND ');
+    }
+
+    query += ' ORDER BY r.created_at DESC LIMIT ?';
+    params.push(parseInt(limit));
+
+    const restaurants = db.prepare(query).all(...params);
+    res.json(restaurants);
+  } catch (error) {
+    console.error('Erreur restaurants abonnements:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Obtenir l'historique des paiements d'un restaurant
+router.get('/restaurants/:id/payments', authenticateAdmin, (req, res) => {
+  try {
+    const db = getDatabase();
+    const now = Date.now();
+
+    const payments = db.prepare(`
+      SELECT
+        p.*,
+        CASE
+          WHEN p.subscription_end IS NULL THEN 'unknown'
+          WHEN p.subscription_end < ? THEN 'expired'
+          WHEN p.subscription_end < ? + (7 * 24 * 60 * 60 * 1000) THEN 'expiring_soon'
+          ELSE 'active'
+        END as subscription_status,
+        CASE
+          WHEN p.subscription_end IS NOT NULL THEN
+            CAST((p.subscription_end - ?) / (24 * 60 * 60 * 1000) AS INTEGER)
+          ELSE NULL
+        END as days_remaining
+      FROM payments p
+      WHERE p.restaurant_id = ?
+      ORDER BY p.created_at DESC
+    `).all(now, now, now, req.params.id);
+
+    res.json(payments);
+  } catch (error) {
+    console.error('Erreur historique paiements:', error);
     res.status(500).json({ error: 'Erreur serveur' });
   }
 });
