@@ -271,7 +271,8 @@ router.post('/:id/licenses', authenticateAdmin, (req, res) => {
 router.patch('/:id/max-devices', authenticateAdmin, (req, res) => {
   try {
     const { maxDevices } = req.body;
-    const db = req.app.locals.db;
+    const { getDatabase } = require('../services/database');
+    const db = getDatabase();
 
     if (!maxDevices || maxDevices < 1) {
       return res.status(400).json({ error: 'maxDevices doit être au moins 1' });
@@ -290,7 +291,8 @@ router.patch('/:id/max-devices', authenticateAdmin, (req, res) => {
 // Obtenir les appareils connectés d'un restaurant
 router.get('/:id/devices', authenticateAdmin, (req, res) => {
   try {
-    const db = req.app.locals.db;
+    const { getDatabase } = require('../services/database');
+    const db = getDatabase();
 
     // Récupérer les infos du restaurant
     const restaurant = db.prepare(`
@@ -314,6 +316,7 @@ router.get('/:id/devices', authenticateAdmin, (req, res) => {
       `).all(req.params.id);
     } catch (e) {
       // Table peut ne pas exister
+      console.log('Table active_cloud_devices non disponible:', e.message);
     }
 
     const activeCount = devices.filter(d => d.is_online).length;
@@ -337,7 +340,8 @@ router.get('/:id/devices', authenticateAdmin, (req, res) => {
 // Déconnecter un appareil d'un restaurant
 router.delete('/:id/devices/:deviceId', authenticateAdmin, (req, res) => {
   try {
-    const db = req.app.locals.db;
+    const { getDatabase } = require('../services/database');
+    const db = getDatabase();
 
     db.prepare(`
       DELETE FROM active_cloud_devices
@@ -354,10 +358,11 @@ router.delete('/:id/devices/:deviceId', authenticateAdmin, (req, res) => {
 // Déconnecter tous les appareils d'un restaurant
 router.delete('/:id/devices', authenticateAdmin, (req, res) => {
   try {
-    const db = req.app.locals.db;
+    const { getDatabase } = require('../services/database');
+    const db = getDatabase();
 
     db.prepare('DELETE FROM active_cloud_devices WHERE restaurant_id = ?').run(req.params.id);
-    db.prepare('DELETE FROM cloud_refresh_tokens WHERE license_id = ?').run(req.params.id);
+    db.prepare('DELETE FROM cloud_refresh_tokens WHERE restaurant_id = ?').run(req.params.id);
 
     res.json({ success: true, message: 'Tous les appareils ont été déconnectés' });
   } catch (error) {

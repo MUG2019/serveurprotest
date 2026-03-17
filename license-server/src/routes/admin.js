@@ -265,6 +265,104 @@ router.delete('/users/:id', authenticateAdmin, (req, res) => {
   }
 });
 
+// =====================================================
+// DASHBOARD SUPER ADMIN
+// =====================================================
+router.get('/dashboard', authenticateAdmin, (req, res) => {
+  try {
+    const db = getDatabase();
+    const now = Date.now();
+    const oneMonthAgo = now - 30 * 24 * 60 * 60 * 1000;
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const todayStartISO = todayStart.toISOString().replace('T', ' ').substring(0, 19);
+
+    // Stats générales
+    const totalRestaurants = db.prepare('SELECT COUNT(*) as count FROM restaurants').get().count;
+    const activeRestaurants = db.prepare('SELECT COUNT(*) as count FROM restaurants WHERE is_active = 1').get().count;
+
+    // Compter les appareils connectés
+    let activeDevices = 0;
+    let activeToday = 0;
+    try {
+      activeDevices = db.prepare('SELECT COUNT(*) as count FROM active_cloud_devices WHERE is_online = 1').get().count;
+      activeToday = db.prepare(`
+        SELECT COUNT(DISTINCT restaurant_id) as count FROM active_cloud_devices
+        WHERE last_ping > ?
+      `).get(todayStartISO).count;
+    } catch (e) {
+      console.error('Erreur active_cloud_devices:', e.message);
+    }
+
+    // Revenus
+    let monthlyRevenue = 0;
+    let totalRevenue = 0;
+    try {
+      monthlyRevenue = db.prepare(`
+        SELECT COALESCE(SUM(amount), 0) as total FROM payments
+        WHERE status = 'completed' AND completed_at > ?
+      `).get(oneMonthAgo).total;
+
+      totalRevenue = db.prepare(`
+        SELECT COALESCE(SUM(amount), 0) as total FROM payments
+        WHERE status = 'completed'
+      `).get().total;
+    } catch (e) {
+      console.error('Erreur payments:', e.message);
+    }
+
+    // Nouveaux clients ce mois
+    const newRestaurantsThisMonth = db.prepare(`
+      SELECT COUNT(*) as count FROM restaurants WHERE created_at > ?
+    `).get(oneMonthAgo).count;
+
+    // Restaurants par type d'établissement
+    const restaurantsByType = db.prepare(`
+      SELECT establishment_type as type, COUNT(*) as count FROM restaurants
+      WHERE establishment_type IS NOT NULL AND establishment_type != ''
+      GROUP BY establishment_type
+      ORDER BY count DESC
+    `).all();
+
+    // Restaurants par pays
+    const restaurantsByCountry = db.prepare(`
+      SELECT country, COUNT(*) as count FROM restaurants
+      WHERE country IS NOT NULL AND country != ''
+      GROUP BY country
+      ORDER BY count DESC
+      LIMIT 10
+    `).all();
+
+    // Derniers restaurants créés
+    const recentRestaurants = db.prepare(`
+      SELECT id, name, owner_name, email, country, city, establishment_type, created_at
+      FROM restaurants
+      ORDER BY created_at DESC
+      LIMIT 10
+    `).all();
+
+    res.json({
+      overview: {
+        totalRestaurants,
+        activeRestaurants,
+        activeDevices,
+        activeToday,
+        newRestaurantsThisMonth
+      },
+      revenue: {
+        monthly: monthlyRevenue,
+        total: totalRevenue
+      },
+      restaurantsByType,
+      restaurantsByCountry,
+      recentRestaurants
+    });
+  } catch (error) {
+    console.error('Erreur dashboard stats:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
 // Obtenir les logs d'activité
 router.get('/activity-logs', authenticateAdmin, (req, res) => {
   try {

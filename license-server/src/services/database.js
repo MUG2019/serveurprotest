@@ -1149,6 +1149,7 @@ function runMigrations(db) {
     { name: '003_cloud_mode', path: '../migrations/003_cloud_mode' },
     { name: '004_remove_licenses', path: '../migrations/004_remove_licenses' },
     { name: '005_populate_stock_movements', path: '../migrations/005_populate_stock_movements' },
+    { name: '006_fix_payments_table', path: '../migrations/006_fix_payments_table' },
   ];
 
   for (const migrationInfo of migrationFiles) {

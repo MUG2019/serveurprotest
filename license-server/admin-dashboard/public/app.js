@@ -164,16 +164,36 @@ async function apiCall(endpoint, options = {}) {
       headers
     });
 
-    const data = await response.json();
+    // Gerer les erreurs reseau et CORS
+    let data;
+    try {
+      data = await response.json();
+    } catch (parseError) {
+      console.error('Erreur parsing JSON:', parseError);
+      throw new Error('Erreur de communication avec le serveur');
+    }
+
     console.log('API Response:', endpoint, response.status);
 
     if (!response.ok) {
-      throw new Error(data.error || 'Erreur API');
+      // Token expire - deconnecter
+      if (response.status === 401) {
+        console.log('Token expire, deconnexion...');
+        localStorage.removeItem('authToken');
+        authToken = null;
+        showLogin();
+        throw new Error('Session expiree, veuillez vous reconnecter');
+      }
+      throw new Error(data.error || `Erreur ${response.status}`);
     }
 
     return data;
   } catch (error) {
     console.error('API Error:', endpoint, error);
+    // Erreur reseau
+    if (error.name === 'TypeError' && error.message.includes('fetch')) {
+      throw new Error('Impossible de contacter le serveur. Verifiez votre connexion.');
+    }
     throw error;
   }
 }
@@ -281,7 +301,7 @@ function navigateTo(page) {
 // Load Dashboard Stats
 async function loadDashboardStats() {
   try {
-    const stats = await apiCall('/api/stats/dashboard');
+    const stats = await apiCall('/api/admin/dashboard');
 
     // Update stat cards
     document.getElementById('statRestaurants').textContent = stats.overview?.totalRestaurants || 0;
@@ -297,6 +317,11 @@ async function loadDashboardStats() {
     renderRecentRestaurants(stats.recentRestaurants || []);
   } catch (error) {
     console.error('Erreur chargement stats:', error);
+    // Afficher des valeurs par defaut en cas d'erreur
+    document.getElementById('statRestaurants').textContent = '-';
+    document.getElementById('statDevices').textContent = '-';
+    document.getElementById('statActiveRestaurants').textContent = '-';
+    document.getElementById('statRevenue').textContent = '-';
   }
 }
 
