@@ -2219,21 +2219,34 @@ router.post('/payment-methods', (req, res) => {
   try {
     const db = req.app.locals.db;
     const { name, type, is_active, sort_order } = req.body;
-    const id = uuidv4();
+    const id = req.body.id || uuidv4();
+
+    console.log('[CloudSync] POST /payment-methods - restaurantId:', req.restaurantId, 'data:', req.body);
+
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
+    if (!name) {
+      return res.status(400).json({ success: false, message: 'Le nom de la méthode de paiement est requis' });
+    }
 
     db.prepare(`
       INSERT INTO restaurant_payment_methods (id, restaurant_id, name, type, is_active, sort_order, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `).run(id, req.restaurantId, name, type || 'other', is_active !== undefined ? is_active : 1, sort_order || 0, Date.now());
 
+    const newMethod = db.prepare(`SELECT * FROM restaurant_payment_methods WHERE id = ?`).get(id);
+    console.log('[CloudSync] Méthode de paiement créée:', newMethod);
+
     res.status(201).json({
       success: true,
-      data: { id, name, type: type || 'other', is_active: is_active !== undefined ? is_active : 1, sort_order: sort_order || 0 },
+      data: newMethod || { id, name, type: type || 'other', is_active: is_active !== undefined ? is_active : 1, sort_order: sort_order || 0 },
       id
     });
   } catch (error) {
     console.error('[CloudSync] Erreur création payment-method:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: error.message || 'Erreur création méthode de paiement' });
   }
 });
 
@@ -5054,16 +5067,41 @@ router.get('/expenses/stats', (req, res) => {
 router.post('/expenses', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const id = uuidv4();
+    const id = req.body.id || uuidv4();
     const { category_id, amount, description, date, payment_method } = req.body;
-    db.prepare(`
-      INSERT INTO restaurant_expenses (id, restaurant_id, category_id, amount, description, expense_date, payment_method, created_at, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, req.restaurantId, category_id, amount, description || '', date || Date.now(), payment_method || 'cash', Date.now(), req.user.userId);
-    res.status(201).json({ success: true, id });
+
+    console.log('[CloudSync] POST /expenses - restaurantId:', req.restaurantId, 'data:', req.body);
+
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
+    if (!amount) {
+      return res.status(400).json({ success: false, message: 'Le montant est requis' });
+    }
+
+    // Essayer d'abord avec toutes les colonnes
+    try {
+      db.prepare(`
+        INSERT INTO restaurant_expenses (id, restaurant_id, category_id, amount, description, expense_date, payment_method, created_at, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, req.restaurantId, category_id || null, amount, description || '', date || Date.now(), payment_method || 'cash', Date.now(), req.user?.userId || null);
+    } catch (insertError) {
+      // Si erreur, essayer avec les colonnes de base
+      console.log('[CloudSync] Tentative INSERT basique pour expenses...');
+      db.prepare(`
+        INSERT INTO restaurant_expenses (id, restaurant_id, category_id, amount, description, created_at, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(id, req.restaurantId, category_id || null, amount, description || '', Date.now(), req.user?.userId || null);
+    }
+
+    const expense = db.prepare(`SELECT * FROM restaurant_expenses WHERE id = ?`).get(id);
+    console.log('[CloudSync] Dépense créée:', expense);
+
+    res.status(201).json({ success: true, id, data: expense || { id, amount } });
   } catch (error) {
-    console.error('[CloudSync] Erreur POST expenses:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    console.error('[CloudSync] Erreur POST expenses:', error);
+    res.status(500).json({ success: false, message: error.message || 'Erreur création dépense' });
   }
 });
 
@@ -5846,15 +5884,28 @@ router.post('/zones', (req, res) => {
     const id = req.body.id || uuidv4();
     const { name, description, color, sort_order } = req.body;
 
+    console.log('[CloudSync] POST /zones - restaurantId:', req.restaurantId, 'data:', { name, description, color, sort_order });
+
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
+    if (!name) {
+      return res.status(400).json({ success: false, message: 'Le nom de la zone est requis' });
+    }
+
     db.prepare(`
       INSERT INTO restaurant_zones (id, restaurant_id, name, description, color, sort_order, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(id, req.restaurantId, name, description || '', color || '#000000', sort_order || 0, Date.now());
+    `).run(id, req.restaurantId, name, description || '', color || '#3498db', sort_order || 0, Date.now());
 
-    res.status(201).json({ success: true, id, data: { id } });
+    const newZone = db.prepare(`SELECT * FROM restaurant_zones WHERE id = ?`).get(id);
+    console.log('[CloudSync] Zone créée:', newZone);
+
+    res.status(201).json({ success: true, id, data: newZone || { id } });
   } catch (error) {
-    console.error('[CloudSync] Erreur POST zones:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    console.error('[CloudSync] Erreur POST zones:', error);
+    res.status(500).json({ success: false, message: error.message || 'Erreur interne du serveur' });
   }
 });
 
@@ -5918,15 +5969,38 @@ router.post('/categories', (req, res) => {
     const id = req.body.id || uuidv4();
     const { name, description, icon, color, sort_order, is_active } = req.body;
 
-    db.prepare(`
-      INSERT INTO restaurant_categories (id, restaurant_id, name, description, icon, color, sort_order, is_active, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, req.restaurantId, name, description || '', icon || '', color || '#000000', sort_order || 0, is_active !== false ? 1 : 0, Date.now());
+    console.log('[CloudSync] POST /categories - restaurantId:', req.restaurantId, 'data:', req.body);
 
-    res.status(201).json({ success: true, id, data: { id } });
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
+    if (!name) {
+      return res.status(400).json({ success: false, message: 'Le nom de la catégorie est requis' });
+    }
+
+    // Essayer d'abord avec toutes les colonnes
+    try {
+      db.prepare(`
+        INSERT INTO restaurant_categories (id, restaurant_id, name, description, icon, color, sort_order, is_active, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, req.restaurantId, name, description || '', icon || '', color || '#6366F1', sort_order || 0, is_active !== false ? 1 : 0, Date.now());
+    } catch (insertError) {
+      // Si erreur, essayer avec les colonnes de base
+      console.log('[CloudSync] Tentative INSERT basique pour categories...');
+      db.prepare(`
+        INSERT INTO restaurant_categories (id, restaurant_id, name, sort_order, icon, color)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(id, req.restaurantId, name, sort_order || 0, icon || '', color || '#6366F1');
+    }
+
+    const category = db.prepare(`SELECT * FROM restaurant_categories WHERE id = ?`).get(id);
+    console.log('[CloudSync] Catégorie créée:', category);
+
+    res.status(201).json({ success: true, id, data: category || { id, name } });
   } catch (error) {
-    console.error('[CloudSync] Erreur POST categories:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    console.error('[CloudSync] Erreur POST categories:', error);
+    res.status(500).json({ success: false, message: error.message || 'Erreur création catégorie' });
   }
 });
 
@@ -6358,20 +6432,37 @@ router.post('/tables', (req, res) => {
     const id = req.body.id || uuidv4();
     const { name, table_name, table_number, capacity, zone_id, status, position_x, position_y } = req.body;
 
+    console.log('[CloudSync] POST /tables - restaurantId:', req.restaurantId, 'data:', req.body);
+
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
     // Utiliser name ou table_name (compatibilité)
     const tableName = name || table_name || `Table ${table_number || 1}`;
 
-    db.prepare(`
-      INSERT INTO restaurant_tables (id, restaurant_id, table_name, name, table_number, capacity, zone_id, status, position_x, position_y, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, req.restaurantId, tableName, tableName, table_number || 1, capacity || 4, zone_id || null, status || 'free', position_x || 0, position_y || 0, Date.now());
+    // Vérifier si les colonnes existent
+    try {
+      db.prepare(`
+        INSERT INTO restaurant_tables (id, restaurant_id, table_name, name, table_number, capacity, zone_id, status, position_x, position_y, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, req.restaurantId, tableName, tableName, table_number || 1, capacity || 4, zone_id || null, status || 'free', position_x || 0, position_y || 0, Date.now());
+    } catch (insertError) {
+      // Si erreur de colonne, essayer avec les colonnes de base
+      console.log('[CloudSync] Tentative INSERT basique pour tables...');
+      db.prepare(`
+        INSERT INTO restaurant_tables (id, restaurant_id, table_name, zone_id, capacity, status)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(id, req.restaurantId, tableName, zone_id || null, capacity || 4, status || 'free');
+    }
 
-    const newTable = db.prepare(`SELECT * FROM restaurant_tables WHERE id = ? AND restaurant_id = ?`).get(id, req.restaurantId);
+    const newTable = db.prepare(`SELECT * FROM restaurant_tables WHERE id = ?`).get(id);
+    console.log('[CloudSync] Table créée:', newTable);
 
-    res.status(201).json({ success: true, id, data: newTable });
+    res.status(201).json({ success: true, id, data: newTable || { id, name: tableName } });
   } catch (error) {
-    console.error('[CloudSync] Erreur POST tables:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    console.error('[CloudSync] Erreur POST tables:', error);
+    res.status(500).json({ success: false, message: error.message || 'Erreur création table' });
   }
 });
 
@@ -7464,16 +7555,35 @@ router.post('/expense-categories', (req, res) => {
   try {
     const db = req.app.locals.db;
     const { name, description, color, icon } = req.body;
-    const id = uuidv4();
-    const now = new Date().toISOString();
+    const id = req.body.id || uuidv4();
+    const now = Date.now();
 
-    db.prepare(`INSERT INTO restaurant_expense_categories (id, restaurant_id, name, description, color, icon, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, req.restaurantId, name, description || null, color || '#6B7280', icon || 'folder', now, now);
+    console.log('[CloudSync] POST /expense-categories - restaurantId:', req.restaurantId, 'data:', req.body);
+
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
+    if (!name) {
+      return res.status(400).json({ success: false, message: 'Le nom de la catégorie est requis' });
+    }
+
+    // Essayer d'abord avec toutes les colonnes
+    try {
+      db.prepare(`INSERT INTO restaurant_expense_categories (id, restaurant_id, name, description, color, icon, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, req.restaurantId, name, description || null, color || '#6B7280', icon || 'folder', now, now);
+    } catch (insertError) {
+      // Si erreur, essayer avec les colonnes de base
+      console.log('[CloudSync] Tentative INSERT basique pour expense-categories...');
+      db.prepare(`INSERT INTO restaurant_expense_categories (id, restaurant_id, name, icon, created_at) VALUES (?, ?, ?, ?, ?)`).run(id, req.restaurantId, name, icon || 'folder', now);
+    }
 
     const category = db.prepare(`SELECT * FROM restaurant_expense_categories WHERE id = ?`).get(id);
-    res.json({ success: true, data: category });
+    console.log('[CloudSync] Catégorie de dépense créée:', category);
+
+    res.status(201).json({ success: true, data: category || { id, name }, id });
   } catch (error) {
     console.error('[CloudSync] Erreur création expense-category:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: error.message || 'Erreur création catégorie de dépense' });
   }
 });
 
