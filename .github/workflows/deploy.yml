@@ -9,6 +9,7 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout code
@@ -32,6 +33,9 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           password: ${{ secrets.VPS_PASSWORD }}
+          port: 22
+          timeout: 120s
+          command_timeout: 10m
           source: "deploy.tar.gz"
           target: "/home/serveurpro/"
 
@@ -41,19 +45,41 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           password: ${{ secrets.VPS_PASSWORD }}
+          port: 22
+          timeout: 120s
+          command_timeout: 10m
           script: |
+            set -e
+            echo "=== Starting deployment ==="
             cd /home/serveurpro/serveurPro
+
+            # Backup .env
             cp .env /tmp/.env.backup 2>/dev/null || true
-            tar -xzf /home/serveurpro/deploy.tar.gz -C /home/serveurpro/serveurPro
+
+            # Extract new files
+            tar -xzf /home/serveurpro/deploy.tar.gz -C /home/serveurpro/serveurPro --overwrite
             rm /home/serveurpro/deploy.tar.gz
+
+            # Restore .env
             cp /tmp/.env.backup .env 2>/dev/null || true
+
+            # Fix permissions
             chown -R serveurpro:serveurpro /home/serveurpro/serveurPro
+
+            # Rebuild and restart containers
+            echo "=== Rebuilding containers ==="
             docker compose -f docker-compose.full.yml down
             docker compose -f docker-compose.full.yml up -d --build
+
+            # Wait for containers to be healthy
+            echo "=== Waiting for containers ==="
             sleep 30
+
+            # Update web-admin files for nginx
             docker create --name temp-web-admin serveurpro-web-admin 2>/dev/null || true
             docker cp temp-web-admin:/usr/share/nginx/html /var/www/web-admin-new 2>/dev/null || true
             docker rm temp-web-admin 2>/dev/null || true
+
             if [ -d "/var/www/web-admin-new/html" ]; then
                 rm -rf /var/www/web-admin/html
                 mv /var/www/web-admin-new/html /var/www/web-admin/html
@@ -61,5 +87,8 @@ jobs:
                 ln -sf /var/www/web-admin/html/assets /var/www/web-admin/html/portal/assets
                 rm -rf /var/www/web-admin-new
             fi
+
             systemctl reload nginx
-            echo "Deployment completed!"
+
+            echo "=== Deployment completed successfully! ==="
+            docker ps
