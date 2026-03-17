@@ -4,6 +4,49 @@
 
 const API_URL = window.location.origin;
 
+// Toggle Password Visibility
+function togglePassword(inputId, button) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+
+  if (input.type === 'password') {
+    input.type = 'text';
+    button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+      <line x1="1" y1="1" x2="23" y2="23"></line>
+    </svg>`;
+  } else {
+    input.type = 'password';
+    button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+      <circle cx="12" cy="12" r="3"></circle>
+    </svg>`;
+  }
+}
+
+// Toggle Mobile Sidebar
+function toggleSidebar() {
+  const sidebar = document.querySelector('.sidebar');
+  const overlay = document.getElementById('sidebarOverlay');
+
+  if (sidebar && overlay) {
+    sidebar.classList.toggle('open');
+    overlay.classList.toggle('active');
+  }
+}
+
+// Close sidebar when navigating (mobile)
+function closeSidebarOnMobile() {
+  if (window.innerWidth <= 768) {
+    const sidebar = document.querySelector('.sidebar');
+    const overlay = document.getElementById('sidebarOverlay');
+    if (sidebar && overlay) {
+      sidebar.classList.remove('open');
+      overlay.classList.remove('active');
+    }
+  }
+}
+
 // Force clear invalid tokens on load
 (function() {
   const token = localStorage.getItem('authToken');
@@ -190,6 +233,9 @@ function showDashboard() {
 
 // Navigate to page
 function navigateTo(page) {
+  // Close mobile sidebar
+  closeSidebarOnMobile();
+
   // Update nav
   document.querySelectorAll('.nav-item').forEach(item => {
     item.classList.toggle('active', item.dataset.page === page);
@@ -583,7 +629,15 @@ function showAddRestaurantModal() {
         </div>
         <div class="form-group">
           <label>Mot de passe Admin *</label>
-          <input type="password" name="adminPassword" required placeholder="Min. 6 caracteres" minlength="6">
+          <div class="password-wrapper">
+            <input type="password" name="adminPassword" id="modalAdminPassword" required placeholder="Min. 6 caracteres" minlength="6">
+            <button type="button" class="password-toggle" onclick="togglePassword('modalAdminPassword', this)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -773,7 +827,15 @@ function showEditAdminCredentials(restaurantId, currentUsername) {
       </div>
       <div class="form-group">
         <label>Nouveau Mot de passe</label>
-        <input type="password" name="adminPassword" placeholder="Laisser vide pour ne pas changer" minlength="6">
+        <div class="password-wrapper">
+          <input type="password" name="adminPassword" id="editAdminPassword" placeholder="Laisser vide pour ne pas changer" minlength="6">
+          <button type="button" class="password-toggle" onclick="togglePassword('editAdminPassword', this)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" onclick="viewRestaurant('${restaurantId}')">Annuler</button>
