@@ -95,6 +95,138 @@ router.use((req, res, next) => {
 });
 
 /**
+ * GET /api/diagnostic
+ * Endpoint de diagnostic complet pour tester toutes les tables
+ */
+router.get('/diagnostic', (req, res) => {
+  try {
+    const db = req.app.locals.db;
+    const restaurantId = req.restaurantId;
+    const results = {
+      restaurantId,
+      timestamp: Date.now(),
+      tables: {},
+      tests: {}
+    };
+
+    // Liste des tables à vérifier
+    const tables = [
+      'restaurant_zones',
+      'restaurant_tables',
+      'restaurant_categories',
+      'restaurant_menu_items',
+      'restaurant_orders',
+      'restaurant_order_items',
+      'restaurant_payment_methods',
+      'restaurant_expense_categories',
+      'restaurant_expenses',
+      'restaurant_users',
+      'restaurant_ingredients',
+      'restaurant_stock_movements',
+      'restaurant_bill_sessions'
+    ];
+
+    // Vérifier chaque table
+    for (const table of tables) {
+      try {
+        const count = db.prepare(`SELECT COUNT(*) as count FROM ${table} WHERE restaurant_id = ?`).get(restaurantId);
+        const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+        results.tables[table] = {
+          exists: true,
+          count: count?.count || 0,
+          columns: columns.map(c => c.name)
+        };
+      } catch (e) {
+        results.tables[table] = {
+          exists: false,
+          error: e.message
+        };
+      }
+    }
+
+    // Tests CRUD de base
+    const testId = 'test-' + Date.now();
+
+    // Test INSERT zone
+    try {
+      db.prepare(`INSERT INTO restaurant_zones (id, restaurant_id, name, created_at) VALUES (?, ?, ?, ?)`).run(testId, restaurantId, 'Test Zone', Date.now());
+      results.tests.zone_insert = 'OK';
+    } catch (e) {
+      results.tests.zone_insert = 'FAILED: ' + e.message;
+    }
+
+    // Test UPDATE zone
+    try {
+      db.prepare(`UPDATE restaurant_zones SET name = ? WHERE id = ? AND restaurant_id = ?`).run('Test Zone Updated', testId, restaurantId);
+      results.tests.zone_update = 'OK';
+    } catch (e) {
+      results.tests.zone_update = 'FAILED: ' + e.message;
+    }
+
+    // Test DELETE zone
+    try {
+      db.prepare(`DELETE FROM restaurant_zones WHERE id = ? AND restaurant_id = ?`).run(testId, restaurantId);
+      results.tests.zone_delete = 'OK';
+    } catch (e) {
+      results.tests.zone_delete = 'FAILED: ' + e.message;
+    }
+
+    // Test INSERT table
+    try {
+      db.prepare(`INSERT INTO restaurant_tables (id, restaurant_id, table_name, capacity, status) VALUES (?, ?, ?, ?, ?)`).run(testId, restaurantId, 'Test Table', 4, 'free');
+      results.tests.table_insert = 'OK';
+    } catch (e) {
+      results.tests.table_insert = 'FAILED: ' + e.message;
+    }
+
+    // Test DELETE table
+    try {
+      db.prepare(`DELETE FROM restaurant_tables WHERE id = ? AND restaurant_id = ?`).run(testId, restaurantId);
+      results.tests.table_delete = 'OK';
+    } catch (e) {
+      results.tests.table_delete = 'FAILED: ' + e.message;
+    }
+
+    // Test INSERT category
+    try {
+      db.prepare(`INSERT INTO restaurant_categories (id, restaurant_id, name, sort_order) VALUES (?, ?, ?, ?)`).run(testId, restaurantId, 'Test Category', 0);
+      results.tests.category_insert = 'OK';
+    } catch (e) {
+      results.tests.category_insert = 'FAILED: ' + e.message;
+    }
+
+    // Test DELETE category
+    try {
+      db.prepare(`DELETE FROM restaurant_categories WHERE id = ? AND restaurant_id = ?`).run(testId, restaurantId);
+      results.tests.category_delete = 'OK';
+    } catch (e) {
+      results.tests.category_delete = 'FAILED: ' + e.message;
+    }
+
+    // Test INSERT payment method
+    try {
+      db.prepare(`INSERT INTO restaurant_payment_methods (id, restaurant_id, name, type, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?)`).run(testId, restaurantId, 'Test Payment', 'cash', 1, Date.now());
+      results.tests.payment_method_insert = 'OK';
+    } catch (e) {
+      results.tests.payment_method_insert = 'FAILED: ' + e.message;
+    }
+
+    // Test DELETE payment method
+    try {
+      db.prepare(`DELETE FROM restaurant_payment_methods WHERE id = ? AND restaurant_id = ?`).run(testId, restaurantId);
+      results.tests.payment_method_delete = 'OK';
+    } catch (e) {
+      results.tests.payment_method_delete = 'FAILED: ' + e.message;
+    }
+
+    res.json({ success: true, diagnostic: results });
+  } catch (error) {
+    console.error('[Diagnostic] Erreur:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+/**
  * GET /api/sync/changes
  * Récupère les changements depuis un timestamp
  */
@@ -2257,6 +2389,12 @@ router.put('/payment-methods/:id', (req, res) => {
     const { id } = req.params;
     const { name, type, is_active, sort_order } = req.body;
 
+    console.log('[CloudSync] PUT /payment-methods/:id -', id, 'data:', req.body);
+
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
     const updates = [];
     const values = [];
 
@@ -2267,16 +2405,18 @@ router.put('/payment-methods/:id', (req, res) => {
 
     if (updates.length > 0) {
       values.push(id, req.restaurantId);
-      db.prepare(`
+      const result = db.prepare(`
         UPDATE restaurant_payment_methods
         SET ${updates.join(', ')}
         WHERE id = ? AND restaurant_id = ?
       `).run(...values);
+      console.log('[CloudSync] Payment method mis à jour, changes:', result.changes);
     }
 
-    res.json({ success: true });
+    const updated = db.prepare(`SELECT * FROM restaurant_payment_methods WHERE id = ?`).get(id);
+    res.json({ success: true, data: updated });
   } catch (error) {
-    console.error('[CloudSync] Erreur PUT payment-methods:', error.message, 'Data:', JSON.stringify(req.body));
+    console.error('[CloudSync] Erreur PUT payment-methods:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 });
@@ -2286,10 +2426,18 @@ router.delete('/payment-methods/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
 
-    db.prepare(`
+    console.log('[CloudSync] DELETE /payment-methods/:id -', req.params.id, 'restaurantId:', req.restaurantId);
+
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
+    const result = db.prepare(`
       DELETE FROM restaurant_payment_methods
       WHERE id = ? AND restaurant_id = ?
     `).run(req.params.id, req.restaurantId);
+
+    console.log('[CloudSync] Payment method supprimé, changes:', result.changes);
 
     res.json({ success: true });
   } catch (error) {
@@ -5914,7 +6062,13 @@ router.put('/zones/:id', (req, res) => {
     const db = req.app.locals.db;
     const { name, description, color, sort_order } = req.body;
 
-    db.prepare(`
+    console.log('[CloudSync] PUT /zones/:id -', req.params.id, 'data:', req.body);
+
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
+    const result = db.prepare(`
       UPDATE restaurant_zones
       SET name = COALESCE(?, name),
           description = COALESCE(?, description),
@@ -5923,8 +6077,12 @@ router.put('/zones/:id', (req, res) => {
       WHERE id = ? AND restaurant_id = ?
     `).run(name, description, color, sort_order, req.params.id, req.restaurantId);
 
-    res.json({ success: true });
+    console.log('[CloudSync] Zone mise à jour, changes:', result.changes);
+
+    const updatedZone = db.prepare(`SELECT * FROM restaurant_zones WHERE id = ?`).get(req.params.id);
+    res.json({ success: true, data: updatedZone });
   } catch (error) {
+    console.error('[CloudSync] Erreur PUT zones:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 });
@@ -5932,9 +6090,20 @@ router.put('/zones/:id', (req, res) => {
 router.delete('/zones/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
-    db.prepare(`DELETE FROM restaurant_zones WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
-    res.json({ success: true });
+
+    console.log('[CloudSync] DELETE /zones/:id -', req.params.id, 'restaurantId:', req.restaurantId);
+
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
+    const result = db.prepare(`DELETE FROM restaurant_zones WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
+
+    console.log('[CloudSync] Zone supprimée, changes:', result.changes);
+
+    res.json({ success: true, deleted: result.changes > 0 });
   } catch (error) {
+    console.error('[CloudSync] Erreur DELETE zones:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 });
@@ -6009,16 +6178,36 @@ router.put('/categories/:id', (req, res) => {
     const db = req.app.locals.db;
     const { name, description, icon, color, sort_order, is_active } = req.body;
 
-    db.prepare(`
-      UPDATE restaurant_categories
-      SET name = COALESCE(?, name),
-          description = COALESCE(?, description),
-          icon = COALESCE(?, icon),
-          color = COALESCE(?, color),
-          sort_order = COALESCE(?, sort_order),
-          is_active = COALESCE(?, is_active)
-      WHERE id = ? AND restaurant_id = ?
-    `).run(name, description, icon, color, sort_order, is_active !== undefined ? (is_active ? 1 : 0) : null, req.params.id, req.restaurantId);
+    console.log('[CloudSync] PUT /categories/:id -', req.params.id, 'data:', req.body);
+
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
+    // Essayer avec toutes les colonnes
+    try {
+      db.prepare(`
+        UPDATE restaurant_categories
+        SET name = COALESCE(?, name),
+            description = COALESCE(?, description),
+            icon = COALESCE(?, icon),
+            color = COALESCE(?, color),
+            sort_order = COALESCE(?, sort_order),
+            is_active = COALESCE(?, is_active)
+        WHERE id = ? AND restaurant_id = ?
+      `).run(name, description, icon, color, sort_order, is_active !== undefined ? (is_active ? 1 : 0) : null, req.params.id, req.restaurantId);
+    } catch (updateError) {
+      // Fallback avec colonnes de base
+      console.log('[CloudSync] Fallback UPDATE categories');
+      db.prepare(`
+        UPDATE restaurant_categories
+        SET name = COALESCE(?, name),
+            icon = COALESCE(?, icon),
+            color = COALESCE(?, color),
+            sort_order = COALESCE(?, sort_order)
+        WHERE id = ? AND restaurant_id = ?
+      `).run(name, icon, color, sort_order, req.params.id, req.restaurantId);
+    }
 
     res.json({ success: true });
   } catch (error) {
@@ -6029,9 +6218,20 @@ router.put('/categories/:id', (req, res) => {
 router.delete('/categories/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
-    db.prepare(`DELETE FROM restaurant_categories WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
-    res.json({ success: true });
+
+    console.log('[CloudSync] DELETE /categories/:id -', req.params.id, 'restaurantId:', req.restaurantId);
+
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
+    const result = db.prepare(`DELETE FROM restaurant_categories WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
+
+    console.log('[CloudSync] Catégorie supprimée, changes:', result.changes);
+
+    res.json({ success: true, deleted: result.changes > 0 });
   } catch (error) {
+    console.error('[CloudSync] Erreur DELETE categories:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 });
@@ -6526,27 +6726,50 @@ router.put('/tables/:id', (req, res) => {
     const db = req.app.locals.db;
     const { name, table_name, table_number, capacity, zone_id, status, position_x, position_y } = req.body;
 
+    console.log('[CloudSync] PUT /tables/:id -', req.params.id, 'data:', req.body);
+
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
     // Utiliser name ou table_name (compatibilité)
     const tableName = name || table_name;
 
-    db.prepare(`
-      UPDATE restaurant_tables
-      SET table_name = COALESCE(?, table_name),
-          name = COALESCE(?, name),
-          table_number = COALESCE(?, table_number),
-          capacity = COALESCE(?, capacity),
-          zone_id = COALESCE(?, zone_id),
-          status = COALESCE(?, status),
-          position_x = COALESCE(?, position_x),
-          position_y = COALESCE(?, position_y),
-          last_updated = ?
-      WHERE id = ? AND restaurant_id = ?
-    `).run(tableName, tableName, table_number, capacity, zone_id, status, position_x, position_y, Date.now(), req.params.id, req.restaurantId);
+    // Essayer d'abord avec toutes les colonnes
+    try {
+      db.prepare(`
+        UPDATE restaurant_tables
+        SET table_name = COALESCE(?, table_name),
+            name = COALESCE(?, name),
+            table_number = COALESCE(?, table_number),
+            capacity = COALESCE(?, capacity),
+            zone_id = COALESCE(?, zone_id),
+            status = COALESCE(?, status),
+            position_x = COALESCE(?, position_x),
+            position_y = COALESCE(?, position_y),
+            last_updated = ?
+        WHERE id = ? AND restaurant_id = ?
+      `).run(tableName, tableName, table_number, capacity, zone_id, status, position_x, position_y, Date.now(), req.params.id, req.restaurantId);
+    } catch (updateError) {
+      // Fallback avec colonnes de base
+      console.log('[CloudSync] Fallback UPDATE tables avec colonnes de base');
+      db.prepare(`
+        UPDATE restaurant_tables
+        SET table_name = COALESCE(?, table_name),
+            capacity = COALESCE(?, capacity),
+            zone_id = COALESCE(?, zone_id),
+            status = COALESCE(?, status),
+            last_updated = ?
+        WHERE id = ? AND restaurant_id = ?
+      `).run(tableName, capacity, zone_id, status, Date.now(), req.params.id, req.restaurantId);
+    }
 
-    const updatedTable = db.prepare(`SELECT * FROM restaurant_tables WHERE id = ? AND restaurant_id = ?`).get(req.params.id, req.restaurantId);
+    const updatedTable = db.prepare(`SELECT * FROM restaurant_tables WHERE id = ?`).get(req.params.id);
+    console.log('[CloudSync] Table mise à jour:', updatedTable);
 
     res.json({ success: true, data: updatedTable });
   } catch (error) {
+    console.error('[CloudSync] Erreur PUT tables:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 });
@@ -6554,9 +6777,20 @@ router.put('/tables/:id', (req, res) => {
 router.delete('/tables/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
-    db.prepare(`DELETE FROM restaurant_tables WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
-    res.json({ success: true });
+
+    console.log('[CloudSync] DELETE /tables/:id -', req.params.id, 'restaurantId:', req.restaurantId);
+
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
+    const result = db.prepare(`DELETE FROM restaurant_tables WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
+
+    console.log('[CloudSync] Table supprimée, changes:', result.changes);
+
+    res.json({ success: true, deleted: result.changes > 0 });
   } catch (error) {
+    console.error('[CloudSync] Erreur DELETE tables:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 });
