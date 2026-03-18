@@ -1154,6 +1154,7 @@ function runMigrations(db) {
     { name: '008_fix_cloud_sync_log', path: '../migrations/008_fix_cloud_sync_log' },
     { name: '009_fix_tables_schema', path: '../migrations/009_fix_tables_schema' },
     { name: '010_fix_all_schemas', path: '../migrations/010_fix_all_schemas' },
+    { name: '011_fix_cloud_sync_log_constraint', path: '../migrations/011_fix_cloud_sync_log_constraint' },
   ];
 
   for (const migrationInfo of migrationFiles) {
