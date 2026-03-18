@@ -14,6 +14,7 @@ import {
   StatusBar,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import NetInfo from '@react-native-community/netinfo';
 import Toast from 'react-native-toast-message';
 
 import DatabaseService from '../../services/DatabaseService';
@@ -33,7 +34,7 @@ const MenuScreen = ({ route, navigation, onLogout, currentUser }) => {
   const { tableNumber, tableName, billSessionId, isTakeaway, takeawayInfo, modifyingOrder, existingOrderId } = route.params;
   const [menuItems, setMenuItems] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState(null);
+  const [selectedCategory, setSelectedCategory] = useState('Tous');
   const [searchQuery, setSearchQuery] = useState('');
   // Si on modifie une commande, initialiser le panier avec les articles existants
   const [cart, setCart] = useState(modifyingOrder?.existingCart || []);
@@ -46,8 +47,15 @@ const MenuScreen = ({ route, navigation, onLogout, currentUser }) => {
   const [itemAllergens, setItemAllergens] = useState([]);
   const [isConnected, setIsConnected] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [isOnline, setIsOnline] = useState(true); // Pour la connexion internet
 
   const numColumns = getGridColumns(160);
+
+  // Catégorie "Tous" en premier
+  const allCategories = [
+    { id: 'all', name: 'Tous' },
+    ...categories
+  ];
 
   useEffect(() => {
     loadMenu();
@@ -67,7 +75,18 @@ const MenuScreen = ({ route, navigation, onLogout, currentUser }) => {
     SocketService.on('connected', handleConnected);
     SocketService.on('disconnected', handleDisconnected);
 
+    // Écouter les changements de connexion internet
+    const unsubscribeNetInfo = NetInfo.addEventListener(state => {
+      setIsOnline(state.isConnected && state.isInternetReachable !== false);
+    });
+
+    // Vérifier l'état initial de la connexion
+    NetInfo.fetch().then(state => {
+      setIsOnline(state.isConnected && state.isInternetReachable !== false);
+    });
+
     return () => {
+      unsubscribeNetInfo();
       SocketService.off('menu_updated', handleMenuUpdated);
       SocketService.off('menu_item_created', loadMenu);
       SocketService.off('menu_item_deleted', loadMenu);
@@ -97,10 +116,6 @@ const MenuScreen = ({ route, navigation, onLogout, currentUser }) => {
 
       const cats = await DatabaseService.getAllCategories();
       setCategories(cats);
-
-      if (cats.length > 0 && !selectedCategory) {
-        setSelectedCategory(cats[0].name);
-      }
     } catch (error) {
       console.error('Erreur lors du chargement du menu:', error);
       Toast.show({
@@ -247,7 +262,7 @@ const MenuScreen = ({ route, navigation, onLogout, currentUser }) => {
 
   const filteredItems = filterItems(
     menuItems.filter(item =>
-      !selectedCategory || item.category === selectedCategory
+      selectedCategory === 'Tous' || item.category === selectedCategory
     ),
     searchQuery
   );
@@ -279,6 +294,16 @@ const MenuScreen = ({ route, navigation, onLogout, currentUser }) => {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
+
+      {/* Bannière de connexion */}
+      {(!isOnline || !isConnected) && (
+        <View style={styles.connectionBanner}>
+          <Icon name="wifiOff" size={16} color={colors.textWhite} />
+          <Text style={styles.connectionBannerText}>
+            {!isOnline ? 'Pas de connexion internet' : 'Déconnecté du serveur'}
+          </Text>
+        </View>
+      )}
 
       {/* En-tête */}
       <View style={styles.header}>
@@ -319,9 +344,9 @@ const MenuScreen = ({ route, navigation, onLogout, currentUser }) => {
         />
       </View>
 
-      {/* Catégories */}
+      {/* Catégories avec "Tous" en premier */}
       <FlatList
-        data={categories}
+        data={allCategories}
         renderItem={renderCategory}
         keyExtractor={item => item.id}
         horizontal
@@ -469,6 +494,20 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  connectionBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.error,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    gap: spacing.sm,
+  },
+  connectionBannerText: {
+    ...typography.body2,
+    color: colors.textWhite,
+    fontWeight: '600',
   },
   header: {
     flexDirection: 'row',
