@@ -855,11 +855,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+    height: 60,
   },
   filterContent: {
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.lg,
+    paddingVertical: spacing.sm,
     alignItems: 'center',
+    height: 60,
   },
   filterChip: {
     flexDirection: 'row',
