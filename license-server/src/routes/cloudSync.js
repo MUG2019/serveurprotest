@@ -8369,19 +8369,22 @@ router.get('/stats/staff/:id', (req, res) => {
     const startTs = start ? parseInt(start) : 0;
     const endTs = end ? parseInt(end) : Date.now();
 
+    console.log('[CloudSync] Stats staff detail - staffId:', staffId, 'restaurantId:', req.restaurantId);
+
     // Chercher l'utilisateur par ID ou par nom
-    let serverName = staffId;
     const user = db.prepare(`
       SELECT id, username, full_name, role
       FROM restaurant_users
       WHERE restaurant_id = ? AND (id = ? OR username = ? OR full_name = ?)
     `).get(req.restaurantId, staffId, staffId, staffId);
 
-    if (user) {
-      serverName = user.username || user.full_name;
-    }
+    console.log('[CloudSync] User found:', user);
 
-    // Stats globales
+    // Utiliser SOIT username SOIT full_name pour chercher les commandes (cohérence avec staff-performance)
+    const username = user?.username || staffId;
+    const fullName = user?.full_name || staffId;
+
+    // Stats globales - chercher par username OU full_name
     const statsQuery = `
       SELECT
         COUNT(*) as total_orders,
@@ -8390,9 +8393,13 @@ router.get('/stats/staff/:id', (req, res) => {
         SUM(CASE WHEN status = 'served' THEN 1 ELSE 0 END) as completed_orders,
         SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as cancelled_orders
       FROM restaurant_orders
-      WHERE restaurant_id = ? AND server_name = ? AND created_at BETWEEN ? AND ?
+      WHERE restaurant_id = ?
+        AND (server_name = ? OR server_name = ?)
+        AND created_at BETWEEN ? AND ?
     `;
-    const stats = db.prepare(statsQuery).get(req.restaurantId, serverName, startTs, endTs);
+    const stats = db.prepare(statsQuery).get(req.restaurantId, username, fullName, startTs, endTs);
+
+    console.log('[CloudSync] Stats found:', stats);
 
     // Ventes par jour
     const dailyQuery = `
@@ -8401,12 +8408,14 @@ router.get('/stats/staff/:id', (req, res) => {
         COUNT(*) as orders,
         COALESCE(SUM(total_amount), 0) as sales
       FROM restaurant_orders
-      WHERE restaurant_id = ? AND server_name = ? AND created_at BETWEEN ? AND ?
+      WHERE restaurant_id = ?
+        AND (server_name = ? OR server_name = ?)
+        AND created_at BETWEEN ? AND ?
       GROUP BY date(created_at/1000, 'unixepoch')
       ORDER BY date DESC
       LIMIT 30
     `;
-    const daily = db.prepare(dailyQuery).all(req.restaurantId, serverName, startTs, endTs);
+    const daily = db.prepare(dailyQuery).all(req.restaurantId, username, fullName, startTs, endTs);
 
     // Articles les plus vendus
     const topItemsQuery = `
@@ -8416,17 +8425,19 @@ router.get('/stats/staff/:id', (req, res) => {
         COALESCE(SUM(oi.total_price), 0) as total_revenue
       FROM restaurant_order_items oi
       JOIN restaurant_orders o ON oi.order_id = o.id
-      WHERE o.restaurant_id = ? AND o.server_name = ? AND o.created_at BETWEEN ? AND ?
+      WHERE o.restaurant_id = ?
+        AND (o.server_name = ? OR o.server_name = ?)
+        AND o.created_at BETWEEN ? AND ?
       GROUP BY oi.name
       ORDER BY total_quantity DESC
       LIMIT 10
     `;
-    const topItems = db.prepare(topItemsQuery).all(req.restaurantId, serverName, startTs, endTs);
+    const topItems = db.prepare(topItemsQuery).all(req.restaurantId, username, fullName, startTs, endTs);
 
     res.json({
       success: true,
       data: {
-        name: user?.full_name || user?.username || serverName,
+        name: user?.full_name || user?.username || staffId,
         stats: {
           total_orders: stats?.total_orders || 0,
           total_sales: stats?.total_sales || 0,
