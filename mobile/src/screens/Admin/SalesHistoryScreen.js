@@ -4,7 +4,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Modal, ScrollView, Platform, StatusBar } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import colors from '../../theme/colors';
@@ -20,6 +20,7 @@ import { isSmallScreen } from '../../utils/responsive';
 
 const SalesHistoryScreen = () => {
   const currency = useCurrency();
+  const insets = useSafeAreaInsets();
   const [orders, setOrders] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -511,7 +512,7 @@ const SalesHistoryScreen = () => {
         animationType="slide"
         onRequestClose={() => setShowDetailModal(false)}
       >
-        <SafeAreaView style={styles.modalContainer} edges={['top', 'bottom']}>
+        <View style={[styles.modalContainer, { paddingTop: insets.top }]}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Détails de la commande</Text>
             <TouchableOpacity
@@ -732,7 +733,7 @@ const SalesHistoryScreen = () => {
               </View>
             </ScrollView>
           )}
-        </SafeAreaView>
+        </View>
       </Modal>
 
       {/* Modal sélection de date personnalisée */}
