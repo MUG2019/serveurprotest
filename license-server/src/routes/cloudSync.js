@@ -6705,6 +6705,11 @@ router.put('/orders/:id', (req, res) => {
       return res.status(404).json({ success: false, error: 'Commande non trouvée' });
     }
 
+    // Calculer la différence de montant pour mettre à jour la bill_session
+    const oldTotalAmount = existingOrder.total_amount || 0;
+    const newTotalAmount = total_amount !== undefined ? total_amount : oldTotalAmount;
+    const amountDifference = newTotalAmount - oldTotalAmount;
+
     // Mettre à jour la commande
     db.prepare(`
       UPDATE restaurant_orders
@@ -6717,6 +6722,16 @@ router.put('/orders/:id', (req, res) => {
           updated_at = ?
       WHERE id = ? AND restaurant_id = ?
     `).run(table_id, table_name, total_amount, status, notes, general_notes, now, orderId, restaurantId);
+
+    // Mettre à jour le total de la bill_session si la commande en a une
+    if (existingOrder.bill_session_id && amountDifference !== 0) {
+      db.prepare(`
+        UPDATE restaurant_bill_sessions
+        SET total_amount = total_amount + ?, updated_at = ?
+        WHERE id = ? AND restaurant_id = ?
+      `).run(amountDifference, now, existingOrder.bill_session_id, restaurantId);
+      console.log(`[CloudSync] Bill session ${existingOrder.bill_session_id} total mis à jour: ${amountDifference > 0 ? '+' : ''}${amountDifference}`);
+    }
 
     // Si des items sont fournis, mettre à jour les items
     if (items && Array.isArray(items)) {
@@ -6766,6 +6781,16 @@ router.put('/orders/:id', (req, res) => {
     const cloudSocketService = req.app.get('cloudSocketService');
     if (cloudSocketService) {
       cloudSocketService.io.to(`restaurant:${restaurantId}`).emit('order_updated', updatedOrder);
+
+      // Si la bill_session a été mise à jour, la broadcaster aussi
+      if (existingOrder.bill_session_id && amountDifference !== 0) {
+        const updatedSession = db.prepare(`
+          SELECT * FROM restaurant_bill_sessions WHERE id = ? AND restaurant_id = ?
+        `).get(existingOrder.bill_session_id, restaurantId);
+        if (updatedSession) {
+          cloudSocketService.io.to(`restaurant:${restaurantId}`).emit('bill_session_updated', updatedSession);
+        }
+      }
     }
 
     res.json({ success: true, data: updatedOrder });
@@ -6778,8 +6803,36 @@ router.put('/orders/:id', (req, res) => {
 router.delete('/orders/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
+
+    // Récupérer la commande avant suppression pour mettre à jour la bill_session
+    const order = db.prepare(`
+      SELECT * FROM restaurant_orders WHERE id = ? AND restaurant_id = ?
+    `).get(req.params.id, req.restaurantId);
+
     db.prepare(`DELETE FROM restaurant_order_items WHERE order_id = ?`).run(req.params.id);
     db.prepare(`DELETE FROM restaurant_orders WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
+
+    // Mettre à jour le total de la bill_session si nécessaire
+    if (order && order.bill_session_id && order.total_amount) {
+      const now = Date.now();
+      db.prepare(`
+        UPDATE restaurant_bill_sessions
+        SET total_amount = total_amount - ?, updated_at = ?
+        WHERE id = ? AND restaurant_id = ?
+      `).run(order.total_amount, now, order.bill_session_id, req.restaurantId);
+
+      // Broadcaster la mise à jour
+      const cloudSocketService = req.app.get('cloudSocketService');
+      if (cloudSocketService) {
+        const updatedSession = db.prepare(`
+          SELECT * FROM restaurant_bill_sessions WHERE id = ? AND restaurant_id = ?
+        `).get(order.bill_session_id, req.restaurantId);
+        if (updatedSession) {
+          cloudSocketService.io.to(`restaurant:${req.restaurantId}`).emit('bill_session_updated', updatedSession);
+        }
+      }
+    }
+
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
