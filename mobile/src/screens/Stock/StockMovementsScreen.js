@@ -856,9 +856,9 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   typeChip: {
-    paddingVertical: spacing.xs,
+    paddingVertical: 4,
     paddingHorizontal: spacing.sm,
-    borderRadius: borderRadius.md,
+    borderRadius: borderRadius.sm,
     backgroundColor: colors.background,
     borderWidth: 1,
     borderColor: colors.border,
