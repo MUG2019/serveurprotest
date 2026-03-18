@@ -671,7 +671,11 @@ const StockStatsScreen = ({ navigation }) => {
                 {detailType === 'waste' && 'Détail Perte'}
                 {detailType === 'inventory' && 'Détail Ingrédient'}
               </Text>
-              <TouchableOpacity onPress={closeDetail} style={styles.closeButton}>
+              <TouchableOpacity
+                onPress={closeDetail}
+                style={styles.closeButton}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
                 <Icon name="close" size={24} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
@@ -2223,7 +2227,12 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   closeButton: {
-    padding: spacing.xs,
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: borderRadius.round,
+    backgroundColor: colors.background,
   },
   detailModalBody: {
     padding: spacing.lg,

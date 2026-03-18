@@ -298,7 +298,11 @@ const PaymentMethodsScreen = ({ navigation }) => {
               <Text style={styles.modalTitle}>
                 {editingMethod ? 'Modifier la methode' : 'Nouvelle methode'}
               </Text>
-              <TouchableOpacity onPress={() => setShowModal(false)} style={styles.closeButton}>
+              <TouchableOpacity
+                onPress={() => setShowModal(false)}
+                style={styles.closeButton}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
                 <Icon name="close" size={24} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
@@ -477,6 +481,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.overlay,
     justifyContent: 'center',
     padding: spacing.xl,
+    paddingTop: spacing.xxxl,
   },
   modalContent: {
     backgroundColor: colors.surface,
@@ -495,9 +500,12 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   closeButton: {
-    padding: spacing.sm,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.backgroundAlt,
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: borderRadius.round,
+    backgroundColor: colors.background,
   },
   label: {
     ...typography.label,

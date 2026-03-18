@@ -682,7 +682,7 @@ const MenuManagementScreen = () => {
         animationType="slide"
         onRequestClose={() => setShowEditModal(false)}
       >
-        <SafeAreaView style={styles.modalContainer}>
+        <SafeAreaView style={styles.modalContainer} edges={['top', 'bottom']}>
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={{ flex: 1 }}
@@ -692,6 +692,7 @@ const MenuManagementScreen = () => {
               <TouchableOpacity
                 onPress={() => setShowEditModal(false)}
                 style={styles.modalCloseButton}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
                 <Icon name="x" size={24} color={colors.textSecondary} />
               </TouchableOpacity>
@@ -1123,6 +1124,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
+    paddingTop: Platform.OS === 'android' ? spacing.lg : spacing.md,
+    minHeight: 56,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,

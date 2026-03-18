@@ -205,7 +205,11 @@ const StaffPerformanceScreen = ({ navigation, currentUser }) => {
             <Text style={styles.modalTitle}>
               {staffDetails?.name || 'Details'}
             </Text>
-            <TouchableOpacity onPress={() => setShowDetailModal(false)}>
+            <TouchableOpacity
+              onPress={() => setShowDetailModal(false)}
+              style={styles.modalCloseButton}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
               <Icon name="x" size={24} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
@@ -550,10 +554,13 @@ const styles = StyleSheet.create({
     ...typography.h5,
     color: colors.textPrimary,
   },
-  closeButton: {
-    fontSize: 24,
-    color: colors.textSecondary,
-    padding: spacing.sm,
+  modalCloseButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: borderRadius.round,
+    backgroundColor: colors.background,
   },
   modalBody: {
     padding: spacing.lg,

@@ -511,10 +511,14 @@ const SalesHistoryScreen = () => {
         animationType="slide"
         onRequestClose={() => setShowDetailModal(false)}
       >
-        <SafeAreaView style={styles.modalContainer}>
+        <SafeAreaView style={styles.modalContainer} edges={['top', 'bottom']}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Détails de la commande</Text>
-            <TouchableOpacity onPress={() => setShowDetailModal(false)}>
+            <TouchableOpacity
+              onPress={() => setShowDetailModal(false)}
+              style={styles.modalCloseButton}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
               <Icon name="x" size={24} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
@@ -1118,10 +1122,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.lg,
+    minHeight: 56,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
     ...shadows.sm,
+  },
+  modalCloseButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: borderRadius.round,
+    backgroundColor: colors.background,
   },
   modalTitle: {
     ...typography.h4,

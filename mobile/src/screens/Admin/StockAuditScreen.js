@@ -533,8 +533,12 @@ const StockAuditScreen = ({ navigation, onLogout, currentUser }) => {
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Détail de l'action</Text>
-              <TouchableOpacity onPress={() => setDetailModal(false)}>
-                <Icon name="x" size={24} color={colors.text} />
+              <TouchableOpacity
+                onPress={() => setDetailModal(false)}
+                style={styles.modalCloseButton}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Icon name="x" size={24} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
 
@@ -989,8 +993,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: spacing.md,
+    paddingTop: spacing.lg,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+  },
+  modalCloseButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: borderRadius.round,
+    backgroundColor: colors.background,
   },
   modalTitle: {
     ...typography.h3,

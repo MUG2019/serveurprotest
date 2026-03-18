@@ -281,7 +281,11 @@ const CategoriesManagementScreen = ({ navigation }) => {
               <Text style={styles.modalTitle}>
                 {editingCategory ? 'Modifier la categorie' : 'Nouvelle categorie'}
               </Text>
-              <TouchableOpacity onPress={() => setShowModal(false)}>
+              <TouchableOpacity
+                onPress={() => setShowModal(false)}
+                style={styles.modalCloseButton}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
                 <Icon name="close" size={24} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
@@ -478,6 +482,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.overlay,
     justifyContent: 'center',
     padding: spacing.xl,
+    paddingTop: spacing.xxxl,
   },
   modalContent: {
     backgroundColor: colors.surface,
@@ -494,6 +499,14 @@ const styles = StyleSheet.create({
   modalTitle: {
     ...typography.h4,
     color: colors.textPrimary,
+  },
+  modalCloseButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: borderRadius.round,
+    backgroundColor: colors.background,
   },
   label: {
     ...typography.label,

@@ -523,6 +523,7 @@ const CashManagementScreen = ({ currentUser }) => {
                 <TouchableOpacity
                   onPress={() => setShowModal(false)}
                   style={styles.modalCloseButton}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
                   <Icon name="close" size={24} color={colors.textSecondary} />
                 </TouchableOpacity>
@@ -615,6 +616,7 @@ const CashManagementScreen = ({ currentUser }) => {
                     setTransferNotes('');
                   }}
                   style={styles.modalCloseButton}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
                   <Icon name="close" size={24} color={colors.textSecondary} />
                 </TouchableOpacity>
@@ -838,6 +840,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     padding: spacing.xl,
+    paddingTop: spacing.xxxl,
   },
   modalCard: {
     backgroundColor: colors.surface,
@@ -847,7 +850,12 @@ const styles = StyleSheet.create({
   },
   modalCloseButton: {
     alignSelf: 'flex-end',
-    padding: spacing.xs,
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: borderRadius.round,
+    backgroundColor: colors.background,
   },
   modalTitleRow: {
     flexDirection: 'row',

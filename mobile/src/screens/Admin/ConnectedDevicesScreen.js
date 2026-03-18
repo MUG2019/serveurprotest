@@ -349,7 +349,16 @@ const ConnectedDevicesScreen = ({ navigation }) => {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Changer le type d'appareil</Text>
+            <View style={styles.modalHeaderRow}>
+              <Text style={styles.modalTitle}>Changer le type d'appareil</Text>
+              <TouchableOpacity
+                onPress={() => setShowTypeModal(false)}
+                style={styles.modalCloseIcon}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Icon name="x" size={24} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
             <Text style={styles.modalSubtitle}>
               {selectedDevice?.device_name}
             </Text>
@@ -596,6 +605,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: spacing.lg,
+    paddingTop: spacing.xxxl,
   },
   modalContent: {
     backgroundColor: colors.surface,
@@ -604,11 +614,24 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 400,
   },
+  modalHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.xs,
+  },
+  modalCloseIcon: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: borderRadius.round,
+    backgroundColor: colors.background,
+  },
   modalTitle: {
     ...typography.h5,
     color: colors.textPrimary,
-    textAlign: 'center',
-    marginBottom: spacing.xs,
+    flex: 1,
   },
   modalSubtitle: {
     ...typography.body2,

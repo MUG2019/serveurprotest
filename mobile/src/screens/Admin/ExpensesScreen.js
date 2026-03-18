@@ -421,6 +421,16 @@ const ExpensesScreen = ({ navigation, currentUser }) => {
             showsVerticalScrollIndicator={false}
           >
             <Card style={styles.modalContent}>
+              <View style={styles.modalHeaderRow}>
+                <TouchableOpacity
+                  onPress={() => setShowModal(false)}
+                  style={styles.modalCloseButton}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Icon name="x" size={24} color={colors.textSecondary} />
+                </TouchableOpacity>
+                <View style={{ flex: 1 }} />
+              </View>
               <View style={styles.modalHeader}>
                 <Icon name={editingExpense ? 'edit' : 'plus'} size={24} color={colors.accent} />
                 <Text style={styles.modalTitle}>
@@ -665,9 +675,23 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     padding: spacing.lg,
+    paddingTop: spacing.xxxl,
   },
   modalContent: {
     padding: spacing.lg,
+  },
+  modalHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: spacing.sm,
+  },
+  modalCloseButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: borderRadius.round,
+    backgroundColor: colors.background,
   },
   modalHeader: {
     flexDirection: 'row',

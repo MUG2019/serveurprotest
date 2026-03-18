@@ -236,9 +236,18 @@ const ExpenseCategoriesScreen = ({ navigation }) => {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>
-              {editingCategory ? 'Modifier la categorie' : 'Nouvelle categorie'}
-            </Text>
+            <View style={styles.modalHeaderRow}>
+              <Text style={styles.modalTitle}>
+                {editingCategory ? 'Modifier la categorie' : 'Nouvelle categorie'}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setShowModal(false)}
+                style={styles.modalCloseButton}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Icon name="x" size={24} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
 
             <Text style={styles.label}>Nom *</Text>
             <Input
@@ -420,6 +429,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.overlay,
     justifyContent: 'center',
     padding: spacing.xl,
+    paddingTop: spacing.xxxl,
   },
   modalContent: {
     backgroundColor: colors.surface,
@@ -427,11 +437,24 @@ const styles = StyleSheet.create({
     padding: spacing.xxl,
     ...shadows.xl,
   },
+  modalHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.xl,
+  },
+  modalCloseButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: borderRadius.round,
+    backgroundColor: colors.background,
+  },
   modalTitle: {
     ...typography.h4,
     color: colors.textPrimary,
-    marginBottom: spacing.xl,
-    textAlign: 'center',
+    flex: 1,
   },
   label: {
     ...typography.label,
