@@ -635,7 +635,12 @@ const StockMovementsScreen = ({ navigation }) => {
       </View>
 
       {/* Type filter */}
-      <View style={styles.typeFilterContainer}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.typeFilterScroll}
+        contentContainerStyle={styles.typeFilterContainer}
+      >
         {MOVEMENT_TYPES.map((type) => (
           <TouchableOpacity
             key={type.key}
@@ -648,12 +653,12 @@ const StockMovementsScreen = ({ navigation }) => {
             <Text style={[
               styles.typeText,
               selectedType === type.key && styles.typeTextActive
-            ]}>
+            ]} numberOfLines={1}>
               {type.label}
             </Text>
           </TouchableOpacity>
         ))}
-      </View>
+      </ScrollView>
 
       {/* Results count */}
       <View style={styles.resultsHeader}>
@@ -839,18 +844,20 @@ const styles = StyleSheet.create({
   periodTextActive: {
     color: '#FFF',
   },
-  typeFilterContainer: {
-    flexDirection: 'row',
+  typeFilterScroll: {
     backgroundColor: colors.surface,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.sm,
-    gap: spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  typeChip: {
-    flex: 1,
+  typeFilterContainer: {
+    flexDirection: 'row',
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
+    gap: spacing.sm,
+  },
+  typeChip: {
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
     borderRadius: borderRadius.md,
     backgroundColor: colors.background,
     borderWidth: 1,
