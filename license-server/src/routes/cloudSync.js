@@ -4839,7 +4839,18 @@ router.post('/stock/entries', (req, res) => {
   const errors = [];
   let movementsCreated = 0;
 
-  console.log('[Stock Entry] Parsed data:', { supplier, reference, notes, paid, entriesCount: entries?.length, restaurantId: req.restaurantId });
+  console.log('[Stock Entry] Parsed data:', { supplier, reference, notes, paid, entriesCount: entries?.length, restaurantId: req.restaurantId, userId: req.user?.userId });
+
+  // Validation des données d'authentification
+  if (!req.restaurantId) {
+    console.error('[Stock Entry] ERROR: restaurantId is missing from token');
+    return res.status(401).json({ success: false, message: 'Restaurant non identifié - reconnectez-vous' });
+  }
+
+  if (!req.user || !req.user.userId) {
+    console.error('[Stock Entry] ERROR: userId is missing from token');
+    return res.status(401).json({ success: false, message: 'Utilisateur non identifié - reconnectez-vous' });
+  }
 
   if (!entries || entries.length === 0) {
     console.log('[Stock Entry] No entries provided');
@@ -5077,9 +5088,25 @@ router.post('/stock/entries', (req, res) => {
   } catch (error) {
     console.error('[Stock Entry] TRANSACTION ERROR:', error.message);
     console.error('[Stock Entry] Stack:', error.stack);
+
+    // Traduire les erreurs SQLite en messages compréhensibles
+    let userMessage = error.message;
+    if (error.message.includes('UNIQUE constraint')) {
+      userMessage = 'Entrée de stock déjà existante';
+    } else if (error.message.includes('NOT NULL constraint')) {
+      userMessage = 'Données manquantes - vérifiez les champs obligatoires';
+    } else if (error.message.includes('FOREIGN KEY constraint')) {
+      userMessage = 'Référence invalide - ingrédient ou restaurant inexistant';
+    } else if (error.message.includes('no such table')) {
+      userMessage = 'Table manquante - contactez l\'administrateur';
+    } else if (error.message.includes('no such column')) {
+      userMessage = 'Erreur de structure de données - contactez l\'administrateur';
+    }
+
     res.status(500).json({
       success: false,
-      message: error.message,
+      message: userMessage,
+      error: error.message,
       errors
     });
   }

@@ -246,10 +246,11 @@ const StockEntryScreen = ({ navigation, route }) => {
         SocketService.emit('stock_change', { type: 'stock_entry' });
         navigation.goBack();
       } else {
-        throw new Error(data.error);
+        throw new Error(data.message || data.error || 'Erreur serveur');
       }
     } catch (error) {
       console.error('Erreur soumission:', error);
+      console.error('Erreur détails:', JSON.stringify(error));
       Toast.show({
         type: 'error',
         text1: 'Erreur',

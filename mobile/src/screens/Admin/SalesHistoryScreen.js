@@ -195,38 +195,34 @@ const SalesHistoryScreen = () => {
     setLoadingDetails(true);
 
     try {
-      // Charger paiements et table en parallèle
+      // Charger table et session en parallèle
       const requests = [
-        fetchFromServer(`/api/orders/${order.id}/payments`),
         fetchFromServer(`/api/tables/by-name/${encodeURIComponent(order.table_name)}`),
       ];
 
+      // Si la commande appartient à une session, récupérer la session (qui contient les paiements)
       if (order.bill_session_id) {
         requests.push(fetchFromServer(`/api/bill-sessions/${order.bill_session_id}`));
       }
 
       const responses = await Promise.all(requests);
 
-      // Paiements
-      const paymentsData = await responses[0].json();
-      if (paymentsData.success && paymentsData.data && paymentsData.data.length > 0) {
-        setSelectedOrderPayments(paymentsData.data);
-      }
-
       // Table
-      const tableData = await responses[1].json();
+      const tableData = await responses[0].json();
       if (tableData.success) {
         setSelectedOrderTable(tableData.data);
       }
 
-      // Session (si disponible)
-      if (order.bill_session_id && responses[2]) {
-        const sessionData = await responses[2].json();
+      // Session et paiements (si disponible)
+      if (order.bill_session_id && responses[1]) {
+        const sessionData = await responses[1].json();
         if (sessionData.success && sessionData.data) {
           setSelectedBillSession(sessionData.data);
-          // Si pas de paiements trouvés via order, prendre ceux de la session
-          if (paymentsData.data?.length === 0 && sessionData.data.payments?.length > 0) {
-            setSelectedOrderPayments(sessionData.data.payments);
+          // Les paiements sont stockés au niveau de la session
+          const sessionPayments = sessionData.data.payments || [];
+          console.log('[SalesHistory] Session payments found:', sessionPayments.length);
+          if (sessionPayments.length > 0) {
+            setSelectedOrderPayments(sessionPayments);
           }
         }
       }
@@ -602,6 +598,27 @@ const SalesHistoryScreen = () => {
                   <Text style={styles.totalValue}>{(selectedOrder.total_amount || 0).toLocaleString()} {currency}</Text>
                 </View>
               </View>
+
+              {/* Info session si plusieurs commandes */}
+              {selectedBillSession && selectedBillSession.orders && selectedBillSession.orders.length > 1 && (
+                <View style={styles.detailCard}>
+                  <View style={styles.detailCardHeader}>
+                    <Icon name="layers" size={18} color={colors.primary} />
+                    <Text style={styles.detailCardTitle}>Session de table</Text>
+                  </View>
+                  <View style={styles.sessionInfoContainer}>
+                    <Text style={styles.sessionInfoText}>
+                      Cette session contient {selectedBillSession.orders.length} commandes
+                    </Text>
+                    <Text style={styles.sessionInfoTotal}>
+                      Total de la session: {(selectedBillSession.total_amount || 0).toLocaleString()} {currency}
+                    </Text>
+                    <Text style={styles.sessionInfoNote}>
+                      (Vous consultez une seule commande: {(selectedOrder.total_amount || 0).toLocaleString()} {currency})
+                    </Text>
+                  </View>
+                </View>
+              )}
 
               {/* Paiements */}
               <View style={styles.detailCard}>
@@ -1347,6 +1364,12 @@ const styles = StyleSheet.create({
     ...typography.body2,
     color: colors.textPrimary,
     marginTop: 4,
+  },
+  sessionInfoNote: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginTop: 4,
+    fontStyle: 'italic',
   },
   // Notes
   notesText: {
