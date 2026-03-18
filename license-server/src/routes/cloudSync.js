@@ -883,6 +883,15 @@ router.post('/stock/ingredients', (req, res) => {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(id, req.restaurantId, name, unit || 'unité', current_stock || 0, min_stock_level || 0, price, supplier || '', Date.now());
 
+    // Émettre les événements socket pour mise à jour en temps réel
+    const cloudSocketService = req.app.get('cloudSocketService');
+    if (cloudSocketService && cloudSocketService.io) {
+      const roomName = `restaurant:${req.restaurantId}`;
+      cloudSocketService.io.to(roomName).emit('ingredient_created', { id, name });
+      cloudSocketService.io.to(roomName).emit('stock_updated', { type: 'ingredient_created', id, name });
+      console.log(`[Stock Ingredient] Socket emitted to ${roomName}`);
+    }
+
     res.status(201).json({ success: true, id, data: { id } });
   } catch (error) {
     console.error('[CloudSync] Erreur POST stock/ingredients:', error.message);
@@ -912,6 +921,15 @@ router.put('/stock/ingredients/:ingredientId', (req, res) => {
           updated_at = ?
       WHERE id = ? AND restaurant_id = ?
     `).run(name, unit, current_stock, min_stock_level, price, supplier, is_active, Date.now(), ingredientId, req.restaurantId);
+
+    // Émettre les événements socket pour mise à jour en temps réel
+    const cloudSocketService = req.app.get('cloudSocketService');
+    if (cloudSocketService && cloudSocketService.io) {
+      const roomName = `restaurant:${req.restaurantId}`;
+      cloudSocketService.io.to(roomName).emit('ingredient_updated', { id: ingredientId, name });
+      cloudSocketService.io.to(roomName).emit('stock_updated', { type: 'ingredient_updated', id: ingredientId });
+      console.log(`[Stock Ingredient] Update socket emitted to ${roomName}`);
+    }
 
     res.json({ success: true });
   } catch (error) {
@@ -2883,6 +2901,23 @@ router.post('/stock/waste', (req, res) => {
       `).run(quantity, quantity, ingredient_id, req.restaurantId);
     }
 
+    // Émettre les événements socket pour mise à jour en temps réel
+    const cloudSocketService = req.app.get('cloudSocketService');
+    if (cloudSocketService && cloudSocketService.io) {
+      const roomName = `restaurant:${req.restaurantId}`;
+      cloudSocketService.io.to(roomName).emit('stock_updated', {
+        type: 'waste',
+        wasteId: id,
+        ingredient_id,
+        quantity
+      });
+      cloudSocketService.io.to(roomName).emit('stock_movement', {
+        type: 'waste',
+        count: 1
+      });
+      console.log(`[Stock Waste] Socket emitted to ${roomName}`);
+    }
+
     res.status(201).json({ success: true, id });
   } catch (error) {
     console.error('[CloudSync] Erreur POST stock/waste:', error.message);
@@ -4011,6 +4046,18 @@ router.post('/stock/outputs', (req, res) => {
         created_by TEXT,
         updated_at INTEGER
       );
+    `);
+
+    // Ajouter les colonnes manquantes si elles n'existent pas
+    try {
+      db.exec(`ALTER TABLE restaurant_stock_outputs ADD COLUMN updated_at INTEGER;`);
+    } catch (e) { /* Colonne existe déjà */ }
+
+    try {
+      db.exec(`ALTER TABLE restaurant_stock_outputs ADD COLUMN status TEXT DEFAULT 'validated';`);
+    } catch (e) { /* Colonne existe déjà */ }
+
+    db.exec(`
 
       CREATE TABLE IF NOT EXISTS restaurant_stock_output_items (
         id TEXT NOT NULL,
@@ -4127,6 +4174,23 @@ router.post('/stock/outputs', (req, res) => {
     transaction();
     const outputRef = reference || `SOR-${now}`;
     console.log('[Stock Output] SUCCESS - Output:', id, 'Reference:', outputRef);
+
+    // Émettre les événements socket pour mise à jour en temps réel
+    const cloudSocketService = req.app.get('cloudSocketService');
+    if (cloudSocketService && cloudSocketService.io) {
+      const roomName = `restaurant:${req.restaurantId}`;
+      cloudSocketService.io.to(roomName).emit('stock_updated', {
+        type: 'output',
+        outputId: id,
+        destination
+      });
+      cloudSocketService.io.to(roomName).emit('stock_movement', {
+        type: 'out',
+        count: items.length
+      });
+      console.log(`[Stock Output] Socket emitted to ${roomName}`);
+    }
+
     res.status(201).json({
       success: true,
       id,
@@ -5104,6 +5168,23 @@ router.post('/stock/entries', (req, res) => {
     transaction();
 
     console.log(`[Stock Entry] SUCCESS - Purchase: ${purchaseId}, Movements: ${movementsCreated}, Errors: ${errors.length}`);
+
+    // Émettre les événements socket pour mise à jour en temps réel
+    const cloudSocketService = req.app.get('cloudSocketService');
+    if (cloudSocketService && cloudSocketService.io) {
+      const roomName = `restaurant:${req.restaurantId}`;
+      cloudSocketService.io.to(roomName).emit('stock_updated', {
+        type: 'purchase',
+        purchaseId,
+        totalAmount,
+        movementsCreated
+      });
+      cloudSocketService.io.to(roomName).emit('stock_movement', {
+        type: 'in',
+        count: movementsCreated
+      });
+      console.log(`[Stock Entry] Socket emitted to ${roomName}`);
+    }
 
     res.status(201).json({
       success: true,
