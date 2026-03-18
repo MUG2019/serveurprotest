@@ -635,37 +635,25 @@ const StockMovementsScreen = ({ navigation }) => {
       </View>
 
       {/* Type filter */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.filterContainer}
-        contentContainerStyle={styles.filterContent}
-      >
+      <View style={styles.typeFilterContainer}>
         {MOVEMENT_TYPES.map((type) => (
           <TouchableOpacity
             key={type.key}
             style={[
-              styles.filterChip,
-              { backgroundColor: type.bgColor, borderColor: type.color },
-              selectedType === type.key && { backgroundColor: type.color, borderColor: type.color }
+              styles.typeChip,
+              selectedType === type.key && styles.typeChipActive
             ]}
             onPress={() => setSelectedType(type.key)}
           >
-            <Icon
-              name={type.icon}
-              size={14}
-              color={selectedType === type.key ? '#FFF' : type.color}
-            />
             <Text style={[
-              styles.filterText,
-              { color: type.color },
-              selectedType === type.key && styles.filterTextActive
+              styles.typeText,
+              selectedType === type.key && styles.typeTextActive
             ]}>
               {type.label}
             </Text>
           </TouchableOpacity>
         ))}
-      </ScrollView>
+      </View>
 
       {/* Results count */}
       <View style={styles.resultsHeader}>
@@ -851,32 +839,34 @@ const styles = StyleSheet.create({
   periodTextActive: {
     color: '#FFF',
   },
-  filterContainer: {
+  typeFilterContainer: {
+    flexDirection: 'row',
     backgroundColor: colors.surface,
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
+    gap: spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  filterContent: {
-    paddingHorizontal: spacing.md,
+  typeChip: {
+    flex: 1,
     paddingVertical: spacing.sm,
-  },
-  filterChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: borderRadius.full,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.background,
     borderWidth: 1,
-    marginRight: spacing.sm,
-    gap: spacing.xs,
-    height: 32,
+    borderColor: colors.border,
+    alignItems: 'center',
   },
-  filterText: {
+  typeChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  typeText: {
     ...typography.caption,
-    fontWeight: '700',
+    color: colors.textSecondary,
+    fontWeight: '600',
   },
-  filterTextActive: {
+  typeTextActive: {
     color: '#FFF',
   },
   resultsHeader: {
