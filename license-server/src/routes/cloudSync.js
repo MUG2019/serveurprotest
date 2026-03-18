@@ -4897,6 +4897,16 @@ router.post('/stock/entries', (req, res) => {
         created_at INTEGER,
         PRIMARY KEY (id, restaurant_id)
       );
+    `);
+
+    // Ajouter la colonne created_at si elle n'existe pas
+    try {
+      db.exec(`ALTER TABLE restaurant_stock_purchase_items ADD COLUMN created_at INTEGER;`);
+    } catch (e) {
+      // Colonne existe déjà - ignorer
+    }
+
+    db.exec(`
 
       CREATE TABLE IF NOT EXISTS restaurant_stock_movements (
         id TEXT NOT NULL,
@@ -6562,9 +6572,22 @@ router.get('/orders', (req, res) => {
       LIMIT ? OFFSET ?
     `).all(...params, limitNum, offset);
 
+    // Charger les items pour chaque commande
+    const ordersWithItems = orders.map(order => {
+      let items = [];
+      try {
+        items = db.prepare(`
+          SELECT * FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
+        `).all(order.id, req.restaurantId);
+      } catch (e) {
+        // Table peut ne pas exister
+      }
+      return { ...order, items };
+    });
+
     res.json({
       success: true,
-      data: orders,
+      data: ordersWithItems,
       pagination: {
         page: pageNum,
         limit: limitNum,
