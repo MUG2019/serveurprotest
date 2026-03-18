@@ -857,12 +857,13 @@ const styles = StyleSheet.create({
   },
   typeChip: {
     paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.sm,
     borderRadius: borderRadius.md,
     backgroundColor: colors.background,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   typeChipActive: {
     backgroundColor: colors.primary,
