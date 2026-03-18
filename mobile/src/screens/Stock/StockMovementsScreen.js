@@ -845,34 +845,37 @@ const styles = StyleSheet.create({
     color: '#FFF',
   },
   typeFilterScroll: {
-    backgroundColor: colors.background,
+    maxHeight: 44,
+    backgroundColor: colors.surface,
   },
   typeFilterContainer: {
     flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: spacing.md,
-    paddingBottom: spacing.md,
+    paddingVertical: spacing.xs,
     gap: spacing.sm,
   },
   typeChip: {
-    paddingVertical: spacing.sm,
+    height: 32,
     paddingHorizontal: spacing.md,
     borderRadius: borderRadius.md,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.background,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   typeChipActive: {
     backgroundColor: colors.primary,
     borderColor: colors.primary,
   },
   typeText: {
-    ...typography.body2,
+    ...typography.caption,
     color: colors.textSecondary,
     fontWeight: '600',
   },
   typeTextActive: {
-    color: colors.surface,
+    color: '#FFF',
   },
   resultsHeader: {
     flexDirection: 'row',
