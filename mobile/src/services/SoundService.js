@@ -3,7 +3,8 @@
  */
 
 import { Audio } from 'expo-av';
-import { Vibration } from 'react-native';
+import { Vibration, Platform } from 'react-native';
+import { Asset } from 'expo-asset';
 
 const ALERT_DURATION_MS = 5000; // 5 secondes
 
@@ -17,15 +18,32 @@ class SoundService {
     this.isPlaying = false;
     this.isMuted = false; // Empêche les sons pendant un court moment après arrêt manuel
     this.unmuteTimeout = null; // Référence au timeout de démutage
+    this.soundAsset = null; // Asset préchargé
+    this.isInitialized = false;
   }
 
   async initialize() {
+    if (this.isInitialized) return;
+
     try {
       await Audio.setAudioModeAsync({
         playsInSilentModeIOS: true,
         staysActiveInBackground: true,
         shouldDuckAndroid: false,
+        playThroughEarpieceAndroid: false,
       });
+
+      // Précharger l'asset du son pour éviter l'erreur ExpoAsset.downloadAsync
+      try {
+        const asset = Asset.fromModule(ALARM_SOUND);
+        await asset.downloadAsync();
+        this.soundAsset = asset;
+        console.log('🔊 Asset son préchargé:', asset.localUri);
+      } catch (assetError) {
+        console.log('⚠️ Préchargement asset échoué, utilisation du require direct:', assetError.message);
+      }
+
+      this.isInitialized = true;
     } catch (e) {
       console.log('Audio mode error:', e);
     }
@@ -59,14 +77,42 @@ class SoundService {
 
       console.log('🔊 Création du son...');
 
-      // Créer et jouer le son (fichier local)
-      const { sound } = await Audio.Sound.createAsync(
-        ALARM_SOUND,
-        { shouldPlay: true, isLooping: true, volume: 1.0 }
-      );
+      // Essayer d'abord avec l'asset préchargé, sinon avec le require direct
+      let sound = null;
+
+      try {
+        if (this.soundAsset && this.soundAsset.localUri) {
+          // Utiliser l'URI locale de l'asset préchargé
+          const result = await Audio.Sound.createAsync(
+            { uri: this.soundAsset.localUri },
+            { shouldPlay: true, isLooping: true, volume: 1.0 }
+          );
+          sound = result.sound;
+          console.log('🔊 Son créé depuis asset préchargé');
+        } else {
+          throw new Error('Asset non disponible');
+        }
+      } catch (assetError) {
+        console.log('⚠️ Erreur asset préchargé, tentative avec require:', assetError.message);
+        // Fallback: utiliser directement le require
+        try {
+          const result = await Audio.Sound.createAsync(
+            ALARM_SOUND,
+            { shouldPlay: true, isLooping: true, volume: 1.0 }
+          );
+          sound = result.sound;
+          console.log('🔊 Son créé depuis require direct');
+        } catch (requireError) {
+          console.error('❌ Impossible de charger le son:', requireError.message);
+          // Dernier recours: vibration seulement
+          this.vibrate();
+          this.isPlaying = false;
+          return;
+        }
+      }
 
       this.currentSound = sound;
-      console.log('🔊 Son créé et en lecture - currentSound:', !!this.currentSound);
+      console.log('🔊 Son en lecture - currentSound:', !!this.currentSound);
 
       // Arrêter après 5 secondes
       this.stopTimeout = setTimeout(() => {
@@ -76,6 +122,8 @@ class SoundService {
 
     } catch (error) {
       console.error('Erreur playAlarm:', error);
+      // En cas d'erreur, vibrer quand même pour alerter
+      this.vibrate();
       this.isPlaying = false;
     }
   }
