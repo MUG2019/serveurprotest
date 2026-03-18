@@ -99,7 +99,7 @@ const CashManagementScreen = ({ currentUser }) => {
     const now = Date.now();
     const dayMs = 24 * 60 * 60 * 1000;
     // Filtrer uniquement les mouvements de caisse (exclure ventes et dépenses)
-    const allowedTypes = ['deposit', 'withdrawal', 'opening', 'transfer_out'];
+    const allowedTypes = ['deposit', 'withdrawal', 'opening', 'transfer_out', 'transfer_stock'];
     let filtered = movements.filter(m => allowedTypes.includes(m.type));
 
     switch (filter) {
@@ -296,6 +296,7 @@ const CashManagementScreen = ({ currentUser }) => {
         return 'success';
       case 'withdrawal':
       case 'transfer_out':
+      case 'transfer_stock':
         return 'error';
       default:
         return 'default';
@@ -310,6 +311,7 @@ const CashManagementScreen = ({ currentUser }) => {
       case 'withdrawal':
         return colors.error;
       case 'transfer_out':
+      case 'transfer_stock':
         return colors.warning;
       default:
         return colors.textSecondary;
@@ -325,6 +327,7 @@ const CashManagementScreen = ({ currentUser }) => {
       case 'opening':
         return 'Ouverture';
       case 'transfer_out':
+      case 'transfer_stock':
         return 'Transfert Stock';
       default:
         return type;
@@ -340,6 +343,7 @@ const CashManagementScreen = ({ currentUser }) => {
       case 'opening':
         return 'unlock';
       case 'transfer_out':
+      case 'transfer_stock':
         return 'send';
       default:
         return 'activity';
@@ -362,8 +366,8 @@ const CashManagementScreen = ({ currentUser }) => {
         </View>
       </View>
       <Text style={[styles.movementAmount, { color: getMovementColor(item.type) }]}>
-        {(item.type === 'withdrawal' || item.type === 'transfer_out') ? '-' : '+'}
-        {formatCurrency(item.amount)}
+        {(item.type === 'withdrawal' || item.type === 'transfer_out' || item.type === 'transfer_stock') ? '-' : '+'}
+        {formatCurrency(Math.abs(item.amount))}
       </Text>
     </Card>
   );
