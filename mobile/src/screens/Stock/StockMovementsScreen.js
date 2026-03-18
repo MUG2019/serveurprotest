@@ -852,11 +852,11 @@ const styles = StyleSheet.create({
   typeFilterContainer: {
     flexDirection: 'row',
     paddingHorizontal: spacing.md,
-    paddingVertical: 6,
+    paddingBottom: spacing.sm,
     gap: spacing.sm,
   },
   typeChip: {
-    paddingVertical: 6,
+    paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
     borderRadius: borderRadius.md,
     backgroundColor: colors.background,
