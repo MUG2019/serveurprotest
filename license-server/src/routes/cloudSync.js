@@ -6087,6 +6087,37 @@ router.put('/zones/:id', (req, res) => {
   }
 });
 
+// PATCH route pour zones (alias de PUT pour compatibilité mobile)
+router.patch('/zones/:id', (req, res) => {
+  try {
+    const db = req.app.locals.db;
+    const { name, description, color, sort_order } = req.body;
+
+    console.log('[CloudSync] PATCH /zones/:id -', req.params.id, 'data:', req.body);
+
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
+    const result = db.prepare(`
+      UPDATE restaurant_zones
+      SET name = COALESCE(?, name),
+          description = COALESCE(?, description),
+          color = COALESCE(?, color),
+          sort_order = COALESCE(?, sort_order)
+      WHERE id = ? AND restaurant_id = ?
+    `).run(name, description, color, sort_order, req.params.id, req.restaurantId);
+
+    console.log('[CloudSync] Zone mise à jour (PATCH), changes:', result.changes);
+
+    const updatedZone = db.prepare(`SELECT * FROM restaurant_zones WHERE id = ?`).get(req.params.id);
+    res.json({ success: true, data: updatedZone });
+  } catch (error) {
+    console.error('[CloudSync] Erreur PATCH zones:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 router.delete('/zones/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
@@ -6211,6 +6242,51 @@ router.put('/categories/:id', (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// PATCH route pour categories (alias de PUT pour compatibilité mobile)
+router.patch('/categories/:id', (req, res) => {
+  try {
+    const db = req.app.locals.db;
+    const { name, description, icon, color, sort_order, is_active } = req.body;
+
+    console.log('[CloudSync] PATCH /categories/:id -', req.params.id, 'data:', req.body);
+
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
+    // Essayer avec toutes les colonnes
+    try {
+      db.prepare(`
+        UPDATE restaurant_categories
+        SET name = COALESCE(?, name),
+            description = COALESCE(?, description),
+            icon = COALESCE(?, icon),
+            color = COALESCE(?, color),
+            sort_order = COALESCE(?, sort_order),
+            is_active = COALESCE(?, is_active)
+        WHERE id = ? AND restaurant_id = ?
+      `).run(name, description, icon, color, sort_order, is_active !== undefined ? (is_active ? 1 : 0) : null, req.params.id, req.restaurantId);
+    } catch (updateError) {
+      // Fallback avec colonnes de base
+      console.log('[CloudSync] Fallback UPDATE categories');
+      db.prepare(`
+        UPDATE restaurant_categories
+        SET name = COALESCE(?, name),
+            icon = COALESCE(?, icon),
+            color = COALESCE(?, color),
+            sort_order = COALESCE(?, sort_order)
+        WHERE id = ? AND restaurant_id = ?
+      `).run(name, icon, color, sort_order, req.params.id, req.restaurantId);
+    }
+
+    const updatedCategory = db.prepare(`SELECT * FROM restaurant_categories WHERE id = ?`).get(req.params.id);
+    res.json({ success: true, data: updatedCategory });
+  } catch (error) {
+    console.error('[CloudSync] Erreur PATCH categories:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 });
@@ -6353,6 +6429,59 @@ router.put('/menu/:id', (req, res) => {
     res.json({ success: true, data: menuItem });
   } catch (error) {
     console.error('[CloudSync] Erreur PUT menu:', error);
+    res.status(500).json({ success: false, message: error.message || 'Erreur mise à jour plat' });
+  }
+});
+
+// PATCH route pour menu (alias de PUT pour compatibilité mobile)
+router.patch('/menu/:id', (req, res) => {
+  try {
+    const db = req.app.locals.db;
+    const { name, description, price, category_id, category, image_url, is_available, available, sort_order, preparation_time } = req.body;
+
+    console.log('[CloudSync] PATCH /menu/:id - id:', req.params.id, 'data:', req.body);
+
+    // Compatibilité: category_id ou category
+    const categoryValue = category_id || category;
+    const availableValue = is_available !== undefined ? (is_available ? 1 : 0) : (available !== undefined ? (available ? 1 : 0) : null);
+
+    // Essayer d'abord avec toutes les colonnes
+    try {
+      db.prepare(`
+        UPDATE restaurant_menu_items
+        SET name = COALESCE(?, name),
+            description = COALESCE(?, description),
+            price = COALESCE(?, price),
+            category_id = COALESCE(?, category_id),
+            category = COALESCE(?, category),
+            image_url = COALESCE(?, image_url),
+            is_available = COALESCE(?, is_available),
+            available = COALESCE(?, available),
+            sort_order = COALESCE(?, sort_order),
+            preparation_time = COALESCE(?, preparation_time),
+            updated_at = ?
+        WHERE id = ? AND restaurant_id = ?
+      `).run(name, description, price, categoryValue, categoryValue, image_url, availableValue, availableValue, sort_order, preparation_time, Date.now(), req.params.id, req.restaurantId);
+    } catch (updateError) {
+      // Si erreur, essayer avec les colonnes de base
+      db.prepare(`
+        UPDATE restaurant_menu_items
+        SET name = COALESCE(?, name),
+            description = COALESCE(?, description),
+            price = COALESCE(?, price),
+            category = COALESCE(?, category),
+            image_url = COALESCE(?, image_url),
+            available = COALESCE(?, available),
+            sort_order = COALESCE(?, sort_order),
+            updated_at = ?
+        WHERE id = ? AND restaurant_id = ?
+      `).run(name, description, price, categoryValue, image_url, availableValue, sort_order, Date.now(), req.params.id, req.restaurantId);
+    }
+
+    const menuItem = db.prepare(`SELECT * FROM restaurant_menu_items WHERE id = ?`).get(req.params.id);
+    res.json({ success: true, data: menuItem });
+  } catch (error) {
+    console.error('[CloudSync] Erreur PATCH menu:', error);
     res.status(500).json({ success: false, message: error.message || 'Erreur mise à jour plat' });
   }
 });
@@ -6774,6 +6903,60 @@ router.put('/tables/:id', (req, res) => {
   }
 });
 
+// PATCH route pour tables (alias de PUT pour compatibilité mobile)
+router.patch('/tables/:id', (req, res) => {
+  try {
+    const db = req.app.locals.db;
+    const { name, table_name, table_number, capacity, zone_id, status, position_x, position_y } = req.body;
+
+    console.log('[CloudSync] PATCH /tables/:id -', req.params.id, 'data:', req.body);
+
+    if (!req.restaurantId) {
+      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+    }
+
+    // Utiliser name ou table_name (compatibilité)
+    const tableName = name || table_name;
+
+    // Essayer d'abord avec toutes les colonnes
+    try {
+      db.prepare(`
+        UPDATE restaurant_tables
+        SET table_name = COALESCE(?, table_name),
+            name = COALESCE(?, name),
+            table_number = COALESCE(?, table_number),
+            capacity = COALESCE(?, capacity),
+            zone_id = COALESCE(?, zone_id),
+            status = COALESCE(?, status),
+            position_x = COALESCE(?, position_x),
+            position_y = COALESCE(?, position_y),
+            last_updated = ?
+        WHERE id = ? AND restaurant_id = ?
+      `).run(tableName, tableName, table_number, capacity, zone_id, status, position_x, position_y, Date.now(), req.params.id, req.restaurantId);
+    } catch (updateError) {
+      // Fallback avec colonnes de base
+      console.log('[CloudSync] Fallback UPDATE tables avec colonnes de base');
+      db.prepare(`
+        UPDATE restaurant_tables
+        SET table_name = COALESCE(?, table_name),
+            capacity = COALESCE(?, capacity),
+            zone_id = COALESCE(?, zone_id),
+            status = COALESCE(?, status),
+            last_updated = ?
+        WHERE id = ? AND restaurant_id = ?
+      `).run(tableName, capacity, zone_id, status, Date.now(), req.params.id, req.restaurantId);
+    }
+
+    const updatedTable = db.prepare(`SELECT * FROM restaurant_tables WHERE id = ?`).get(req.params.id);
+    console.log('[CloudSync] Table mise à jour (PATCH):', updatedTable);
+
+    res.json({ success: true, data: updatedTable });
+  } catch (error) {
+    console.error('[CloudSync] Erreur PATCH tables:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 router.delete('/tables/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
@@ -7063,6 +7246,32 @@ router.put('/expenses/:id', (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// PATCH route pour expenses (alias de PUT pour compatibilité mobile)
+router.patch('/expenses/:id', (req, res) => {
+  try {
+    const db = req.app.locals.db;
+    const { category_id, amount, description, expense_date, payment_method } = req.body;
+
+    console.log('[CloudSync] PATCH /expenses/:id -', req.params.id, 'data:', req.body);
+
+    db.prepare(`
+      UPDATE restaurant_expenses
+      SET category_id = COALESCE(?, category_id),
+          amount = COALESCE(?, amount),
+          description = COALESCE(?, description),
+          expense_date = COALESCE(?, expense_date),
+          payment_method = COALESCE(?, payment_method)
+      WHERE id = ? AND restaurant_id = ?
+    `).run(category_id, amount, description, expense_date, payment_method, req.params.id, req.restaurantId);
+
+    const updatedExpense = db.prepare(`SELECT * FROM restaurant_expenses WHERE id = ?`).get(req.params.id);
+    res.json({ success: true, data: updatedExpense });
+  } catch (error) {
+    console.error('[CloudSync] Erreur PATCH expenses:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 });
@@ -7887,6 +8096,25 @@ router.put('/expense-categories/:id', (req, res) => {
     const category = db.prepare(`SELECT * FROM restaurant_expense_categories WHERE id = ?`).get(req.params.id);
     res.json({ success: true, data: category });
   } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// PATCH route pour expense-categories (alias de PUT pour compatibilité mobile)
+router.patch('/expense-categories/:id', (req, res) => {
+  try {
+    const db = req.app.locals.db;
+    const { name, description, color, icon } = req.body;
+    const now = new Date().toISOString();
+
+    console.log('[CloudSync] PATCH /expense-categories/:id -', req.params.id, 'data:', req.body);
+
+    db.prepare(`UPDATE restaurant_expense_categories SET name = COALESCE(?, name), description = COALESCE(?, description), color = COALESCE(?, color), icon = COALESCE(?, icon), updated_at = ? WHERE id = ? AND restaurant_id = ?`).run(name, description, color, icon, now, req.params.id, req.restaurantId);
+
+    const category = db.prepare(`SELECT * FROM restaurant_expense_categories WHERE id = ?`).get(req.params.id);
+    res.json({ success: true, data: category });
+  } catch (error) {
+    console.error('[CloudSync] Erreur PATCH expense-categories:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 });
