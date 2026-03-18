@@ -2511,6 +2511,22 @@ router.post('/order-payments', (req, res) => {
     // Support both payment_method and payment_method_name for compatibility
     const methodName = payment_method_name || payment_method || 'Espèces';
 
+    // Si bill_session_id non fourni, le récupérer depuis la commande
+    let sessionId = bill_session_id;
+    if (!sessionId && order_id) {
+      try {
+        const order = db.prepare(`
+          SELECT bill_session_id FROM restaurant_orders WHERE id = ? AND restaurant_id = ?
+        `).get(order_id, req.restaurantId);
+        if (order && order.bill_session_id) {
+          sessionId = order.bill_session_id;
+          console.log(`[CloudSync] bill_session_id récupéré de la commande: ${sessionId}`);
+        }
+      } catch (e) {
+        // Ignorer si la table n'existe pas
+      }
+    }
+
     db.prepare(`
       INSERT INTO restaurant_order_payments (
         id, restaurant_id, order_id, bill_session_id, payment_method_id, payment_method_name,
@@ -2521,7 +2537,7 @@ router.post('/order-payments', (req, res) => {
       id,
       req.restaurantId,
       order_id,
-      bill_session_id || null,
+      sessionId || null,
       payment_method_id || null,
       methodName,
       amount,
@@ -7179,6 +7195,8 @@ router.get('/bill-sessions/:id', (req, res) => {
 
     // Récupérer les paiements de la session
     let payments = [];
+
+    // D'abord essayer par bill_session_id
     try {
       payments = db.prepare(`
         SELECT * FROM restaurant_bill_session_payments
@@ -7187,6 +7205,10 @@ router.get('/bill-sessions/:id', (req, res) => {
       `).all(sessionId, req.restaurantId);
     } catch (e) {
       // Table peut ne pas exister
+    }
+
+    // Si pas de paiements trouvés, chercher par bill_session_id dans order_payments
+    if (payments.length === 0) {
       try {
         payments = db.prepare(`
           SELECT * FROM restaurant_order_payments
@@ -7194,6 +7216,22 @@ router.get('/bill-sessions/:id', (req, res) => {
           ORDER BY created_at DESC
         `).all(sessionId, req.restaurantId);
       } catch (e2) {}
+    }
+
+    // Si toujours pas de paiements, chercher par order_id des commandes de la session
+    if (payments.length === 0 && orders.length > 0) {
+      try {
+        const orderIds = orders.map(o => o.id);
+        const placeholders = orderIds.map(() => '?').join(',');
+        payments = db.prepare(`
+          SELECT * FROM restaurant_order_payments
+          WHERE order_id IN (${placeholders}) AND restaurant_id = ?
+          ORDER BY created_at DESC
+        `).all(...orderIds, req.restaurantId);
+        console.log(`☁️ [CloudSync] Paiements trouvés par order_ids: ${payments.length}`);
+      } catch (e3) {
+        console.error('[CloudSync] Erreur recherche paiements par order_id:', e3.message);
+      }
     }
 
     console.log(`☁️ [CloudSync] Réponse bill-session: ${ordersWithItems.length} commandes, ${ordersWithItems.reduce((sum, o) => sum + (o.items?.length || 0), 0)} items total`);
