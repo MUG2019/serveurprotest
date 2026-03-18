@@ -639,7 +639,11 @@ const BillSessionScreen = ({ route, navigation, onLogout, currentUser }) => {
           >
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Payer l'addition</Text>
-              <TouchableOpacity onPress={() => setShowPaymentModal(false)}>
+              <TouchableOpacity
+                onPress={() => setShowPaymentModal(false)}
+                style={styles.modalCloseButton}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
                 <Icon name="x" size={24} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
@@ -791,10 +795,14 @@ const BillSessionScreen = ({ route, navigation, onLogout, currentUser }) => {
         presentationStyle="pageSheet"
         onRequestClose={() => setShowPreviewModal(false)}
       >
-        <SafeAreaView style={styles.previewContainer}>
+        <SafeAreaView style={styles.previewContainer} edges={['top', 'bottom']}>
           <View style={styles.previewHeader}>
             <Text style={styles.previewTitle}>Aperçu du reçu</Text>
-            <TouchableOpacity onPress={() => setShowPreviewModal(false)}>
+            <TouchableOpacity
+              onPress={() => setShowPreviewModal(false)}
+              style={styles.modalCloseButton}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
               <Icon name="x" size={24} color={colors.textPrimary} />
             </TouchableOpacity>
           </View>
@@ -1044,10 +1052,19 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: spacing.lg,
+    paddingTop: spacing.md,
   },
   modalTitle: {
     ...typography.h4,
     color: colors.textPrimary,
+  },
+  modalCloseButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: borderRadius.round,
+    backgroundColor: colors.background,
   },
   paymentSummary: {
     backgroundColor: colors.primary,
