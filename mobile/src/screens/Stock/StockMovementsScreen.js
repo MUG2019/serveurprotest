@@ -852,13 +852,13 @@ const styles = StyleSheet.create({
   typeFilterContainer: {
     flexDirection: 'row',
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    gap: spacing.xs,
+    paddingVertical: spacing.sm,
+    gap: spacing.sm,
   },
   typeChip: {
-    paddingVertical: 4,
-    paddingHorizontal: spacing.sm,
-    borderRadius: borderRadius.sm,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: borderRadius.md,
     backgroundColor: colors.background,
     borderWidth: 1,
     borderColor: colors.border,
