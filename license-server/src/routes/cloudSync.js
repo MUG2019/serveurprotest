@@ -619,7 +619,9 @@ router.get('/stock/stats', (req, res) => {
         totalItems: totalIngredients,
         total: totalIngredients,
         lowStock,
+        lowStockCount: lowStock,
         outOfStock,
+        outOfStockCount: outOfStock,
         totalValue,
         healthy: totalIngredients - lowStock - outOfStock
       }
