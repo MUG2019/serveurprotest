@@ -7701,141 +7701,60 @@ router.get('/stock/purchases/:id', (req, res) => {
     const db = req.app.locals.db;
     const purchaseId = req.params.id;
 
-    // S'assurer que les tables existent
-    try {
-      db.exec(`
-        CREATE TABLE IF NOT EXISTS restaurant_stock_purchases (
-          id TEXT NOT NULL,
-          restaurant_id TEXT NOT NULL,
-          reference TEXT,
-          supplier TEXT,
-          supplier_id TEXT,
-          supplier_contact TEXT,
-          total_amount REAL DEFAULT 0,
-          paid_amount REAL DEFAULT 0,
-          status TEXT DEFAULT 'pending',
-          payment_method TEXT,
-          payment_date INTEGER,
-          paid_at INTEGER,
-          notes TEXT,
-          created_by TEXT,
-          created_at INTEGER DEFAULT (strftime('%s', 'now') * 1000),
-          updated_at INTEGER DEFAULT (strftime('%s', 'now') * 1000),
-          PRIMARY KEY (id, restaurant_id)
-        )
-      `);
-      db.exec(`
-        CREATE TABLE IF NOT EXISTS restaurant_stock_purchase_items (
-          id TEXT NOT NULL,
-          restaurant_id TEXT NOT NULL,
-          purchase_id TEXT NOT NULL,
-          ingredient_id TEXT,
-          ingredient_name TEXT,
-          quantity REAL NOT NULL,
-          unit TEXT,
-          unit_price REAL DEFAULT 0,
-          total_price REAL DEFAULT 0,
-          batch_number TEXT,
-          expiry_date TEXT,
-          PRIMARY KEY (id, restaurant_id)
-        )
-      `);
-    } catch (e) {
-      // Tables already exist
-    }
-
-    // Récupérer l'achat depuis la table principale
-    let purchase = null;
-    try {
-      purchase = db.prepare(`
-        SELECT
-          p.*,
-          u.name as created_by_name
-        FROM restaurant_stock_purchases p
-        LEFT JOIN restaurant_users u ON p.created_by = u.id AND p.restaurant_id = u.restaurant_id
-        WHERE p.id = ? AND p.restaurant_id = ?
-      `).get(purchaseId, req.restaurantId);
-    } catch (e) {
-      console.log('[GET /stock/purchases/:id] Error with JOIN, trying simple query:', e.message);
-      // Fallback sans JOIN
-      purchase = db.prepare(`
-        SELECT * FROM restaurant_stock_purchases WHERE id = ? AND restaurant_id = ?
-      `).get(purchaseId, req.restaurantId);
-    }
+    // Requête simple et rapide
+    let purchase = db.prepare(`
+      SELECT * FROM restaurant_stock_purchases WHERE id = ? AND restaurant_id = ?
+    `).get(purchaseId, req.restaurantId);
 
     let items = [];
 
-    // Si pas trouvé, chercher dans restaurant_stock_movements (ancienne structure)
-    if (!purchase) {
-      console.log('[GET /stock/purchases/:id] Not found in restaurant_stock_purchases, trying restaurant_stock_movements');
-      const movement = db.prepare(`
-        SELECT
-          m.*,
-          i.name as ingredient_name,
-          i.unit,
-          u.name as created_by_name
-        FROM restaurant_stock_movements m
-        LEFT JOIN restaurant_stock_ingredients i ON m.ingredient_id = i.id AND m.restaurant_id = i.restaurant_id
-        LEFT JOIN restaurant_users u ON m.created_by = u.id AND m.restaurant_id = u.restaurant_id
-        WHERE m.id = ? AND m.restaurant_id = ? AND m.type = 'in'
-      `).get(purchaseId, req.restaurantId);
-
-      if (movement) {
-        // Convertir le mouvement en format achat
-        purchase = {
-          id: movement.id,
-          restaurant_id: movement.restaurant_id,
-          reference: movement.reference || `ACH-${movement.id.substring(0, 8)}`,
-          supplier: movement.supplier || 'Non spécifié',
-          total_amount: (movement.quantity || 0) * (movement.unit_cost || 0),
-          status: 'paid',
-          created_at: movement.created_at,
-          created_by_name: movement.created_by_name,
-          notes: movement.notes
-        };
-        // L'article est le mouvement lui-même
-        items = [{
-          id: movement.id,
-          ingredient_id: movement.ingredient_id,
-          ingredient_name: movement.ingredient_name,
-          quantity: movement.quantity,
-          unit: movement.unit,
-          unit_price: movement.unit_cost,
-          total_price: (movement.quantity || 0) * (movement.unit_cost || 0)
-        }];
-      }
-    } else {
-      // Récupérer les articles de l'achat
+    if (purchase) {
+      // Récupérer les articles
       try {
         items = db.prepare(`
-          SELECT
-            pi.*,
-            i.name as ingredient_name,
-            i.unit
-          FROM restaurant_stock_purchase_items pi
-          LEFT JOIN restaurant_stock_ingredients i ON pi.ingredient_id = i.id AND pi.restaurant_id = i.restaurant_id
-          WHERE pi.purchase_id = ? AND pi.restaurant_id = ?
-        `).all(purchaseId, req.restaurantId);
+          SELECT * FROM restaurant_stock_purchase_items WHERE purchase_id = ? AND restaurant_id = ?
+        `).all(purchaseId, req.restaurantId) || [];
       } catch (e) {
-        console.log('[GET /stock/purchases/:id] Error with items JOIN, trying simple query:', e.message);
-        // Fallback sans JOIN
-        try {
-          items = db.prepare(`
-            SELECT * FROM restaurant_stock_purchase_items WHERE purchase_id = ? AND restaurant_id = ?
-          `).all(purchaseId, req.restaurantId);
-        } catch (e2) {
-          console.log('[GET /stock/purchases/:id] Items table might not exist:', e2.message);
-          items = [];
+        items = [];
+      }
+    } else {
+      // Fallback: chercher dans restaurant_stock_movements (ancienne structure)
+      try {
+        const movement = db.prepare(`
+          SELECT * FROM restaurant_stock_movements WHERE id = ? AND restaurant_id = ? AND type = 'in'
+        `).get(purchaseId, req.restaurantId);
+
+        if (movement) {
+          purchase = {
+            id: movement.id,
+            restaurant_id: movement.restaurant_id,
+            reference: movement.reference || `ACH-${movement.id.substring(0, 8)}`,
+            supplier: movement.supplier || 'Non spécifié',
+            total_amount: (movement.quantity || 0) * (movement.unit_cost || 0),
+            status: 'paid',
+            created_at: movement.created_at,
+            notes: movement.notes
+          };
+          items = [{
+            id: movement.id,
+            ingredient_id: movement.ingredient_id,
+            ingredient_name: movement.ingredient_name,
+            quantity: movement.quantity,
+            unit: movement.unit,
+            unit_price: movement.unit_cost,
+            total_price: (movement.quantity || 0) * (movement.unit_cost || 0)
+          }];
         }
+      } catch (e) {
+        console.log('[GET /stock/purchases/:id] Fallback error:', e.message);
       }
     }
 
     if (!purchase) {
-      console.log('[GET /stock/purchases/:id] Purchase not found:', purchaseId);
       return res.status(404).json({ success: false, message: 'Achat non trouvé' });
     }
 
-    // Mapper le status pour compatibilité avec l'app mobile
+    // Mapper le status
     let mappedStatus = purchase.status;
     if (purchase.status === 'completed' || purchase.status === 'validated') {
       mappedStatus = 'paid';
@@ -7846,7 +7765,7 @@ router.get('/stock/purchases/:id', (req, res) => {
       data: {
         ...purchase,
         status: mappedStatus,
-        items: items || []
+        items: items
       }
     });
   } catch (error) {
