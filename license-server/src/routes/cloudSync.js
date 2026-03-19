@@ -7699,9 +7699,49 @@ router.patch('/stock/outputs/:id/cancel', cancelStockOutput);
 router.get('/stock/purchases/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const purchase = db.prepare(`SELECT * FROM restaurant_stock_movements WHERE id = ? AND restaurant_id = ? AND type = 'in'`).get(req.params.id, req.restaurantId);
-    res.json({ success: true, data: purchase });
+    const purchaseId = req.params.id;
+
+    // Récupérer l'achat depuis la bonne table
+    const purchase = db.prepare(`
+      SELECT
+        p.*,
+        u.name as created_by_name
+      FROM restaurant_stock_purchases p
+      LEFT JOIN restaurant_users u ON p.created_by = u.id AND p.restaurant_id = u.restaurant_id
+      WHERE p.id = ? AND p.restaurant_id = ?
+    `).get(purchaseId, req.restaurantId);
+
+    if (!purchase) {
+      return res.status(404).json({ success: false, message: 'Achat non trouvé' });
+    }
+
+    // Récupérer les articles de l'achat
+    const items = db.prepare(`
+      SELECT
+        pi.*,
+        i.name as ingredient_name,
+        i.unit
+      FROM restaurant_stock_purchase_items pi
+      LEFT JOIN restaurant_stock_ingredients i ON pi.ingredient_id = i.id AND pi.restaurant_id = i.restaurant_id
+      WHERE pi.purchase_id = ? AND pi.restaurant_id = ?
+    `).all(purchaseId, req.restaurantId);
+
+    // Mapper le status pour compatibilité avec l'app mobile
+    let mappedStatus = purchase.status;
+    if (purchase.status === 'completed' || purchase.status === 'validated') {
+      mappedStatus = 'paid';
+    }
+
+    res.json({
+      success: true,
+      data: {
+        ...purchase,
+        status: mappedStatus,
+        items: items || []
+      }
+    });
   } catch (error) {
+    console.error('Erreur GET /stock/purchases/:id:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 });
@@ -7709,16 +7749,15 @@ router.get('/stock/purchases/:id', (req, res) => {
 router.put('/stock/purchases/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { quantity, unit_cost, supplier, notes } = req.body;
+    const { supplier, notes, payment_method } = req.body;
 
     db.prepare(`
-      UPDATE restaurant_stock_movements
-      SET quantity = COALESCE(?, quantity),
-          unit_cost = COALESCE(?, unit_cost),
-          supplier = COALESCE(?, supplier),
-          notes = COALESCE(?, notes)
-      WHERE id = ? AND restaurant_id = ? AND type = 'in'
-    `).run(quantity, unit_cost, supplier, notes, req.params.id, req.restaurantId);
+      UPDATE restaurant_stock_purchases
+      SET supplier = COALESCE(?, supplier),
+          notes = COALESCE(?, notes),
+          payment_method = COALESCE(?, payment_method)
+      WHERE id = ? AND restaurant_id = ?
+    `).run(supplier, notes, payment_method, req.params.id, req.restaurantId);
 
     res.json({ success: true });
   } catch (error) {
@@ -7729,14 +7768,22 @@ router.put('/stock/purchases/:id', (req, res) => {
 router.delete('/stock/purchases/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
-    db.prepare(`DELETE FROM restaurant_stock_movements WHERE id = ? AND restaurant_id = ? AND type = 'in'`).run(req.params.id, req.restaurantId);
+    const purchaseId = req.params.id;
+
+    // Supprimer d'abord les articles de l'achat
+    db.prepare(`DELETE FROM restaurant_stock_purchase_items WHERE purchase_id = ? AND restaurant_id = ?`).run(purchaseId, req.restaurantId);
+
+    // Puis supprimer l'achat
+    db.prepare(`DELETE FROM restaurant_stock_purchases WHERE id = ? AND restaurant_id = ?`).run(purchaseId, req.restaurantId);
+
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
 });
 
-router.post('/stock/purchases/:id/pay', (req, res) => {
+// Support PATCH pour le paiement (utilisé par l'app mobile)
+router.patch('/stock/purchases/:id/pay', (req, res) => {
   try {
     const db = req.app.locals.db;
     const purchaseId = req.params.id;
@@ -7788,15 +7835,40 @@ router.post('/stock/purchases/:id/pay', (req, res) => {
 
     // Marquer l'achat comme payé
     db.prepare(`
-      UPDATE restaurant_stock_purchases SET status = 'paid', paid_at = ?, paid_amount = ? WHERE id = ? AND restaurant_id = ?
-    `).run(now, paymentAmount, purchaseId, req.restaurantId);
+      UPDATE restaurant_stock_purchases SET status = 'paid', paid_at = ?, paid_amount = ?, payment_method = ? WHERE id = ? AND restaurant_id = ?
+    `).run(now, paymentAmount, req.body.payment_method || 'Espèces', purchaseId, req.restaurantId);
 
-    res.json({ success: true, balance: newBalance });
+    // Récupérer l'achat mis à jour avec ses articles
+    const updatedPurchase = db.prepare(`
+      SELECT p.*, u.name as created_by_name
+      FROM restaurant_stock_purchases p
+      LEFT JOIN restaurant_users u ON p.created_by = u.id AND p.restaurant_id = u.restaurant_id
+      WHERE p.id = ? AND p.restaurant_id = ?
+    `).get(purchaseId, req.restaurantId);
+
+    const items = db.prepare(`
+      SELECT pi.*, i.name as ingredient_name, i.unit
+      FROM restaurant_stock_purchase_items pi
+      LEFT JOIN restaurant_stock_ingredients i ON pi.ingredient_id = i.id AND pi.restaurant_id = i.restaurant_id
+      WHERE pi.purchase_id = ? AND pi.restaurant_id = ?
+    `).all(purchaseId, req.restaurantId);
+
+    res.json({
+      success: true,
+      data: {
+        ...updatedPurchase,
+        status: 'paid',
+        payment_date: now,
+        items: items || []
+      },
+      balance: newBalance
+    });
   } catch (error) {
     console.error('[Stock Purchase Pay] Error:', error.message);
     res.status(500).json({ success: false, message: error.message });
   }
 });
+
 
 // ============================================
 // ROUTES STOCK CATEGORIES MANQUANTES

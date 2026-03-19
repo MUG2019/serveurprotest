@@ -22,6 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { Icon, Button, Card, Badge, Input } from '../../components/ui';
+import DateRangePickerModal from '../../components/DateRangePickerModal';
 import { isSmallScreen } from '../../utils/responsive';
 import SocketService from '../../services/SocketService';
 import colors from '../../theme/colors';
@@ -71,8 +72,6 @@ const StockStatsScreen = ({ navigation }) => {
   // Filtres période
   const [period, setPeriod] = useState('month');
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [customStartDate, setCustomStartDate] = useState('');
-  const [customEndDate, setCustomEndDate] = useState('');
   const [appliedDateRange, setAppliedDateRange] = useState(null);
 
   // Detail modal
@@ -345,49 +344,16 @@ const StockStatsScreen = ({ navigation }) => {
     setIngredientHistory([]);
   };
 
-  const parseDate = (dateStr) => {
-    const parts = dateStr.split('/');
-    if (parts.length === 3) {
-      const day = parseInt(parts[0], 10);
-      const month = parseInt(parts[1], 10) - 1;
-      const year = parseInt(parts[2], 10);
-      return new Date(year, month, day);
-    }
-    return null;
-  };
-
-  const applyCustomDateFilter = () => {
-    const start = parseDate(customStartDate);
-    const end = parseDate(customEndDate);
-
-    if (!start || !end) {
-      Toast.show({
-        type: 'error',
-        text1: 'Format invalide',
-        text2: 'Utilisez le format JJ/MM/AAAA',
-      });
-      return;
-    }
-
-    if (start > end) {
-      Toast.show({
-        type: 'error',
-        text1: 'Erreur',
-        text2: 'La date de début doit être avant la date de fin',
-      });
-      return;
-    }
-
+  const handleDateRangeApply = (startDate, endDate) => {
+    const end = new Date(endDate);
     end.setHours(23, 59, 59, 999);
-    setAppliedDateRange({ start, end });
+    setAppliedDateRange({ start: startDate, end });
     setPeriod('custom');
     setShowDatePicker(false);
   };
 
   const clearCustomFilter = () => {
     setAppliedDateRange(null);
-    setCustomStartDate('');
-    setCustomEndDate('');
     setPeriod('month');
   };
 
@@ -1240,16 +1206,37 @@ const StockStatsScreen = ({ navigation }) => {
         </View>
       )}
 
-      {/* Search for inventory */}
+      {/* Total value + Search for inventory */}
       {activeTab === 'inventory' && (
-        <View style={styles.searchSection}>
-          <Input
-            placeholder="Rechercher un ingrédient..."
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            leftIcon="search"
-          />
-        </View>
+        <>
+          {/* Valeur totale du stock en premier */}
+          {ingredients.length > 0 && (
+            <View style={styles.inventoryTotalHeader}>
+              <View style={styles.inventoryTotalHeaderIcon}>
+                <Icon name="package" size={24} color={colors.primary} />
+              </View>
+              <View style={styles.inventoryTotalHeaderContent}>
+                <Text style={styles.inventoryTotalHeaderLabel}>Valeur totale du stock</Text>
+                <Text style={styles.inventoryTotalHeaderValue}>
+                  {formatCurrency(
+                    ingredients.reduce((sum, i) => sum + ((i.current_stock || 0) * (i.unit_price || 0)), 0)
+                  )}
+                </Text>
+                <Text style={styles.inventoryTotalHeaderCount}>
+                  {ingredients.length} ingrédient{ingredients.length > 1 ? 's' : ''} • {stats.lowStockCount} en stock bas
+                </Text>
+              </View>
+            </View>
+          )}
+          <View style={styles.searchSection}>
+            <Input
+              placeholder="Rechercher un ingrédient..."
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              leftIcon="search"
+            />
+          </View>
+        </>
       )}
 
       {/* Content */}
@@ -1418,6 +1405,24 @@ const StockStatsScreen = ({ navigation }) => {
 
       {activeTab === 'waste' && (
         <View style={styles.listContainer}>
+          {/* Total des pertes en premier */}
+          {filteredWaste.length > 0 && (
+            <View style={styles.wasteTotalHeader}>
+              <View style={styles.wasteTotalHeaderIcon}>
+                <Icon name="alertTriangle" size={24} color={colors.error} />
+              </View>
+              <View style={styles.wasteTotalHeaderContent}>
+                <Text style={styles.wasteTotalHeaderLabel}>Total des pertes</Text>
+                <Text style={styles.wasteTotalHeaderValue}>
+                  -{formatCurrency(stats.totalWaste)}
+                </Text>
+                <Text style={styles.wasteTotalHeaderCount}>
+                  {filteredWaste.length} perte{filteredWaste.length > 1 ? 's' : ''} enregistrée{filteredWaste.length > 1 ? 's' : ''}
+                </Text>
+              </View>
+            </View>
+          )}
+
           <View style={styles.listHeader}>
             <Text style={styles.listTitle}>Pertes enregistrées ({filteredWaste.length})</Text>
             <Text style={styles.listSubtitle}>{getPeriodLabel()}</Text>
@@ -1488,16 +1493,6 @@ const StockStatsScreen = ({ navigation }) => {
                 <Icon name="trash" size={48} color={colors.textMuted} />
                 <Text style={styles.emptyText}>Aucune perte pour cette période</Text>
               </View>
-            }
-            ListFooterComponent={
-              filteredWaste.length > 0 ? (
-                <View style={styles.wasteTotalFooter}>
-                  <Text style={styles.wasteTotalLabel}>Total des pertes</Text>
-                  <Text style={styles.wasteTotalValue}>
-                    -{formatCurrency(stats.totalWaste)}
-                  </Text>
-                </View>
-              ) : null
             }
           />
         </View>
@@ -1586,18 +1581,6 @@ const StockStatsScreen = ({ navigation }) => {
                 </Text>
               </View>
             }
-            ListFooterComponent={
-              ingredients.length > 0 ? (
-                <View style={styles.inventoryFooter}>
-                  <Text style={styles.inventoryFooterTitle}>Valeur totale du stock</Text>
-                  <Text style={styles.inventoryFooterValue}>
-                    {formatCurrency(
-                      ingredients.reduce((sum, i) => sum + ((i.current_stock || 0) * (i.unit_price || 0)), 0)
-                    )}
-                  </Text>
-                </View>
-              ) : null
-            }
           />
         </View>
       )}
@@ -1606,57 +1589,14 @@ const StockStatsScreen = ({ navigation }) => {
       {renderDetailModal()}
 
       {/* Date Picker Modal */}
-      <Modal
+      <DateRangePickerModal
         visible={showDatePicker}
-        animationType="fade"
-        transparent
-        statusBarTranslucent={true}
-        onRequestClose={() => setShowDatePicker(false)}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.modalOverlay}
-        >
-          <View style={styles.modalContent}>
-            <View style={styles.modalTitleRow}>
-              <Icon name="calendar" size={20} color={colors.primary} />
-              <Text style={styles.modalTitle}>Période personnalisée</Text>
-            </View>
-
-            <Input
-              label="Date de début (JJ/MM/AAAA)"
-              value={customStartDate}
-              onChangeText={setCustomStartDate}
-              placeholder="01/01/2024"
-              keyboardType="numeric"
-              maxLength={10}
-            />
-
-            <Input
-              label="Date de fin (JJ/MM/AAAA)"
-              value={customEndDate}
-              onChangeText={setCustomEndDate}
-              placeholder="31/12/2024"
-              keyboardType="numeric"
-              maxLength={10}
-            />
-
-            <View style={styles.modalButtons}>
-              <Button
-                title="Annuler"
-                variant="outline"
-                onPress={() => setShowDatePicker(false)}
-                style={styles.modalButton}
-              />
-              <Button
-                title="Appliquer"
-                onPress={applyCustomDateFilter}
-                style={styles.modalButton}
-              />
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+        onClose={() => setShowDatePicker(false)}
+        onApply={handleDateRangeApply}
+        initialStartDate={appliedDateRange?.start || new Date()}
+        initialEndDate={appliedDateRange?.end || new Date()}
+        title="Période personnalisée"
+      />
     </SafeAreaView>
   );
 };
@@ -2161,6 +2101,45 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontWeight: 'bold',
   },
+  // Total header pour inventaire (avant la liste)
+  inventoryTotalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primaryBg,
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.md,
+    padding: spacing.md,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.primary + '30',
+  },
+  inventoryTotalHeaderIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.primary + '20',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: spacing.md,
+  },
+  inventoryTotalHeaderContent: {
+    flex: 1,
+  },
+  inventoryTotalHeaderLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginBottom: 2,
+  },
+  inventoryTotalHeaderValue: {
+    ...typography.h3,
+    color: colors.primary,
+    fontWeight: '700',
+  },
+  inventoryTotalHeaderCount: {
+    ...typography.small,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
   emptyState: {
     alignItems: 'center',
     paddingVertical: spacing.xxxl,
@@ -2531,6 +2510,45 @@ const styles = StyleSheet.create({
     ...typography.h4,
     color: colors.error,
     fontWeight: 'bold',
+  },
+  // Total header pour pertes (avant la liste)
+  wasteTotalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.errorBg,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.md,
+    padding: spacing.md,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.error + '30',
+  },
+  wasteTotalHeaderIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.error + '20',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: spacing.md,
+  },
+  wasteTotalHeaderContent: {
+    flex: 1,
+  },
+  wasteTotalHeaderLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginBottom: 2,
+  },
+  wasteTotalHeaderValue: {
+    ...typography.h3,
+    color: colors.error,
+    fontWeight: '700',
+  },
+  wasteTotalHeaderCount: {
+    ...typography.small,
+    color: colors.textSecondary,
+    marginTop: 2,
   },
 });
 

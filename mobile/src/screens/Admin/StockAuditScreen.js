@@ -502,6 +502,28 @@ const StockAuditScreen = ({ navigation, onLogout, currentUser }) => {
         ))}
       </ScrollView>
 
+      {/* Total des pertes - affiché uniquement quand le filtre Pertes est actif */}
+      {filter === 'waste' && (
+        <View style={styles.wasteSummaryContainer}>
+          <Card style={styles.wasteSummaryCard}>
+            <View style={styles.wasteSummaryIcon}>
+              <Icon name="alert-triangle" size={24} color={colors.error} />
+            </View>
+            <View style={styles.wasteSummaryContent}>
+              <Text style={styles.wasteSummaryLabel}>Total des pertes</Text>
+              <Text style={styles.wasteSummaryValue}>
+                {Math.abs(
+                  getFilteredLogs().reduce((sum, log) => sum + (log.value_change || 0), 0)
+                ).toLocaleString()} {currency}
+              </Text>
+              <Text style={styles.wasteSummaryCount}>
+                {getFilteredLogs().length} perte{getFilteredLogs().length > 1 ? 's' : ''} enregistrée{getFilteredLogs().length > 1 ? 's' : ''}
+              </Text>
+            </View>
+          </Card>
+        </View>
+      )}
+
       {/* Liste des logs */}
       <FlatList
         data={getFilteredLogs()}
@@ -881,6 +903,45 @@ const styles = StyleSheet.create({
   filterTextActive: {
     color: colors.surface,
     fontWeight: '600',
+  },
+  wasteSummaryContainer: {
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
+  },
+  wasteSummaryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: spacing.md,
+    backgroundColor: colors.error + '10',
+    borderWidth: 1,
+    borderColor: colors.error + '30',
+  },
+  wasteSummaryIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.error + '20',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: spacing.md,
+  },
+  wasteSummaryContent: {
+    flex: 1,
+  },
+  wasteSummaryLabel: {
+    ...typography.caption,
+    color: colors.textLight,
+    marginBottom: 2,
+  },
+  wasteSummaryValue: {
+    ...typography.h2,
+    color: colors.error,
+    fontWeight: '700',
+  },
+  wasteSummaryCount: {
+    ...typography.small,
+    color: colors.textLight,
+    marginTop: 2,
   },
   listContent: {
     padding: spacing.md,
