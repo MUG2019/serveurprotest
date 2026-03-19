@@ -113,7 +113,10 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
       const statsData = await statsRes.json();
 
       if (wasteData.success) setWasteList(wasteData.data || []);
-      if (ingredientsData.success) setIngredients(ingredientsData.data || []);
+      if (ingredientsData.success) {
+        console.log('[StockWaste] Ingredients loaded:', ingredientsData.data?.length || 0);
+        setIngredients(ingredientsData.data || []);
+      }
       if (statsData.success) setStats(statsData.data);
     } catch (error) {
       console.error('Erreur chargement:', error);
@@ -433,8 +436,11 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Enregistrer une perte</Text>
-              <TouchableOpacity onPress={() => setModalVisible(false)}>
-                <Icon name="x" size={24} color={colors.text} />
+              <TouchableOpacity
+                onPress={() => setModalVisible(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Icon name="close" size={24} color={colors.text} />
               </TouchableOpacity>
             </View>
 
@@ -541,21 +547,25 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
         visible={ingredientPickerVisible}
         animationType="slide"
         transparent={true}
-        statusBarTranslucent={true}
-        onRequestClose={() => {
-          setIngredientPickerVisible(false);
-          setIngredientSearchQuery('');
-        }}
+        onRequestClose={() => setIngredientPickerVisible(false)}
       >
-        <View style={styles.pickerModalOverlay}>
-          <View style={styles.pickerModalContent}>
+        <TouchableOpacity
+          style={styles.pickerModalOverlay}
+          activeOpacity={1}
+          onPress={() => setIngredientPickerVisible(false)}
+        >
+          <TouchableOpacity
+            style={styles.pickerModalContent}
+            activeOpacity={1}
+            onPress={() => {}}
+          >
             <View style={styles.pickerModalHeader}>
               <Text style={styles.pickerModalTitle}>Selectionner un ingredient</Text>
-              <TouchableOpacity onPress={() => {
-                setIngredientPickerVisible(false);
-                setIngredientSearchQuery('');
-              }}>
-                <Icon name="x" size={24} color={colors.text} />
+              <TouchableOpacity
+                onPress={() => setIngredientPickerVisible(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Icon name="close" size={24} color={colors.text} />
               </TouchableOpacity>
             </View>
 
@@ -566,24 +576,18 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
                 style={styles.pickerSearchInput}
                 value={ingredientSearchQuery}
                 onChangeText={setIngredientSearchQuery}
-                placeholder="Rechercher un ingredient..."
+                placeholder="Rechercher..."
                 placeholderTextColor={colors.textLight}
-                autoFocus={true}
               />
-              {ingredientSearchQuery.length > 0 && (
-                <TouchableOpacity onPress={() => setIngredientSearchQuery('')}>
-                  <Icon name="x" size={18} color={colors.textLight} />
-                </TouchableOpacity>
-              )}
             </View>
 
             <FlatList
-              data={ingredients.filter(ing => {
-                const matchesSearch = !ingredientSearchQuery.trim() ||
-                  ing.name?.toLowerCase().includes(ingredientSearchQuery.toLowerCase());
-                return matchesSearch;
-              })}
+              data={ingredients.filter(ing =>
+                !ingredientSearchQuery.trim() ||
+                ing.name?.toLowerCase().includes(ingredientSearchQuery.toLowerCase())
+              )}
               keyExtractor={(item) => item.id}
+              style={{ maxHeight: 400 }}
               renderItem={({ item }) => (
                 <TouchableOpacity
                   style={[
@@ -591,7 +595,7 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
                     formData.ingredient_id === item.id && styles.pickerItemSelected
                   ]}
                   onPress={() => {
-                    setFormData({ ...formData, ingredient_id: item.id });
+                    setFormData(prev => ({ ...prev, ingredient_id: item.id }));
                     setIngredientPickerVisible(false);
                     setIngredientSearchQuery('');
                   }}
@@ -604,7 +608,7 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
                       {item.name}
                     </Text>
                     <Text style={styles.pickerItemSubtext}>
-                      Stock: {item.current_stock || item.quantity || 0} {item.unit}
+                      Stock: {item.current_stock || 0} {item.unit}
                     </Text>
                   </View>
                   {formData.ingredient_id === item.id && (
@@ -615,15 +619,14 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
               ListEmptyComponent={
                 <View style={styles.emptyPickerContainer}>
                   <Icon name="package" size={40} color={colors.textLight} />
-                  <Text style={styles.emptyPickerText}>Aucun ingredient trouve</Text>
-                  <Text style={styles.emptyPickerSubtext}>
-                    {ingredientSearchQuery ? 'Modifiez votre recherche' : 'Aucun ingredient disponible'}
+                  <Text style={styles.emptyPickerText}>
+                    {ingredients.length === 0 ? 'Chargement...' : 'Aucun ingredient trouve'}
                   </Text>
                 </View>
               }
             />
-          </View>
-        </View>
+          </TouchableOpacity>
+        </TouchableOpacity>
       </Modal>
     </SafeAreaView>
   );
