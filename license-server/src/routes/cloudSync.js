@@ -2858,11 +2858,24 @@ router.post('/stock/waste', (req, res) => {
 
     console.log('[CloudSync] POST /stock/waste:', { ingredient_id, quantity, reason, batch_number });
 
-    // Récupérer le coût unitaire de l'ingrédient
+    // S'assurer que les colonnes nécessaires existent
+    try {
+      db.exec(`ALTER TABLE restaurant_stock_movements ADD COLUMN status TEXT DEFAULT 'approved'`);
+    } catch (e) { /* La colonne existe déjà */ }
+    try {
+      db.exec(`ALTER TABLE restaurant_stock_movements ADD COLUMN quantity_before REAL DEFAULT 0`);
+    } catch (e) { /* La colonne existe déjà */ }
+    try {
+      db.exec(`ALTER TABLE restaurant_stock_movements ADD COLUMN quantity_after REAL DEFAULT 0`);
+    } catch (e) { /* La colonne existe déjà */ }
+
+    // Récupérer le coût unitaire et le stock actuel de l'ingrédient
     let costPerUnit = 0;
+    let currentStock = 0;
     if (ingredient_id) {
-      const ingredient = db.prepare(`SELECT cost_per_unit FROM restaurant_ingredients WHERE id = ? AND restaurant_id = ?`).get(ingredient_id, req.restaurantId);
+      const ingredient = db.prepare(`SELECT cost_per_unit, current_stock FROM restaurant_ingredients WHERE id = ? AND restaurant_id = ?`).get(ingredient_id, req.restaurantId);
       costPerUnit = ingredient?.cost_per_unit || 0;
+      currentStock = ingredient?.current_stock || 0;
     }
 
     // Construire les notes avec le batch_number si présent
@@ -2871,18 +2884,22 @@ router.post('/stock/waste', (req, res) => {
       fullNotes = `[Lot: ${batch_number}] ${fullNotes}`.trim();
     }
 
+    const quantityAfter = Math.max(0, currentStock - quantity);
+
     // La raison va dans reference, les notes dans notes
     // Status = 'approved' directement (pas besoin d'approbation)
     db.prepare(`
-      INSERT INTO restaurant_stock_movements (id, restaurant_id, ingredient_id, type, quantity, cost_per_unit, total_cost, reference, notes, status, created_at, created_by)
-      VALUES (?, ?, ?, 'waste', ?, ?, ?, ?, ?, 'approved', ?, ?)
+      INSERT INTO restaurant_stock_movements (id, restaurant_id, ingredient_id, type, quantity, quantity_before, quantity_after, cost_per_unit, total_cost, reference, notes, status, created_at, created_by)
+      VALUES (?, ?, ?, 'waste', ?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?)
     `).run(
       id,
       req.restaurantId,
       ingredient_id,
-      quantity,
+      -Math.abs(quantity),
+      currentStock,
+      quantityAfter,
       costPerUnit,
-      quantity * costPerUnit,
+      Math.abs(quantity) * costPerUnit,
       reason || '',
       fullNotes,
       Date.now(),
