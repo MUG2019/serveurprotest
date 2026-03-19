@@ -873,15 +873,28 @@ router.post('/stock/ingredients', (req, res) => {
   try {
     const db = req.app.locals.db;
     const id = req.body.id || uuidv4();
-    const { name, unit, current_stock, min_stock_level, cost_per_unit, unit_price, supplier } = req.body;
+    const { name, unit, current_stock, min_stock_level, cost_per_unit, unit_price, supplier, category_id, category } = req.body;
 
     // Accepter cost_per_unit OU unit_price (le mobile envoie unit_price)
     const price = cost_per_unit || unit_price || 0;
 
+    // Ajouter la colonne category_id si elle n'existe pas
+    try { db.exec(`ALTER TABLE restaurant_ingredients ADD COLUMN category_id TEXT`); } catch (e) {}
+    try { db.exec(`ALTER TABLE restaurant_ingredients ADD COLUMN category TEXT`); } catch (e) {}
+
+    // Récupérer le nom de la catégorie si category_id est fourni
+    let categoryName = category || '';
+    if (category_id && !categoryName) {
+      try {
+        const cat = db.prepare(`SELECT name FROM restaurant_stock_categories WHERE id = ? AND restaurant_id = ?`).get(category_id, req.restaurantId);
+        categoryName = cat?.name || '';
+      } catch (e) {}
+    }
+
     db.prepare(`
-      INSERT INTO restaurant_ingredients (id, restaurant_id, name, unit, current_stock, min_stock_level, cost_per_unit, supplier, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, req.restaurantId, name, unit || 'unité', current_stock || 0, min_stock_level || 0, price, supplier || '', Date.now());
+      INSERT INTO restaurant_ingredients (id, restaurant_id, name, unit, current_stock, min_stock_level, cost_per_unit, supplier, category_id, category, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, req.restaurantId, name, unit || 'unité', current_stock || 0, min_stock_level || 0, price, supplier || '', category_id || null, categoryName, Date.now());
 
     // Émettre les événements socket pour mise à jour en temps réel
     const cloudSocketService = req.app.get('cloudSocketService');
@@ -892,7 +905,7 @@ router.post('/stock/ingredients', (req, res) => {
       console.log(`[Stock Ingredient] Socket emitted to ${roomName}`);
     }
 
-    res.status(201).json({ success: true, id, data: { id } });
+    res.status(201).json({ success: true, id, data: { id, category_id, category: categoryName } });
   } catch (error) {
     console.error('[CloudSync] Erreur POST stock/ingredients:', error.message);
     res.status(500).json({ success: false, message: error.message });
@@ -904,10 +917,23 @@ router.put('/stock/ingredients/:ingredientId', (req, res) => {
   try {
     const db = req.app.locals.db;
     const { ingredientId } = req.params;
-    const { name, unit, current_stock, min_stock_level, cost_per_unit, unit_price, supplier, is_active } = req.body;
+    const { name, unit, current_stock, min_stock_level, cost_per_unit, unit_price, supplier, is_active, category_id, category } = req.body;
 
     // Accepter cost_per_unit OU unit_price (le mobile envoie unit_price)
     const price = cost_per_unit !== undefined ? cost_per_unit : unit_price;
+
+    // Ajouter la colonne category_id si elle n'existe pas
+    try { db.exec(`ALTER TABLE restaurant_ingredients ADD COLUMN category_id TEXT`); } catch (e) {}
+    try { db.exec(`ALTER TABLE restaurant_ingredients ADD COLUMN category TEXT`); } catch (e) {}
+
+    // Récupérer le nom de la catégorie si category_id est fourni
+    let categoryName = category;
+    if (category_id && !categoryName) {
+      try {
+        const cat = db.prepare(`SELECT name FROM restaurant_stock_categories WHERE id = ? AND restaurant_id = ?`).get(category_id, req.restaurantId);
+        categoryName = cat?.name || null;
+      } catch (e) {}
+    }
 
     db.prepare(`
       UPDATE restaurant_ingredients
@@ -918,9 +944,11 @@ router.put('/stock/ingredients/:ingredientId', (req, res) => {
           cost_per_unit = COALESCE(?, cost_per_unit),
           supplier = COALESCE(?, supplier),
           is_active = COALESCE(?, is_active),
+          category_id = COALESCE(?, category_id),
+          category = COALESCE(?, category),
           updated_at = ?
       WHERE id = ? AND restaurant_id = ?
-    `).run(name, unit, current_stock, min_stock_level, price, supplier, is_active, Date.now(), ingredientId, req.restaurantId);
+    `).run(name, unit, current_stock, min_stock_level, price, supplier, is_active, category_id, categoryName, Date.now(), ingredientId, req.restaurantId);
 
     // Émettre les événements socket pour mise à jour en temps réel
     const cloudSocketService = req.app.get('cloudSocketService');
@@ -4557,19 +4585,43 @@ router.post('/stock/notifications/check', (req, res) => {
 router.get('/stock/categories', (req, res) => {
   try {
     const db = req.app.locals.db;
-    let categories = [];
-    try {
-      categories = db.prepare(`SELECT * FROM restaurant_stock_categories WHERE restaurant_id = ?`).all(req.restaurantId);
-    } catch (e) {
-      // Table n'existe pas, retourner des catégories par défaut
-      categories = [
-        { id: 'food', name: 'Alimentation' },
-        { id: 'drinks', name: 'Boissons' },
-        { id: 'supplies', name: 'Fournitures' }
+
+    // Créer la table si elle n'existe pas
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS restaurant_stock_categories (
+        id TEXT NOT NULL,
+        restaurant_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        icon TEXT DEFAULT '',
+        created_at INTEGER DEFAULT (strftime('%s', 'now') * 1000),
+        PRIMARY KEY (id, restaurant_id)
+      )
+    `);
+
+    let categories = db.prepare(`SELECT * FROM restaurant_stock_categories WHERE restaurant_id = ? ORDER BY name`).all(req.restaurantId);
+
+    // Si aucune catégorie, créer les catégories par défaut
+    if (!categories || categories.length === 0) {
+      const defaultCategories = [
+        { id: uuidv4(), name: 'Alimentation', icon: 'utensils' },
+        { id: uuidv4(), name: 'Boissons', icon: 'coffee' },
+        { id: uuidv4(), name: 'Fournitures', icon: 'box' },
+        { id: uuidv4(), name: 'Épices & Condiments', icon: 'flame' },
+        { id: uuidv4(), name: 'Produits frais', icon: 'leaf' }
       ];
+
+      const stmt = db.prepare(`INSERT INTO restaurant_stock_categories (id, restaurant_id, name, icon, created_at) VALUES (?, ?, ?, ?, ?)`);
+      const now = Date.now();
+      for (const cat of defaultCategories) {
+        stmt.run(cat.id, req.restaurantId, cat.name, cat.icon, now);
+      }
+
+      categories = db.prepare(`SELECT * FROM restaurant_stock_categories WHERE restaurant_id = ? ORDER BY name`).all(req.restaurantId);
     }
+
     res.json({ success: true, data: categories });
   } catch (error) {
+    console.error('[GET /stock/categories] Error:', error.message);
     res.status(500).json({ success: false, message: error.message });
   }
 });
@@ -4579,11 +4631,30 @@ router.post('/stock/categories', (req, res) => {
     const db = req.app.locals.db;
     const id = uuidv4();
     const { name, icon } = req.body;
-    try {
-      db.prepare(`INSERT INTO restaurant_stock_categories (id, restaurant_id, name, icon, created_at) VALUES (?, ?, ?, ?, ?)`).run(id, req.restaurantId, name, icon || '', Date.now());
-    } catch (e) {}
-    res.status(201).json({ success: true, id });
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({ success: false, message: 'Le nom est requis' });
+    }
+
+    // Créer la table si elle n'existe pas
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS restaurant_stock_categories (
+        id TEXT NOT NULL,
+        restaurant_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        icon TEXT DEFAULT '',
+        created_at INTEGER DEFAULT (strftime('%s', 'now') * 1000),
+        PRIMARY KEY (id, restaurant_id)
+      )
+    `);
+
+    db.prepare(`INSERT INTO restaurant_stock_categories (id, restaurant_id, name, icon, created_at) VALUES (?, ?, ?, ?, ?)`).run(id, req.restaurantId, name.trim(), icon || '', Date.now());
+
+    const category = db.prepare(`SELECT * FROM restaurant_stock_categories WHERE id = ? AND restaurant_id = ?`).get(id, req.restaurantId);
+
+    res.status(201).json({ success: true, data: category, id });
   } catch (error) {
+    console.error('[POST /stock/categories] Error:', error.message);
     res.status(500).json({ success: false, message: error.message });
   }
 });
