@@ -451,10 +451,14 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
               contentContainerStyle={styles.modalBodyContent}
             >
               <View style={styles.formGroup}>
-                <Text style={styles.label}>Ingredient *</Text>
+                <Text style={styles.label}>Ingredient * ({ingredients.length} disponibles)</Text>
                 <TouchableOpacity
                   style={styles.selectButton}
-                  onPress={() => setIngredientPickerVisible(true)}
+                  onPress={() => {
+                    console.log('[StockWaste] Opening picker, ingredients:', ingredients.length);
+                    setIngredientPickerVisible(true);
+                  }}
+                  activeOpacity={0.7}
                 >
                   <Text style={[
                     styles.selectButtonText,
@@ -462,7 +466,7 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
                   ]}>
                     {formData.ingredient_id
                       ? ingredients.find(i => i.id === formData.ingredient_id)?.name || 'Selectionner...'
-                      : 'Selectionner un ingredient...'}
+                      : 'Cliquez pour selectionner...'}
                   </Text>
                   <Icon name="chevronDown" size={20} color={colors.textLight} />
                 </TouchableOpacity>
@@ -543,16 +547,18 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
       </Modal>
 
       {/* Modal de sélection d'ingrédient */}
+      {ingredientPickerVisible && console.log('[StockWaste] Picker visible, rendering modal')}
       <Modal
         visible={ingredientPickerVisible}
-        animationType="slide"
+        animationType="fade"
         transparent={true}
         onRequestClose={() => setIngredientPickerVisible(false)}
+        onShow={() => console.log('[StockWaste] Modal onShow called')}
       >
-        <View style={styles.pickerModalOverlay}>
-          <View style={styles.pickerModalContent}>
+        <View style={[styles.pickerModalOverlay, { backgroundColor: 'rgba(0,0,0,0.5)' }]}>
+          <View style={[styles.pickerModalContent, { backgroundColor: '#FFFFFF' }]}>
             <View style={styles.pickerModalHeader}>
-              <Text style={styles.pickerModalTitle}>Selectionner un ingredient ({ingredients.length})</Text>
+              <Text style={[styles.pickerModalTitle, { color: '#000000' }]}>Selectionner ({ingredients.length})</Text>
               <TouchableOpacity
                 onPress={() => {
                   setIngredientPickerVisible(false);
@@ -578,12 +584,14 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
             </View>
 
             <FlatList
-              data={ingredients.filter(ing =>
-                !ingredientSearchQuery.trim() ||
-                ing.name?.toLowerCase().includes(ingredientSearchQuery.toLowerCase())
-              )}
+              data={ingredients}
               keyExtractor={(item) => item.id}
               contentContainerStyle={{ paddingBottom: 20 }}
+              ListHeaderComponent={() => (
+                <Text style={{ padding: 10, color: '#666' }}>
+                  {ingredients.length} ingredient(s) disponible(s)
+                </Text>
+              )}
               renderItem={({ item }) => (
                 <TouchableOpacity
                   style={[
