@@ -14,6 +14,7 @@ export { default as StockEntryScreen } from './StockEntryScreen';
 export { default as StockOutputsScreen } from './StockOutputsScreen';
 export { default as StockOutputScreen } from './StockOutputScreen';
 export { default as StockOutputDetailScreen } from './StockOutputDetailScreen';
+export { default as StockWasteScreen } from './StockWasteScreen';
 export { default as LowStockScreen } from './LowStockScreen';
 export { default as StockMovementsScreen } from './StockMovementsScreen';
 export { default as ExpiringBatchesScreen } from './ExpiringBatchesScreen';

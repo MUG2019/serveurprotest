@@ -75,6 +75,7 @@ import {
   StockOutputsScreen,
   StockOutputScreen,
   StockOutputDetailScreen,
+  StockWasteScreen,
   LowStockScreen,
   StockMovementsScreen,
   ExpiringBatchesScreen,
@@ -354,6 +355,10 @@ const StockManagerNavigator = ({ onLogout, currentUser }) => (
       {(props) => <StockOutputDetailScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
     </Stack.Screen>
 
+    {/* Pertes */}
+    <Stack.Screen name="StockWaste">
+      {(props) => <StockWasteScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
+    </Stack.Screen>
 
     {/* Stock bas / Réapprovisionnement */}
     <Stack.Screen name="LowStock">

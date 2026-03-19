@@ -315,6 +315,17 @@ const StockDashboardScreen = ({ navigation, onLogout, currentUser }) => {
 
             <TouchableOpacity
               style={styles.menuItem}
+              onPress={() => navigation.navigate('StockWaste')}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.menuIconContainer, { backgroundColor: '#FFEBEE' }]}>
+                <Icon name="trash" size={22} color="#E53935" />
+              </View>
+              <Text style={styles.menuText}>Pertes</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.menuItem}
               onPress={() => navigation.navigate('ExpiringBatches')}
               activeOpacity={0.7}
             >
