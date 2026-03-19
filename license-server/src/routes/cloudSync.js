@@ -7865,6 +7865,11 @@ router.patch('/stock/purchases/:id/pay', (req, res) => {
       console.log('[Stock Purchase Pay] Cash movement error (continuing):', e.message);
     }
 
+    // Ajouter les colonnes manquantes si nécessaire
+    try { db.exec(`ALTER TABLE restaurant_stock_purchases ADD COLUMN paid_at INTEGER`); } catch (e) {}
+    try { db.exec(`ALTER TABLE restaurant_stock_purchases ADD COLUMN paid_amount REAL`); } catch (e) {}
+    try { db.exec(`ALTER TABLE restaurant_stock_purchases ADD COLUMN payment_method TEXT`); } catch (e) {}
+
     // Marquer l'achat comme payé (mode de paiement optionnel)
     db.prepare(`
       UPDATE restaurant_stock_purchases SET status = 'paid', paid_at = ?, paid_amount = ?, payment_method = ? WHERE id = ? AND restaurant_id = ?
