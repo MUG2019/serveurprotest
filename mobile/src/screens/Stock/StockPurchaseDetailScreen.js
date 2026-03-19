@@ -41,20 +41,24 @@ const StockPurchaseDetailScreen = ({ navigation, route }) => {
 
   const loadPurchase = async () => {
     try {
+      console.log('[PurchaseDetail] Loading purchase:', purchaseId);
       const response = await fetchFromServer(`/api/stock/purchases/${purchaseId}`);
+      console.log('[PurchaseDetail] Response status:', response.status);
+
       const data = await response.json();
+      console.log('[PurchaseDetail] Response data:', JSON.stringify(data).substring(0, 200));
 
       if (data.success) {
         setPurchase(data.data);
       } else {
-        throw new Error(data.error);
+        throw new Error(data.message || data.error || 'Erreur inconnue');
       }
     } catch (error) {
-      console.error('Erreur chargement:', error);
+      console.error('[PurchaseDetail] Erreur chargement:', error.message || error);
       Toast.show({
         type: 'error',
         text1: 'Erreur',
-        text2: 'Impossible de charger les details',
+        text2: error.message || 'Impossible de charger les details',
       });
       navigation.goBack();
     } finally {
