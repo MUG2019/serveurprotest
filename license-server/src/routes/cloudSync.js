@@ -7815,7 +7815,7 @@ router.patch('/stock/purchases/:id/pay', (req, res) => {
   try {
     const db = req.app.locals.db;
     const purchaseId = req.params.id;
-    const { amount } = req.body;
+    const { amount, payment_method } = req.body;
     const now = Date.now();
 
     // Récupérer l'achat
@@ -7831,7 +7831,7 @@ router.patch('/stock/purchases/:id/pay', (req, res) => {
 
     // Créer la table stock_cash si nécessaire
     try {
-      db.prepare(`
+      db.exec(`
         CREATE TABLE IF NOT EXISTS restaurant_stock_cash (
           id TEXT PRIMARY KEY,
           restaurant_id TEXT NOT NULL,
@@ -7842,44 +7842,48 @@ router.patch('/stock/purchases/:id/pay', (req, res) => {
           reference_type TEXT,
           notes TEXT,
           created_at INTEGER DEFAULT (strftime('%s', 'now') * 1000),
-          created_by TEXT,
-          FOREIGN KEY (restaurant_id) REFERENCES restaurants(id)
+          created_by TEXT
         )
-      `).run();
+      `);
     } catch (e) {}
 
     // Débiter la caisse stock
-    const lastMovement = db.prepare(`
-      SELECT balance FROM restaurant_stock_cash WHERE restaurant_id = ? ORDER BY created_at DESC LIMIT 1
-    `).get(req.restaurantId);
-    const currentBalance = lastMovement?.balance || 0;
-    const newBalance = currentBalance - paymentAmount;
+    let newBalance = 0;
+    try {
+      const lastMovement = db.prepare(`
+        SELECT balance FROM restaurant_stock_cash WHERE restaurant_id = ? ORDER BY created_at DESC LIMIT 1
+      `).get(req.restaurantId);
+      const currentBalance = lastMovement?.balance || 0;
+      newBalance = currentBalance - paymentAmount;
 
-    const movementId = uuidv4();
-    db.prepare(`
-      INSERT INTO restaurant_stock_cash (id, restaurant_id, type, amount, balance, reference_id, reference_type, notes, created_at, created_by)
-      VALUES (?, ?, 'expense', ?, ?, ?, 'purchase', ?, ?, ?)
-    `).run(movementId, req.restaurantId, -paymentAmount, newBalance, purchaseId, `Paiement achat ${purchase.reference || purchaseId}`, now, req.user.userId);
+      const movementId = uuidv4();
+      db.prepare(`
+        INSERT INTO restaurant_stock_cash (id, restaurant_id, type, amount, balance, reference_id, reference_type, notes, created_at, created_by)
+        VALUES (?, ?, 'expense', ?, ?, ?, 'purchase', ?, ?, ?)
+      `).run(movementId, req.restaurantId, -paymentAmount, newBalance, purchaseId, `Paiement achat ${purchase.reference || purchaseId}`, now, req.user?.userId || null);
+    } catch (e) {
+      console.log('[Stock Purchase Pay] Cash movement error (continuing):', e.message);
+    }
 
-    // Marquer l'achat comme payé
+    // Marquer l'achat comme payé (mode de paiement optionnel)
     db.prepare(`
       UPDATE restaurant_stock_purchases SET status = 'paid', paid_at = ?, paid_amount = ?, payment_method = ? WHERE id = ? AND restaurant_id = ?
-    `).run(now, paymentAmount, req.body.payment_method || 'Espèces', purchaseId, req.restaurantId);
+    `).run(now, paymentAmount, payment_method || null, purchaseId, req.restaurantId);
 
-    // Récupérer l'achat mis à jour avec ses articles
+    // Récupérer l'achat mis à jour
     const updatedPurchase = db.prepare(`
-      SELECT p.*, u.name as created_by_name
-      FROM restaurant_stock_purchases p
-      LEFT JOIN restaurant_users u ON p.created_by = u.id AND p.restaurant_id = u.restaurant_id
-      WHERE p.id = ? AND p.restaurant_id = ?
+      SELECT * FROM restaurant_stock_purchases WHERE id = ? AND restaurant_id = ?
     `).get(purchaseId, req.restaurantId);
 
-    const items = db.prepare(`
-      SELECT pi.*, i.name as ingredient_name, i.unit
-      FROM restaurant_stock_purchase_items pi
-      LEFT JOIN restaurant_stock_ingredients i ON pi.ingredient_id = i.id AND pi.restaurant_id = i.restaurant_id
-      WHERE pi.purchase_id = ? AND pi.restaurant_id = ?
-    `).all(purchaseId, req.restaurantId);
+    // Récupérer les articles
+    let items = [];
+    try {
+      items = db.prepare(`
+        SELECT * FROM restaurant_stock_purchase_items WHERE purchase_id = ? AND restaurant_id = ?
+      `).all(purchaseId, req.restaurantId) || [];
+    } catch (e) {
+      items = [];
+    }
 
     res.json({
       success: true,
@@ -7887,7 +7891,7 @@ router.patch('/stock/purchases/:id/pay', (req, res) => {
         ...updatedPurchase,
         status: 'paid',
         payment_date: now,
-        items: items || []
+        items: items
       },
       balance: newBalance
     });

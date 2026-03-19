@@ -101,20 +101,13 @@ const StockPurchaseDetailScreen = ({ navigation, route }) => {
   };
 
   const confirmPayment = async () => {
-    if (!paymentMethod.trim()) {
-      Toast.show({
-        type: 'error',
-        text1: 'Erreur',
-        text2: 'Veuillez indiquer le mode de paiement',
-      });
-      return;
-    }
-
     setPaying(true);
     try {
       const response = await fetchFromServer(`/api/stock/purchases/${purchaseId}/pay`, {
         method: 'PATCH',
-        body: JSON.stringify({ payment_method: paymentMethod.trim() }),
+        body: JSON.stringify({
+          payment_method: paymentMethod.trim() || null
+        }),
       });
 
       const data = await response.json();
@@ -129,7 +122,7 @@ const StockPurchaseDetailScreen = ({ navigation, route }) => {
         setShowPaymentModal(false);
         setPaymentMethod('');
       } else {
-        throw new Error(data.error);
+        throw new Error(data.message || data.error || 'Erreur inconnue');
       }
     } catch (error) {
       console.error('Erreur paiement:', error);
@@ -397,7 +390,7 @@ const StockPurchaseDetailScreen = ({ navigation, route }) => {
               </View>
 
               <Input
-                label="Mode de paiement"
+                label="Mode de paiement (optionnel)"
                 value={paymentMethod}
                 onChangeText={setPaymentMethod}
                 placeholder="Ex: Especes, Virement, Orange Money..."
