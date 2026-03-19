@@ -55,6 +55,7 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
   const [saving, setSaving] = useState(false);
   const [prefillApplied, setPrefillApplied] = useState(false);
   const [ingredientPickerVisible, setIngredientPickerVisible] = useState(false);
+  const [ingredientSearchQuery, setIngredientSearchQuery] = useState('');
 
   // Gérer le prefill depuis la page des expirations
   useEffect(() => {
@@ -333,8 +334,10 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
           <TouchableOpacity
             style={styles.backButton}
             onPress={() => navigation.goBack()}
+            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+            activeOpacity={0.6}
           >
-            <Icon name="arrow-left" size={20} color={colors.text} />
+            <Icon name="arrowLeft" size={24} color={colors.text} />
           </TouchableOpacity>
           <View>
             <Text style={styles.title}>Pertes de Stock</Text>
@@ -539,18 +542,47 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
         animationType="slide"
         transparent={true}
         statusBarTranslucent={true}
-        onRequestClose={() => setIngredientPickerVisible(false)}
+        onRequestClose={() => {
+          setIngredientPickerVisible(false);
+          setIngredientSearchQuery('');
+        }}
       >
         <View style={styles.pickerModalOverlay}>
           <View style={styles.pickerModalContent}>
             <View style={styles.pickerModalHeader}>
               <Text style={styles.pickerModalTitle}>Selectionner un ingredient</Text>
-              <TouchableOpacity onPress={() => setIngredientPickerVisible(false)}>
+              <TouchableOpacity onPress={() => {
+                setIngredientPickerVisible(false);
+                setIngredientSearchQuery('');
+              }}>
                 <Icon name="x" size={24} color={colors.text} />
               </TouchableOpacity>
             </View>
+
+            {/* Barre de recherche */}
+            <View style={styles.pickerSearchContainer}>
+              <Icon name="search" size={18} color={colors.textLight} />
+              <TextInput
+                style={styles.pickerSearchInput}
+                value={ingredientSearchQuery}
+                onChangeText={setIngredientSearchQuery}
+                placeholder="Rechercher un ingredient..."
+                placeholderTextColor={colors.textLight}
+                autoFocus={true}
+              />
+              {ingredientSearchQuery.length > 0 && (
+                <TouchableOpacity onPress={() => setIngredientSearchQuery('')}>
+                  <Icon name="x" size={18} color={colors.textLight} />
+                </TouchableOpacity>
+              )}
+            </View>
+
             <FlatList
-              data={ingredients.filter(ing => (ing.current_stock || ing.quantity || 0) > 0)}
+              data={ingredients.filter(ing => {
+                const matchesSearch = !ingredientSearchQuery.trim() ||
+                  ing.name?.toLowerCase().includes(ingredientSearchQuery.toLowerCase());
+                return matchesSearch;
+              })}
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => (
                 <TouchableOpacity
@@ -561,6 +593,7 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
                   onPress={() => {
                     setFormData({ ...formData, ingredient_id: item.id });
                     setIngredientPickerVisible(false);
+                    setIngredientSearchQuery('');
                   }}
                 >
                   <View style={styles.pickerItemContent}>
@@ -582,8 +615,10 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
               ListEmptyComponent={
                 <View style={styles.emptyPickerContainer}>
                   <Icon name="package" size={40} color={colors.textLight} />
-                  <Text style={styles.emptyPickerText}>Aucun ingredient en stock</Text>
-                  <Text style={styles.emptyPickerSubtext}>Tous les ingredients sont a zero</Text>
+                  <Text style={styles.emptyPickerText}>Aucun ingredient trouve</Text>
+                  <Text style={styles.emptyPickerSubtext}>
+                    {ingredientSearchQuery ? 'Modifiez votre recherche' : 'Aucun ingredient disponible'}
+                  </Text>
                 </View>
               }
             />
@@ -947,6 +982,24 @@ const styles = StyleSheet.create({
   pickerModalTitle: {
     ...typography.h4,
     color: colors.text,
+  },
+  pickerSearchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    margin: spacing.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.background,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: spacing.sm,
+  },
+  pickerSearchInput: {
+    flex: 1,
+    ...typography.body,
+    color: colors.text,
+    paddingVertical: spacing.xs,
   },
   pickerItem: {
     flexDirection: 'row',
