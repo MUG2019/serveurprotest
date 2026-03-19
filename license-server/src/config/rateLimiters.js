@@ -31,11 +31,12 @@ const getClientIdentifier = (req) => {
 
 /**
  * Rate limiter général
- * 100 requêtes par minute par IP (désactivé en développement)
+ * 500 requêtes par minute par IP (désactivé en développement)
+ * Augmenté pour supporter les apps mobiles qui font beaucoup de sync
  */
 const generalLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: process.env.NODE_ENV !== 'production' ? 1000 : 100,
+  max: process.env.NODE_ENV !== 'production' ? 1000 : 500,
   message: {
     success: false,
     error: 'Trop de requêtes. Veuillez réessayer dans une minute.',
@@ -47,7 +48,10 @@ const generalLimiter = rateLimit({
   skip: (req) => {
     // Ignorer les health checks et en mode développement
     if (process.env.NODE_ENV !== 'production') return true;
-    return req.path === '/health';
+    if (req.path === '/health') return true;
+    // Ignorer les routes de sync pour laisser le syncLimiter gérer
+    if (req.path.startsWith('/api/sync') || req.path.startsWith('/api/pull') || req.path.startsWith('/api/push')) return true;
+    return false;
   }
 });
 
@@ -150,11 +154,12 @@ const licenseLimiter = rateLimit({
 
 /**
  * Rate limiter pour la synchronisation
- * 30 requêtes par minute par restaurant
+ * 120 requêtes par minute par restaurant
+ * Augmenté pour supporter les syncs fréquents des apps mobiles
  */
 const syncLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 30,
+  max: 120,
   message: {
     success: false,
     error: 'Trop de synchronisations. Réessayez dans une minute.',
@@ -163,7 +168,8 @@ const syncLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => {
-    return req.headers['x-license-key'] || getClientIdentifier(req);
+    // Utiliser restaurant ID ou license key comme identifiant
+    return req.headers['x-restaurant-id'] || req.headers['x-license-key'] || getClientIdentifier(req);
   }
 });
 
