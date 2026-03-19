@@ -129,13 +129,12 @@ const DatePicker = ({
                 <DateTimePicker
                   value={tempDate}
                   mode={mode === 'datetime' ? 'date' : mode}
-                  display="spinner"
+                  display="inline"
                   onChange={handleChange}
                   minimumDate={minDate ? new Date(minDate) : undefined}
                   maximumDate={maxDate ? new Date(maxDate) : undefined}
                   locale="fr-FR"
                   style={styles.picker}
-                  textColor={colors.textPrimary}
                   themeVariant="light"
                 />
               </View>
@@ -227,13 +226,13 @@ const styles = StyleSheet.create({
   },
   pickerContainer: {
     backgroundColor: colors.surface,
-    paddingVertical: spacing.lg,
-    paddingBottom: spacing.xl,
+    paddingVertical: spacing.sm,
+    paddingBottom: spacing.md,
+    alignItems: 'center',
   },
   picker: {
     width: '100%',
-    height: 220,
-    backgroundColor: colors.surface,
+    height: 320,
   },
 });
 

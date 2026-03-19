@@ -168,11 +168,12 @@ const DateRangePickerModal = ({
                 <DateTimePicker
                   value={selectingDate === 'start' ? startDate : endDate}
                   mode="date"
-                  display="spinner"
+                  display="inline"
                   onChange={handleDateChange}
                   maximumDate={new Date()}
                   locale="fr-FR"
                   style={styles.iosPicker}
+                  themeVariant="light"
                 />
               </View>
             )}
@@ -309,7 +310,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   iosPicker: {
-    height: 180,
+    height: 320,
+    marginTop: -10,
   },
   buttonsContainer: {
     flexDirection: 'row',
