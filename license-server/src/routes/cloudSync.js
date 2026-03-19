@@ -7701,6 +7701,49 @@ router.get('/stock/purchases/:id', (req, res) => {
     const db = req.app.locals.db;
     const purchaseId = req.params.id;
 
+    // S'assurer que les tables existent
+    try {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS restaurant_stock_purchases (
+          id TEXT NOT NULL,
+          restaurant_id TEXT NOT NULL,
+          reference TEXT,
+          supplier TEXT,
+          supplier_id TEXT,
+          supplier_contact TEXT,
+          total_amount REAL DEFAULT 0,
+          paid_amount REAL DEFAULT 0,
+          status TEXT DEFAULT 'pending',
+          payment_method TEXT,
+          payment_date INTEGER,
+          paid_at INTEGER,
+          notes TEXT,
+          created_by TEXT,
+          created_at INTEGER DEFAULT (strftime('%s', 'now') * 1000),
+          updated_at INTEGER DEFAULT (strftime('%s', 'now') * 1000),
+          PRIMARY KEY (id, restaurant_id)
+        )
+      `);
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS restaurant_stock_purchase_items (
+          id TEXT NOT NULL,
+          restaurant_id TEXT NOT NULL,
+          purchase_id TEXT NOT NULL,
+          ingredient_id TEXT,
+          ingredient_name TEXT,
+          quantity REAL NOT NULL,
+          unit TEXT,
+          unit_price REAL DEFAULT 0,
+          total_price REAL DEFAULT 0,
+          batch_number TEXT,
+          expiry_date TEXT,
+          PRIMARY KEY (id, restaurant_id)
+        )
+      `);
+    } catch (e) {
+      // Tables already exist
+    }
+
     // Récupérer l'achat depuis la bonne table
     const purchase = db.prepare(`
       SELECT
