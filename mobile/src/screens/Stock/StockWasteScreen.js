@@ -549,21 +549,17 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
         transparent={true}
         onRequestClose={() => setIngredientPickerVisible(false)}
       >
-        <TouchableOpacity
-          style={styles.pickerModalOverlay}
-          activeOpacity={1}
-          onPress={() => setIngredientPickerVisible(false)}
-        >
-          <TouchableOpacity
-            style={styles.pickerModalContent}
-            activeOpacity={1}
-            onPress={() => {}}
-          >
+        <View style={styles.pickerModalOverlay}>
+          <View style={styles.pickerModalContent}>
             <View style={styles.pickerModalHeader}>
-              <Text style={styles.pickerModalTitle}>Selectionner un ingredient</Text>
+              <Text style={styles.pickerModalTitle}>Selectionner un ingredient ({ingredients.length})</Text>
               <TouchableOpacity
-                onPress={() => setIngredientPickerVisible(false)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                onPress={() => {
+                  setIngredientPickerVisible(false);
+                  setIngredientSearchQuery('');
+                }}
+                hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                style={{ padding: 5 }}
               >
                 <Icon name="close" size={24} color={colors.text} />
               </TouchableOpacity>
@@ -587,7 +583,7 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
                 ing.name?.toLowerCase().includes(ingredientSearchQuery.toLowerCase())
               )}
               keyExtractor={(item) => item.id}
-              style={{ maxHeight: 400 }}
+              contentContainerStyle={{ paddingBottom: 20 }}
               renderItem={({ item }) => (
                 <TouchableOpacity
                   style={[
@@ -595,6 +591,7 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
                     formData.ingredient_id === item.id && styles.pickerItemSelected
                   ]}
                   onPress={() => {
+                    console.log('[StockWaste] Selected ingredient:', item.name);
                     setFormData(prev => ({ ...prev, ingredient_id: item.id }));
                     setIngredientPickerVisible(false);
                     setIngredientSearchQuery('');
@@ -625,8 +622,8 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
                 </View>
               }
             />
-          </TouchableOpacity>
-        </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
     </SafeAreaView>
   );
@@ -973,6 +970,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: borderRadius.xl,
     borderTopRightRadius: borderRadius.xl,
     maxHeight: '70%',
+    minHeight: 300,
   },
   pickerModalHeader: {
     flexDirection: 'row',
