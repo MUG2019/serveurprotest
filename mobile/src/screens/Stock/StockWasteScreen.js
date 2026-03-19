@@ -25,7 +25,7 @@ import Toast from 'react-native-toast-message';
 import SocketService from '../../services/SocketService';
 import LogoutButton from '../../components/LogoutButton';
 import ConnectionIndicator from '../../components/ConnectionIndicator';
-import { Icon, Card, Button, Badge } from '../../components/ui';
+import { Icon, Card, Button, Badge, Input } from '../../components/ui';
 import { useCurrency } from '../../context/AppContext';
 import colors from '../../theme/colors';
 import typography from '../../theme/typography';
@@ -420,201 +420,128 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
         <Icon name="plus" size={24} color={colors.surface} />
       </TouchableOpacity>
 
-      {/* Modal d'enregistrement */}
+      {/* Modal d'enregistrement de perte */}
       <Modal
         visible={modalVisible}
         animationType="slide"
         transparent={true}
-        statusBarTranslucent={true}
         onRequestClose={() => setModalVisible(false)}
       >
-        <KeyboardAvoidingView
-          style={styles.modalOverlay}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
-        >
+        <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Enregistrer une perte</Text>
-              <TouchableOpacity
-                onPress={() => setModalVisible(false)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Icon name="close" size={24} color={colors.text} />
+              <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.modalCloseButton}>
+                <Icon name="close" size={24} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
 
-            <ScrollView
-              style={styles.modalBody}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={true}
-              contentContainerStyle={styles.modalBodyContent}
-            >
+            <ScrollView style={styles.modalBody} keyboardShouldPersistTaps="handled">
+              {/* Sélection ingrédient */}
               <View style={styles.formGroup}>
-                <Text style={styles.label}>Ingredient * ({ingredients.length} disponibles)</Text>
+                <Text style={styles.label}>Ingredient *</Text>
                 <TouchableOpacity
                   style={styles.selectButton}
-                  onPress={() => {
-                    console.log('[StockWaste] Opening picker, ingredients:', ingredients.length);
-                    setIngredientPickerVisible(true);
-                  }}
-                  activeOpacity={0.7}
+                  onPress={() => setIngredientPickerVisible(true)}
                 >
-                  <Text style={[
-                    styles.selectButtonText,
-                    !formData.ingredient_id && { color: colors.textLight }
-                  ]}>
+                  <Text style={formData.ingredient_id ? styles.selectButtonText : styles.selectButtonPlaceholder}>
                     {formData.ingredient_id
-                      ? ingredients.find(i => i.id === formData.ingredient_id)?.name || 'Selectionner...'
-                      : 'Cliquez pour selectionner...'}
+                      ? ingredients.find(i => i.id === formData.ingredient_id)?.name
+                      : 'Selectionner un ingredient'}
                   </Text>
-                  <Icon name="chevronDown" size={20} color={colors.textLight} />
+                  <Icon name="chevronDown" size={20} color={colors.textSecondary} />
                 </TouchableOpacity>
               </View>
 
+              {/* Raison */}
               <View style={styles.formGroup}>
-                <Text style={styles.label}>Raison de la perte *</Text>
+                <Text style={styles.label}>Raison *</Text>
                 <TextInput
                   style={styles.input}
                   value={formData.reason}
-                  onChangeText={(text) =>
-                    setFormData({ ...formData, reason: text })
-                  }
-                  placeholder="Ex: Perime, Endommage, Erreur de preparation..."
+                  onChangeText={(text) => setFormData({ ...formData, reason: text })}
+                  placeholder="Ex: Perime, Endommage..."
                   placeholderTextColor={colors.textLight}
                 />
               </View>
 
+              {/* Quantité */}
               <View style={styles.formGroup}>
-                <Text style={styles.label}>Quantite perdue *</Text>
+                <Text style={styles.label}>Quantite *</Text>
                 <TextInput
                   style={styles.input}
                   value={formData.quantity}
-                  onChangeText={(text) =>
-                    setFormData({ ...formData, quantity: text })
-                  }
+                  onChangeText={(text) => setFormData({ ...formData, quantity: text })}
                   placeholder="0"
                   placeholderTextColor={colors.textLight}
                   keyboardType="decimal-pad"
                 />
               </View>
 
+              {/* Notes */}
               <View style={styles.formGroup}>
-                <Text style={styles.label}>Numero de lot (optionnel)</Text>
+                <Text style={styles.label}>Notes</Text>
                 <TextInput
-                  style={styles.input}
-                  value={formData.batch_number}
-                  onChangeText={(text) =>
-                    setFormData({ ...formData, batch_number: text })
-                  }
-                  placeholder="Numero de lot"
-                  placeholderTextColor={colors.textLight}
-                />
-              </View>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Notes (optionnel)</Text>
-                <TextInput
-                  style={[styles.input, styles.multilineInput]}
+                  style={[styles.input, { height: 80 }]}
                   value={formData.notes}
-                  onChangeText={(text) =>
-                    setFormData({ ...formData, notes: text })
-                  }
-                  placeholder="Details supplementaires..."
+                  onChangeText={(text) => setFormData({ ...formData, notes: text })}
+                  placeholder="Details..."
                   placeholderTextColor={colors.textLight}
                   multiline
-                  numberOfLines={3}
                 />
               </View>
             </ScrollView>
 
             <View style={styles.modalFooter}>
-              <Button
-                title="Annuler"
-                variant="outline"
-                onPress={() => setModalVisible(false)}
-                style={{ flex: 1, marginRight: spacing.sm }}
-              />
-              <Button
-                title={saving ? 'Enregistrement...' : 'Enregistrer'}
-                onPress={handleSave}
-                disabled={saving}
-                style={{ flex: 1 }}
-              />
+              <Button title="Annuler" variant="outline" onPress={() => setModalVisible(false)} style={{ flex: 1, marginRight: 8 }} />
+              <Button title={saving ? 'Enregistrement...' : 'Enregistrer'} onPress={handleSave} disabled={saving} style={{ flex: 1 }} />
             </View>
           </View>
-        </KeyboardAvoidingView>
+        </View>
       </Modal>
 
-      {/* Modal de sélection d'ingrédient */}
-      {ingredientPickerVisible && console.log('[StockWaste] Picker visible, rendering modal')}
+      {/* Modal sélection ingrédient - copié de StockEntryScreen */}
       <Modal
         visible={ingredientPickerVisible}
-        animationType="fade"
+        animationType="slide"
         transparent={true}
         onRequestClose={() => setIngredientPickerVisible(false)}
-        onShow={() => console.log('[StockWaste] Modal onShow called')}
       >
-        <View style={[styles.pickerModalOverlay, { backgroundColor: 'rgba(0,0,0,0.5)' }]}>
-          <View style={[styles.pickerModalContent, { backgroundColor: '#FFFFFF' }]}>
-            <View style={styles.pickerModalHeader}>
-              <Text style={[styles.pickerModalTitle, { color: '#000000' }]}>Selectionner ({ingredients.length})</Text>
-              <TouchableOpacity
-                onPress={() => {
-                  setIngredientPickerVisible(false);
-                  setIngredientSearchQuery('');
-                }}
-                hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-                style={{ padding: 5 }}
-              >
-                <Icon name="close" size={24} color={colors.text} />
+        <View style={styles.ingredientModalOverlay}>
+          <View style={styles.ingredientModalContent}>
+            <View style={styles.ingredientModalHeader}>
+              <Text style={styles.ingredientModalTitle}>Selectionner un ingredient</Text>
+              <TouchableOpacity onPress={() => setIngredientPickerVisible(false)} style={styles.modalCloseButton}>
+                <Icon name="close" size={24} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
 
-            {/* Barre de recherche */}
-            <View style={styles.pickerSearchContainer}>
-              <Icon name="search" size={18} color={colors.textLight} />
-              <TextInput
-                style={styles.pickerSearchInput}
+            <View style={styles.ingredientModalSearch}>
+              <Input
                 value={ingredientSearchQuery}
                 onChangeText={setIngredientSearchQuery}
                 placeholder="Rechercher..."
-                placeholderTextColor={colors.textLight}
+                leftIcon="search"
               />
             </View>
 
             <FlatList
-              data={ingredients}
-              keyExtractor={(item) => item.id}
-              contentContainerStyle={{ paddingBottom: 20 }}
-              ListHeaderComponent={() => (
-                <Text style={{ padding: 10, color: '#666' }}>
-                  {ingredients.length} ingredient(s) disponible(s)
-                </Text>
+              data={ingredients.filter(ing =>
+                !ingredientSearchQuery || ing.name?.toLowerCase().includes(ingredientSearchQuery.toLowerCase())
               )}
+              keyExtractor={(item) => item.id}
               renderItem={({ item }) => (
                 <TouchableOpacity
-                  style={[
-                    styles.pickerItem,
-                    formData.ingredient_id === item.id && styles.pickerItemSelected
-                  ]}
+                  style={styles.ingredientItem}
                   onPress={() => {
-                    console.log('[StockWaste] Selected ingredient:', item.name);
                     setFormData(prev => ({ ...prev, ingredient_id: item.id }));
                     setIngredientPickerVisible(false);
                     setIngredientSearchQuery('');
                   }}
                 >
-                  <View style={styles.pickerItemContent}>
-                    <Text style={[
-                      styles.pickerItemText,
-                      formData.ingredient_id === item.id && styles.pickerItemTextSelected
-                    ]}>
-                      {item.name}
-                    </Text>
-                    <Text style={styles.pickerItemSubtext}>
-                      Stock: {item.current_stock || 0} {item.unit}
-                    </Text>
+                  <View style={styles.ingredientInfo}>
+                    <Text style={styles.ingredientName}>{item.name}</Text>
+                    <Text style={styles.ingredientStock}>Stock: {item.current_stock || 0} {item.unit}</Text>
                   </View>
                   {formData.ingredient_id === item.id && (
                     <Icon name="check" size={20} color={colors.primary} />
@@ -622,11 +549,9 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
                 </TouchableOpacity>
               )}
               ListEmptyComponent={
-                <View style={styles.emptyPickerContainer}>
-                  <Icon name="package" size={40} color={colors.textLight} />
-                  <Text style={styles.emptyPickerText}>
-                    {ingredients.length === 0 ? 'Chargement...' : 'Aucun ingredient trouve'}
-                  </Text>
+                <View style={styles.emptyList}>
+                  <Icon name="search" size={32} color={colors.textMuted} />
+                  <Text style={styles.emptyListText}>Aucun ingredient</Text>
                 </View>
               }
             />
@@ -968,19 +893,44 @@ const styles = StyleSheet.create({
     color: colors.text,
     flex: 1,
   },
-  pickerModalOverlay: {
+  selectButtonPlaceholder: {
+    ...typography.body,
+    color: colors.textLight,
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+  },
+  // Modal sélection ingrédient - styles copiés de StockEntryScreen
+  ingredientModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'flex-end',
   },
-  pickerModalContent: {
+  ingredientModalContent: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: borderRadius.xl,
     borderTopRightRadius: borderRadius.xl,
-    maxHeight: '70%',
-    minHeight: 300,
+    maxHeight: '80%',
   },
-  pickerModalHeader: {
+  ingredientModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  modalCloseButton: {
+    padding: spacing.xs,
+  },
+  ingredientModalTitle: {
+    ...typography.h3,
+    color: colors.text,
+  },
+  ingredientModalSearch: {
+    padding: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  ingredientItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -988,68 +938,27 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  pickerModalTitle: {
-    ...typography.h4,
-    color: colors.text,
-  },
-  pickerSearchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    margin: spacing.md,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.background,
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: spacing.sm,
-  },
-  pickerSearchInput: {
-    flex: 1,
-    ...typography.body,
-    color: colors.text,
-    paddingVertical: spacing.xs,
-  },
-  pickerItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  pickerItemSelected: {
-    backgroundColor: colors.primaryBg || colors.primary + '15',
-  },
-  pickerItemContent: {
+  ingredientInfo: {
     flex: 1,
   },
-  pickerItemText: {
+  ingredientName: {
     ...typography.body,
     color: colors.text,
+    fontWeight: '500',
   },
-  pickerItemTextSelected: {
-    color: colors.primary,
-    fontWeight: '600',
-  },
-  pickerItemSubtext: {
+  ingredientStock: {
     ...typography.caption,
-    color: colors.textLight,
+    color: colors.textSecondary,
     marginTop: 2,
   },
-  emptyPickerContainer: {
+  emptyList: {
     padding: spacing.xl,
     alignItems: 'center',
   },
-  emptyPickerText: {
+  emptyListText: {
     ...typography.body,
-    color: colors.textLight,
-    marginTop: spacing.md,
-  },
-  emptyPickerSubtext: {
-    ...typography.caption,
-    color: colors.textLight,
-    marginTop: spacing.xs,
+    color: colors.textMuted,
+    marginTop: spacing.sm,
   },
 });
 
