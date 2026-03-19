@@ -7745,14 +7745,23 @@ router.get('/stock/purchases/:id', (req, res) => {
     }
 
     // Récupérer l'achat depuis la table principale
-    let purchase = db.prepare(`
-      SELECT
-        p.*,
-        u.name as created_by_name
-      FROM restaurant_stock_purchases p
-      LEFT JOIN restaurant_users u ON p.created_by = u.id AND p.restaurant_id = u.restaurant_id
-      WHERE p.id = ? AND p.restaurant_id = ?
-    `).get(purchaseId, req.restaurantId);
+    let purchase = null;
+    try {
+      purchase = db.prepare(`
+        SELECT
+          p.*,
+          u.name as created_by_name
+        FROM restaurant_stock_purchases p
+        LEFT JOIN restaurant_users u ON p.created_by = u.id AND p.restaurant_id = u.restaurant_id
+        WHERE p.id = ? AND p.restaurant_id = ?
+      `).get(purchaseId, req.restaurantId);
+    } catch (e) {
+      console.log('[GET /stock/purchases/:id] Error with JOIN, trying simple query:', e.message);
+      // Fallback sans JOIN
+      purchase = db.prepare(`
+        SELECT * FROM restaurant_stock_purchases WHERE id = ? AND restaurant_id = ?
+      `).get(purchaseId, req.restaurantId);
+    }
 
     let items = [];
 
@@ -7797,15 +7806,28 @@ router.get('/stock/purchases/:id', (req, res) => {
       }
     } else {
       // Récupérer les articles de l'achat
-      items = db.prepare(`
-        SELECT
-          pi.*,
-          i.name as ingredient_name,
-          i.unit
-        FROM restaurant_stock_purchase_items pi
-        LEFT JOIN restaurant_stock_ingredients i ON pi.ingredient_id = i.id AND pi.restaurant_id = i.restaurant_id
-        WHERE pi.purchase_id = ? AND pi.restaurant_id = ?
-      `).all(purchaseId, req.restaurantId);
+      try {
+        items = db.prepare(`
+          SELECT
+            pi.*,
+            i.name as ingredient_name,
+            i.unit
+          FROM restaurant_stock_purchase_items pi
+          LEFT JOIN restaurant_stock_ingredients i ON pi.ingredient_id = i.id AND pi.restaurant_id = i.restaurant_id
+          WHERE pi.purchase_id = ? AND pi.restaurant_id = ?
+        `).all(purchaseId, req.restaurantId);
+      } catch (e) {
+        console.log('[GET /stock/purchases/:id] Error with items JOIN, trying simple query:', e.message);
+        // Fallback sans JOIN
+        try {
+          items = db.prepare(`
+            SELECT * FROM restaurant_stock_purchase_items WHERE purchase_id = ? AND restaurant_id = ?
+          `).all(purchaseId, req.restaurantId);
+        } catch (e2) {
+          console.log('[GET /stock/purchases/:id] Items table might not exist:', e2.message);
+          items = [];
+        }
+      }
     }
 
     if (!purchase) {
