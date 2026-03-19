@@ -134,7 +134,7 @@ const StockWasteScreen = ({ navigation, route, onLogout, currentUser }) => {
 
   const openCreateModal = () => {
     setFormData({
-      ingredient_id: ingredients[0]?.id || '',
+      ingredient_id: '',
       reason: '',
       quantity: '',
       batch_number: '',
