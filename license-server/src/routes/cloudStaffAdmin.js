@@ -67,10 +67,12 @@ router.get('/:restaurantId/license-info', (req, res) => {
     const db = getDatabase();
     const { restaurantId } = req.params;
 
+    // Récupérer la licence ET le max_users du restaurant
     const license = db.prepare(`
-      SELECT l.id, l.license_key, l.plan, l.status, l.max_users,
+      SELECT l.id, l.license_key, l.plan, l.status,
              l.activation_date, l.expiration_date,
-             r.name as restaurant_name
+             r.name as restaurant_name,
+             r.max_users
       FROM licenses l
       JOIN restaurants r ON l.restaurant_id = r.id
       WHERE l.restaurant_id = ? AND l.status = 'active'
@@ -78,6 +80,23 @@ router.get('/:restaurantId/license-info', (req, res) => {
     `).get(restaurantId);
 
     if (!license) {
+      // Même sans licence, on peut retourner les infos du restaurant
+      const restaurant = db.prepare(`
+        SELECT name, max_users FROM restaurants WHERE id = ?
+      `).get(restaurantId);
+
+      if (restaurant) {
+        return res.json({
+          success: true,
+          data: {
+            restaurant_name: restaurant.name,
+            max_users: restaurant.max_users || 4,
+            currentUsers: 1, // Au moins l'admin
+            status: 'no_license'
+          }
+        });
+      }
+
       return res.status(404).json({
         success: false,
         error: 'Aucune licence active trouvée pour ce restaurant'
@@ -93,6 +112,7 @@ router.get('/:restaurantId/license-info', (req, res) => {
       success: true,
       data: {
         ...license,
+        max_users: license.max_users || 4,
         currentUsers: userCount.count
       }
     });

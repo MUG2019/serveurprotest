@@ -957,24 +957,6 @@ function showAddRestaurantModal() {
           </p>
         </div>
       </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label>Nombre max d'appareils</label>
-          <select name="maxDevices">
-            <option value="3">3 appareils</option>
-            <option value="5" selected>5 appareils</option>
-            <option value="10">10 appareils</option>
-            <option value="20">20 appareils</option>
-            <option value="999">Illimite</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>&nbsp;</label>
-          <p style="font-size: 0.875rem; color: var(--text-secondary); margin-top: 0.5rem;">
-            Limite d'appareils connectes simultanement
-          </p>
-        </div>
-      </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" onclick="closeModal()">Annuler</button>
         <button type="submit" class="btn btn-primary">Creer</button>
@@ -1006,7 +988,6 @@ async function handleAddRestaurant(e) {
     currency: formData.get('currency'),
     adminUsername: formData.get('adminUsername'),
     adminPassword: formData.get('adminPassword'),
-    maxDevices: parseInt(formData.get('maxDevices')),
     maxUsers: parseInt(formData.get('maxUsers')) || 4
   };
 
@@ -1026,7 +1007,7 @@ async function handleAddRestaurant(e) {
         <p><strong>Type:</strong> ${typeInfo.label}</p>
         <p><strong>Nom:</strong> ${result.name}</p>
         <p><strong>Devise:</strong> ${data.currency}</p>
-        <p><strong>Max appareils:</strong> ${data.maxDevices}</p>
+        <p><strong>Abonnement:</strong> ${data.maxUsers} utilisateurs</p>
 
         <hr style="border-color: var(--border); margin: 1rem 0;">
 
@@ -1060,7 +1041,6 @@ async function viewRestaurant(id) {
   try {
     const r = await apiCall(`/api/restaurants/${id}`);
     const typeInfo = ESTABLISHMENT_TYPES[r.establishment_type] || ESTABLISHMENT_TYPES.restaurant;
-    const maxDevices = r.max_devices || 5;
     const maxUsers = r.max_users || 4;
 
     // Fetch devices info
@@ -1091,9 +1071,8 @@ async function viewRestaurant(id) {
         <p><strong>Pays:</strong> ${r.country || '-'}</p>
         <p><strong>Ville:</strong> ${r.city || '-'}</p>
         <p><strong>Devise:</strong> ${r.currency || 'GNF'}</p>
-        <p><strong>Max appareils:</strong> ${maxDevices}</p>
-        <p><strong>Utilisateurs:</strong>
-          <span class="${userLimitReached ? 'text-warning' : ''}">${userCountDisplay} / ${maxUsers}</span>
+        <p><strong>Abonnement:</strong>
+          <span class="${userLimitReached ? 'text-warning' : ''}">${userCountDisplay} / ${maxUsers} utilisateurs</span>
           ${userLimitReached ? '<span class="badge badge-warning" style="margin-left: 0.5rem;">Limite atteinte</span>' : ''}
         </p>
         <p><strong>Cree le:</strong> ${formatDate(r.created_at)}</p>
@@ -1110,7 +1089,7 @@ async function viewRestaurant(id) {
         </p>
       </div>
 
-      <h4 style="margin: 1.5rem 0 1rem;">Appareils Connectes (${devicesInfo.activeDevices || 0} / ${maxDevices})</h4>
+      <h4 style="margin: 1.5rem 0 1rem;">Appareils Connectes (${devicesInfo.activeDevices || 0})</h4>
       ${devicesInfo.devices?.length > 0 ? devicesInfo.devices.map(d => `
         <div style="background: var(--bg-dark); padding: 1rem; border-radius: 0.5rem; margin-bottom: 0.5rem;">
           <p><strong>${d.device_name || 'Appareil'}</strong> - ${d.device_type || 'mobile'}</p>
@@ -1137,8 +1116,7 @@ async function viewRestaurant(id) {
 
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="showEditRestaurant('${r.id}')">Modifier Infos</button>
-        <button class="btn btn-warning" onclick="showEditMaxDevices('${r.id}', ${maxDevices})">Modifier Max Appareils</button>
-        <button class="btn btn-primary" onclick="showEditMaxUsers('${r.id}', ${maxUsers})">Modifier Max Utilisateurs</button>
+        <button class="btn btn-primary" onclick="showEditMaxUsers('${r.id}', ${maxUsers})">Modifier Abonnement</button>
       </div>
     `);
   } catch (error) {

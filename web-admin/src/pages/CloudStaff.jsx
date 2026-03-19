@@ -197,33 +197,46 @@ export default function CloudStaff() {
     );
   }
 
+  // Vérifier si la limite d'utilisateurs est atteinte
+  const maxUsers = licenseInfo?.max_users || 999;
+  const currentUsers = (licenseInfo?.currentUsers || 0) + 1; // +1 pour l'admin
+  const isLimitReached = currentUsers >= maxUsers;
+
+  const handleAddClick = () => {
+    if (isLimitReached) {
+      toast.error(`Limite d'utilisateurs atteinte (${maxUsers}). Contactez votre fournisseur pour augmenter votre abonnement.`);
+      return;
+    }
+    setEditItem(null);
+    setModalOpen(true);
+  };
+
   return (
     <div>
       <PageHeader
         title="Personnel Cloud"
-        onAdd={() => {
-          setEditItem(null);
-          setModalOpen(true);
-        }}
+        onAdd={handleAddClick}
       />
 
       {/* Info licence */}
       {licenseInfo && (
-        <div className="mb-6 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-lg p-4 border border-indigo-100">
+        <div className={`mb-6 rounded-lg p-4 border ${isLimitReached ? 'bg-gradient-to-r from-amber-50 to-orange-50 border-amber-200' : 'bg-gradient-to-r from-indigo-50 to-purple-50 border-indigo-100'}`}>
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h3 className="text-sm font-medium text-indigo-900">Mode Cloud</h3>
-              <p className="text-xs text-indigo-700 mt-1">
-                Clé de licence: <code className="bg-indigo-100 px-2 py-0.5 rounded">{licenseInfo.license_key}</code>
+              <h3 className={`text-sm font-medium ${isLimitReached ? 'text-amber-900' : 'text-indigo-900'}`}>
+                Mode Cloud {isLimitReached && '- Limite atteinte'}
+              </h3>
+              <p className={`text-xs mt-1 ${isLimitReached ? 'text-amber-700' : 'text-indigo-700'}`}>
+                Clé de licence: <code className={`px-2 py-0.5 rounded ${isLimitReached ? 'bg-amber-100' : 'bg-indigo-100'}`}>{licenseInfo.license_key}</code>
               </p>
             </div>
             <div className="flex gap-4 text-center">
               <div className="bg-white rounded-lg px-4 py-2 shadow-sm">
-                <div className="text-2xl font-bold text-indigo-600">{licenseInfo.currentUsers || 0}</div>
+                <div className={`text-2xl font-bold ${isLimitReached ? 'text-amber-600' : 'text-indigo-600'}`}>{currentUsers}</div>
                 <div className="text-xs text-gray-500">Utilisateurs</div>
               </div>
               <div className="bg-white rounded-lg px-4 py-2 shadow-sm">
-                <div className="text-2xl font-bold text-gray-600">{licenseInfo.max_users || '∞'}</div>
+                <div className="text-2xl font-bold text-gray-600">{maxUsers >= 999 ? '∞' : maxUsers}</div>
                 <div className="text-xs text-gray-500">Maximum</div>
               </div>
               <div className="bg-white rounded-lg px-4 py-2 shadow-sm">
@@ -234,12 +247,22 @@ export default function CloudStaff() {
               </div>
             </div>
           </div>
-          <div className="mt-3 p-3 bg-blue-50 rounded-lg border border-blue-100">
-            <p className="text-xs text-blue-700">
-              <strong>Info:</strong> Ces utilisateurs peuvent se connecter directement à l'application mobile en mode cloud,
-              sans avoir besoin du serveur local. Ils utilisent leur identifiant et mot de passe pour accéder au système.
-            </p>
-          </div>
+
+          {isLimitReached ? (
+            <div className="mt-3 p-3 bg-amber-100 rounded-lg border border-amber-200">
+              <p className="text-sm text-amber-800">
+                <strong>⚠️ Limite atteinte:</strong> Vous avez atteint le nombre maximum d'utilisateurs ({maxUsers}).
+                Pour ajouter plus d'utilisateurs, veuillez contacter votre fournisseur pour augmenter votre abonnement.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-3 p-3 bg-blue-50 rounded-lg border border-blue-100">
+              <p className="text-xs text-blue-700">
+                <strong>Info:</strong> Ces utilisateurs peuvent se connecter directement à l'application mobile en mode cloud,
+                sans avoir besoin du serveur local. Ils utilisent leur identifiant et mot de passe pour accéder au système.
+              </p>
+            </div>
+          )}
         </div>
       )}
 
