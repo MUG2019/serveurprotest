@@ -1156,7 +1156,7 @@ async function viewRestaurant(id) {
 
 // Show Edit Max Users Modal
 function showEditMaxUsers(restaurantId, currentMax) {
-  openModal('Modifier le Nombre d\'Utilisateurs', \`
+  openModal('Modifier le Nombre d\'Utilisateurs', `
     <form id="editMaxUsersForm">
       <p style="font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 1rem;">
         Modifiez le nombre maximum d'utilisateurs pour cet etablissement (admin inclus).
@@ -1164,35 +1164,35 @@ function showEditMaxUsers(restaurantId, currentMax) {
       <div class="form-group">
         <label>Nombre max d'utilisateurs</label>
         <select name="maxUsers">
-          <option value="4" \${currentMax === 4 ? 'selected' : ''}>4 utilisateurs</option>
-          <option value="6" \${currentMax === 6 ? 'selected' : ''}>6 utilisateurs</option>
-          <option value="10" \${currentMax === 10 ? 'selected' : ''}>10 utilisateurs</option>
-          <option value="15" \${currentMax === 15 ? 'selected' : ''}>15 utilisateurs</option>
-          <option value="20" \${currentMax === 20 ? 'selected' : ''}>20 utilisateurs</option>
-          <option value="50" \${currentMax === 50 ? 'selected' : ''}>50 utilisateurs</option>
-          <option value="999" \${currentMax >= 999 ? 'selected' : ''}>Illimite</option>
+          <option value="4" ${currentMax === 4 ? 'selected' : ''}>4 utilisateurs</option>
+          <option value="6" ${currentMax === 6 ? 'selected' : ''}>6 utilisateurs</option>
+          <option value="10" ${currentMax === 10 ? 'selected' : ''}>10 utilisateurs</option>
+          <option value="15" ${currentMax === 15 ? 'selected' : ''}>15 utilisateurs</option>
+          <option value="20" ${currentMax === 20 ? 'selected' : ''}>20 utilisateurs</option>
+          <option value="50" ${currentMax === 50 ? 'selected' : ''}>50 utilisateurs</option>
+          <option value="999" ${currentMax >= 999 ? 'selected' : ''}>Illimite</option>
         </select>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="viewRestaurant('\${restaurantId}')">Annuler</button>
+        <button type="button" class="btn btn-secondary" onclick="viewRestaurant('${restaurantId}')">Annuler</button>
         <button type="submit" class="btn btn-primary">Enregistrer</button>
       </div>
     </form>
-  \`);
+  `);
 
   document.getElementById('editMaxUsersForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const formData = new FormData(e.target);
 
     try {
-      await apiCall(\`/api/restaurants/\${restaurantId}/max-users\`, {
+      await apiCall(`/api/restaurants/${restaurantId}/max-users`, {
         method: 'PATCH',
         body: JSON.stringify({
           maxUsers: parseInt(formData.get('maxUsers'))
         })
       });
 
-      alert('Nombre d\\'utilisateurs mis a jour!');
+      alert('Nombre d\'utilisateurs mis a jour!');
       viewRestaurant(restaurantId);
     } catch (error) {
       alert('Erreur: ' + error.message);
