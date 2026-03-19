@@ -948,15 +948,7 @@ function showAddRestaurantModal() {
       <div class="form-row">
         <div class="form-group">
           <label>Nombre max d'utilisateurs *</label>
-          <select name="maxUsers">
-            <option value="4" selected>4 utilisateurs</option>
-            <option value="6">6 utilisateurs</option>
-            <option value="10">10 utilisateurs</option>
-            <option value="15">15 utilisateurs</option>
-            <option value="20">20 utilisateurs</option>
-            <option value="50">50 utilisateurs</option>
-            <option value="999">Illimite</option>
-          </select>
+          <input type="number" name="maxUsers" min="4" value="4" required placeholder="Minimum 4">
         </div>
         <div class="form-group">
           <label>&nbsp;</label>
@@ -1163,15 +1155,8 @@ function showEditMaxUsers(restaurantId, currentMax) {
       </p>
       <div class="form-group">
         <label>Nombre max d'utilisateurs</label>
-        <select name="maxUsers">
-          <option value="4" ${currentMax === 4 ? 'selected' : ''}>4 utilisateurs</option>
-          <option value="6" ${currentMax === 6 ? 'selected' : ''}>6 utilisateurs</option>
-          <option value="10" ${currentMax === 10 ? 'selected' : ''}>10 utilisateurs</option>
-          <option value="15" ${currentMax === 15 ? 'selected' : ''}>15 utilisateurs</option>
-          <option value="20" ${currentMax === 20 ? 'selected' : ''}>20 utilisateurs</option>
-          <option value="50" ${currentMax === 50 ? 'selected' : ''}>50 utilisateurs</option>
-          <option value="999" ${currentMax >= 999 ? 'selected' : ''}>Illimite</option>
-        </select>
+        <input type="number" name="maxUsers" min="4" value="${currentMax}" required>
+        <small style="color: var(--text-secondary);">Minimum 4 utilisateurs</small>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" onclick="viewRestaurant('${restaurantId}')">Annuler</button>
