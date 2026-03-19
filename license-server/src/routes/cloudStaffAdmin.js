@@ -187,7 +187,7 @@ router.post('/:restaurantId', async (req, res) => {
       });
     }
 
-    // Trouver la licence associée au restaurant
+    // Trouver la licence associée au restaurant ET le restaurant pour max_users
     const license = db.prepare(`
       SELECT id FROM licenses
       WHERE restaurant_id = ? AND status = 'active'
@@ -198,6 +198,31 @@ router.post('/:restaurantId', async (req, res) => {
       return res.status(404).json({
         success: false,
         error: 'Aucune licence active trouvée pour ce restaurant'
+      });
+    }
+
+    // Récupérer la limite max_users du restaurant
+    const restaurant = db.prepare(`
+      SELECT max_users FROM restaurants WHERE id = ?
+    `).get(restaurantId);
+
+    const maxUsers = restaurant?.max_users || 4; // Default 4 si non défini
+
+    // Compter les utilisateurs actuels (cloud_users + l'admin compte comme 1)
+    const currentUserCount = db.prepare(`
+      SELECT COUNT(*) as count FROM cloud_users WHERE license_id = ?
+    `).get(license.id);
+
+    // +1 pour l'admin du restaurant qui est déjà créé
+    const totalUsers = currentUserCount.count + 1;
+
+    if (totalUsers >= maxUsers) {
+      return res.status(403).json({
+        success: false,
+        error: `Limite d'utilisateurs atteinte (${maxUsers}). Contactez votre administrateur pour augmenter la limite.`,
+        code: 'USER_LIMIT_REACHED',
+        currentUsers: totalUsers,
+        maxUsers: maxUsers
       });
     }
 

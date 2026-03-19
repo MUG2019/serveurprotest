@@ -944,7 +944,27 @@ function showAddRestaurantModal() {
       </div>
 
       <hr style="border-color: var(--border); margin: 1.5rem 0;">
-      <h4 style="margin-bottom: 1rem; color: var(--primary);">Configuration</h4>
+      <h4 style="margin-bottom: 1rem; color: var(--primary);">Configuration Abonnement</h4>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Nombre max d'utilisateurs *</label>
+          <select name="maxUsers">
+            <option value="4" selected>4 utilisateurs</option>
+            <option value="6">6 utilisateurs</option>
+            <option value="10">10 utilisateurs</option>
+            <option value="15">15 utilisateurs</option>
+            <option value="20">20 utilisateurs</option>
+            <option value="50">50 utilisateurs</option>
+            <option value="999">Illimite</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>&nbsp;</label>
+          <p style="font-size: 0.875rem; color: var(--text-secondary); margin-top: 0.5rem;">
+            Limite d'utilisateurs pour cet etablissement (admin inclus, min. 4)
+          </p>
+        </div>
+      </div>
       <div class="form-row">
         <div class="form-group">
           <label>Nombre max d'appareils</label>
@@ -994,7 +1014,8 @@ async function handleAddRestaurant(e) {
     currency: formData.get('currency'),
     adminUsername: formData.get('adminUsername'),
     adminPassword: formData.get('adminPassword'),
-    maxDevices: parseInt(formData.get('maxDevices'))
+    maxDevices: parseInt(formData.get('maxDevices')),
+    maxUsers: parseInt(formData.get('maxUsers')) || 4
   };
 
   try {
@@ -1048,6 +1069,7 @@ async function viewRestaurant(id) {
     const r = await apiCall(`/api/restaurants/${id}`);
     const typeInfo = ESTABLISHMENT_TYPES[r.establishment_type] || ESTABLISHMENT_TYPES.restaurant;
     const maxDevices = r.max_devices || 5;
+    const maxUsers = r.max_users || 4;
 
     // Fetch devices info
     let devicesInfo = { devices: [], activeDevices: 0 };
@@ -1056,6 +1078,17 @@ async function viewRestaurant(id) {
     } catch (e) {
       console.warn('Could not fetch devices info');
     }
+
+    // Fetch users count
+    let usersInfo = { currentUsers: 0, maxUsers: maxUsers };
+    try {
+      usersInfo = await apiCall(`/api/restaurants/${id}/users-count`);
+    } catch (e) {
+      console.warn('Could not fetch users count');
+    }
+
+    const userCountDisplay = usersInfo.currentUsers || 0;
+    const userLimitReached = userCountDisplay >= maxUsers;
 
     openModal(`${typeInfo.icon} ${r.name}`, `
       <div class="info-box">
@@ -1067,6 +1100,10 @@ async function viewRestaurant(id) {
         <p><strong>Ville:</strong> ${r.city || '-'}</p>
         <p><strong>Devise:</strong> ${r.currency || 'GNF'}</p>
         <p><strong>Max appareils:</strong> ${maxDevices}</p>
+        <p><strong>Utilisateurs:</strong>
+          <span class="${userLimitReached ? 'text-warning' : ''}">${userCountDisplay} / ${maxUsers}</span>
+          ${userLimitReached ? '<span class="badge badge-warning" style="margin-left: 0.5rem;">Limite atteinte</span>' : ''}
+        </p>
         <p><strong>Cree le:</strong> ${formatDate(r.created_at)}</p>
       </div>
 
@@ -1109,11 +1146,58 @@ async function viewRestaurant(id) {
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="showEditRestaurant('${r.id}')">Modifier Infos</button>
         <button class="btn btn-warning" onclick="showEditMaxDevices('${r.id}', ${maxDevices})">Modifier Max Appareils</button>
+        <button class="btn btn-primary" onclick="showEditMaxUsers('${r.id}', ${maxUsers})">Modifier Max Utilisateurs</button>
       </div>
     `);
   } catch (error) {
     alert('Erreur: ' + error.message);
   }
+}
+
+// Show Edit Max Users Modal
+function showEditMaxUsers(restaurantId, currentMax) {
+  openModal('Modifier le Nombre d\'Utilisateurs', \`
+    <form id="editMaxUsersForm">
+      <p style="font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 1rem;">
+        Modifiez le nombre maximum d'utilisateurs pour cet etablissement (admin inclus).
+      </p>
+      <div class="form-group">
+        <label>Nombre max d'utilisateurs</label>
+        <select name="maxUsers">
+          <option value="4" \${currentMax === 4 ? 'selected' : ''}>4 utilisateurs</option>
+          <option value="6" \${currentMax === 6 ? 'selected' : ''}>6 utilisateurs</option>
+          <option value="10" \${currentMax === 10 ? 'selected' : ''}>10 utilisateurs</option>
+          <option value="15" \${currentMax === 15 ? 'selected' : ''}>15 utilisateurs</option>
+          <option value="20" \${currentMax === 20 ? 'selected' : ''}>20 utilisateurs</option>
+          <option value="50" \${currentMax === 50 ? 'selected' : ''}>50 utilisateurs</option>
+          <option value="999" \${currentMax >= 999 ? 'selected' : ''}>Illimite</option>
+        </select>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="viewRestaurant('\${restaurantId}')">Annuler</button>
+        <button type="submit" class="btn btn-primary">Enregistrer</button>
+      </div>
+    </form>
+  \`);
+
+  document.getElementById('editMaxUsersForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+
+    try {
+      await apiCall(\`/api/restaurants/\${restaurantId}/max-users\`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          maxUsers: parseInt(formData.get('maxUsers'))
+        })
+      });
+
+      alert('Nombre d\\'utilisateurs mis a jour!');
+      viewRestaurant(restaurantId);
+    } catch (error) {
+      alert('Erreur: ' + error.message);
+    }
+  });
 }
 
 // Show Edit Admin Credentials Modal
@@ -1675,6 +1759,7 @@ window.deleteRestaurant = deleteRestaurant;
 window.showEditAdminCredentials = showEditAdminCredentials;
 window.showEditRestaurant = showEditRestaurant;
 window.showEditMaxDevices = showEditMaxDevices;
+window.showEditMaxUsers = showEditMaxUsers;
 window.toggleVersion = toggleVersion;
 window.deleteVersion = deleteVersion;
 window.copyToClipboard = copyToClipboard;

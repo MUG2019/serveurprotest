@@ -1598,6 +1598,29 @@ router.post('/users', async (req, res) => {
       });
     }
 
+    // Vérifier la limite d'utilisateurs
+    const restaurant = db.prepare(`
+      SELECT max_users FROM restaurants WHERE id = ?
+    `).get(restaurantId);
+
+    const maxUsers = restaurant?.max_users || 4; // Default 4 si non défini
+
+    // Compter les utilisateurs actuels (y compris l'admin)
+    const currentUserCount = db.prepare(`
+      SELECT COUNT(*) as count FROM restaurant_users WHERE restaurant_id = ?
+    `).get(restaurantId);
+
+    // L'admin compte comme 1 utilisateur, donc on compte tous les utilisateurs
+    if (currentUserCount.count >= maxUsers) {
+      return res.status(403).json({
+        success: false,
+        message: `Limite d'utilisateurs atteinte (${maxUsers}). Contactez votre administrateur pour augmenter la limite.`,
+        code: 'USER_LIMIT_REACHED',
+        currentUsers: currentUserCount.count,
+        maxUsers: maxUsers
+      });
+    }
+
     // Hasher le mot de passe
     const passwordHash = password ? await bcrypt.hash(password, 10) : null;
     const pinHash = pin ? await bcrypt.hash(String(pin), 10) : null;

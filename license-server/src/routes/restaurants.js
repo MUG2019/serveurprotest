@@ -49,7 +49,8 @@ router.post('/', authenticateAdmin, (req, res) => {
       adminUsername,
       adminPassword,
       adminEmail,     // Email pour connexion cloud mobile
-      maxDevices,     // Nombre max d'appareils/tablettes
+      maxDevices,     // Nombre max d'appareils/tablettes (legacy)
+      maxUsers,       // Nombre max d'utilisateurs (min 4)
       establishmentType,
       currency
     } = req.body;
@@ -85,7 +86,8 @@ router.post('/', authenticateAdmin, (req, res) => {
       adminUsername: adminUsername || null,
       adminPassword,
       adminEmail: adminEmail || email, // Utiliser adminEmail ou email du restaurant
-      maxDevices: parseInt(maxDevices) || 5
+      maxDevices: parseInt(maxDevices) || 5,
+      maxUsers: parseInt(maxUsers) || 4  // Minimum 4 utilisateurs
     });
 
     res.status(201).json(restaurant);
@@ -284,6 +286,93 @@ router.patch('/:id/max-devices', authenticateAdmin, (req, res) => {
     res.json({ success: true, maxDevices: parseInt(maxDevices) });
   } catch (error) {
     console.error('Erreur mise à jour max_devices:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Mettre à jour le nombre max d'utilisateurs
+router.patch('/:id/max-users', authenticateAdmin, (req, res) => {
+  try {
+    const { maxUsers } = req.body;
+    const { getDatabase } = require('../services/database');
+    const db = getDatabase();
+
+    if (!maxUsers || maxUsers < 4) {
+      return res.status(400).json({ error: 'maxUsers doit être au moins 4' });
+    }
+
+    // Ajouter la colonne si elle n'existe pas
+    try { db.exec(`ALTER TABLE restaurants ADD COLUMN max_users INTEGER DEFAULT 4`); } catch (e) {}
+
+    db.prepare('UPDATE restaurants SET max_users = ?, updated_at = ? WHERE id = ?')
+      .run(parseInt(maxUsers), Date.now(), req.params.id);
+
+    res.json({ success: true, maxUsers: parseInt(maxUsers) });
+  } catch (error) {
+    console.error('Erreur mise à jour max_users:', error);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// Obtenir le nombre d'utilisateurs d'un restaurant
+router.get('/:id/users-count', authenticateAdmin, (req, res) => {
+  try {
+    const { getDatabase } = require('../services/database');
+    const db = getDatabase();
+    const restaurantId = req.params.id;
+
+    // Récupérer max_users du restaurant
+    const restaurant = db.prepare(`
+      SELECT max_users FROM restaurants WHERE id = ?
+    `).get(restaurantId);
+
+    if (!restaurant) {
+      return res.status(404).json({ error: 'Restaurant non trouvé' });
+    }
+
+    const maxUsers = restaurant.max_users || 4;
+
+    // Compter les utilisateurs dans restaurant_users (utilisateurs créés via l'app)
+    let restaurantUsersCount = 0;
+    try {
+      const result = db.prepare(`
+        SELECT COUNT(*) as count FROM restaurant_users WHERE restaurant_id = ?
+      `).get(restaurantId);
+      restaurantUsersCount = result?.count || 0;
+    } catch (e) {
+      console.log('Table restaurant_users non disponible');
+    }
+
+    // Compter les utilisateurs cloud (si licence existe)
+    let cloudUsersCount = 0;
+    try {
+      const license = db.prepare(`
+        SELECT id FROM licenses WHERE restaurant_id = ? AND status = 'active' LIMIT 1
+      `).get(restaurantId);
+
+      if (license) {
+        const result = db.prepare(`
+          SELECT COUNT(*) as count FROM cloud_users WHERE license_id = ?
+        `).get(license.id);
+        cloudUsersCount = result?.count || 0;
+      }
+    } catch (e) {
+      console.log('Erreur comptage cloud_users:', e.message);
+    }
+
+    // L'admin compte comme 1, plus les utilisateurs créés
+    // Note: Si restaurant_users existe, l'admin est déjà dedans
+    const currentUsers = restaurantUsersCount > 0 ? restaurantUsersCount : (cloudUsersCount + 1);
+
+    res.json({
+      currentUsers,
+      maxUsers,
+      restaurantUsersCount,
+      cloudUsersCount,
+      canCreateMore: currentUsers < maxUsers
+    });
+  } catch (error) {
+    console.error('Erreur comptage utilisateurs:', error);
     res.status(500).json({ error: 'Erreur serveur' });
   }
 });

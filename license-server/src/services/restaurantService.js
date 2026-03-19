@@ -38,8 +38,12 @@ function createRestaurant(data) {
     adminUsername,
     adminPassword,
     adminEmail, // Email pour connexion cloud
-    maxDevices  // Nombre max de tablettes/appareils
+    maxDevices,  // Nombre max de tablettes/appareils (legacy)
+    maxUsers     // Nombre max d'utilisateurs (minimum 4)
   } = data;
+
+  // Valider maxUsers (minimum 4)
+  const userLimit = Math.max(4, parseInt(maxUsers) || 4);
 
   // Valider le type d'établissement
   const type = establishmentType && ESTABLISHMENT_TYPES[establishmentType] ? establishmentType : 'restaurant';
@@ -67,14 +71,17 @@ function createRestaurant(data) {
 
   // Créer le restaurant et les utilisateurs dans une transaction
   const createWithUsers = db.transaction(() => {
-    // Créer le restaurant avec max_devices
+    // Ajouter la colonne max_users si elle n'existe pas
+    try { db.exec(`ALTER TABLE restaurants ADD COLUMN max_users INTEGER DEFAULT 4`); } catch (e) {}
+
+    // Créer le restaurant avec max_devices et max_users
     db.prepare(`
       INSERT INTO restaurants (
         id, name, owner_name, establishment_type, email, phone, address,
         country, city, currency, notes, admin_username, admin_password_hash,
-        max_devices, is_active, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-    `).run(id, name, ownerName, type, email, phone, address, country, city, currency || 'GNF', notes, adminUsername || null, adminPasswordHash, maxDevices || 5, now, now);
+        max_devices, max_users, is_active, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+    `).run(id, name, ownerName, type, email, phone, address, country, city, currency || 'GNF', notes, adminUsername || null, adminPasswordHash, maxDevices || 5, userLimit, now, now);
 
     // Créer automatiquement l'utilisateur portail avec les mêmes identifiants
     if (adminUsername && adminPasswordHash) {
@@ -115,7 +122,8 @@ function createRestaurant(data) {
     currency: currency || 'GNF',
     adminUsername,
     adminIdentifier: cloudAdminIdentifier,
-    maxDevices: maxDevices || 5
+    maxDevices: maxDevices || 5,
+    maxUsers: userLimit
   };
 }
 
