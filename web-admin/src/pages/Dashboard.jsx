@@ -14,7 +14,7 @@ import {
   Download, Upload, Trash2, ArrowRightLeft, Monitor
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import DateRangePicker, { getDateRange } from '../components/DateRangePicker';
+import { getDateRange } from '../components/DateRangePicker';
 import { isInDateRange, parseTimestamp } from '../utils/dateUtils';
 
 // ═══════════════════════════════════════════════════════════════
@@ -384,24 +384,6 @@ export default function Dashboard() {
   // Devices stats
   const onlineDevices = devices.filter(d => d.status === 'online' || d.is_online).length;
 
-  // Fonction pour obtenir le label du filtre (comme mobile)
-  const getFilterLabel = () => {
-    if (dateFilter.filter === 'custom' && dateFilter.customStart) {
-      const formatDate = (d) => {
-        const date = new Date(d);
-        return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
-      };
-      return `${formatDate(dateFilter.customStart)} - ${formatDate(dateFilter.customEnd)}`;
-    }
-    const labels = {
-      today: "Aujourd'hui",
-      week: '7 jours',
-      month: '30 jours',
-      year: '1 an',
-    };
-    return labels[dateFilter.filter] || dateFilter.filter;
-  };
-
   return (
     <div className="space-y-6">
       {/* Header - comme mobile */}
@@ -418,31 +400,12 @@ export default function Dashboard() {
         </button>
       </div>
 
-      {/* Date filter - mêmes options que le mobile */}
-      <DateRangePicker
-        value={dateFilter}
-        onChange={setDateFilter}
-        showCustom={true}
-        options={[
-          { key: 'today', label: "Aujourd'hui" },
-          { key: 'week', label: '7 jours' },
-          { key: 'month', label: '30 jours' },
-          { key: 'year', label: '1 an' },
-          { key: 'custom', label: 'Personnalisé' },
-        ]}
-      />
-
       {isLoading ? (
         <div className="flex justify-center py-12">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
         </div>
       ) : (
         <>
-          {/* Period label - comme mobile */}
-          <div className="text-sm text-gray-500">
-            Période: {getFilterLabel()}
-          </div>
-
           {/* Alertes banner */}
           {unreadAlerts.length > 0 && (
             <Link to="/alerts" className="block">
