@@ -1711,59 +1711,51 @@ router.get('/:restaurantId/stats/daily', (req, res) => {
   }
 });
 
-// --- Stats Dashboard (complet) ---
+// --- Stats Dashboard (complet) - aligné avec cloudSync ---
 router.get('/:restaurantId/stats/dashboard', (req, res) => {
   try {
     const db = getDatabase();
     const restaurantId = req.params.restaurantId;
 
-    const now = new Date();
-    const todayStart = new Date(now);
-    todayStart.setHours(0, 0, 0, 0);
+    const now = Date.now();
+    const todayStart = new Date().setHours(0, 0, 0, 0);
+    // Même calcul que cloudSync: 7 derniers jours
+    const weekStart = now - (7 * 24 * 60 * 60 * 1000);
+    // Même calcul que cloudSync: 30 derniers jours
+    const monthStart = now - (30 * 24 * 60 * 60 * 1000);
 
-    // Début de la semaine (lundi)
-    const weekStart = new Date(now);
-    const dayOfWeek = weekStart.getDay();
-    const diff = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-    weekStart.setDate(weekStart.getDate() - diff);
-    weekStart.setHours(0, 0, 0, 0);
+    // Helper pour les stats (comme cloudSync)
+    const getOrderStats = (startTime, endTime = now) => {
+      try {
+        const stats = db.prepare(`
+          SELECT
+            COUNT(*) as orders,
+            COALESCE(SUM(CASE WHEN status IN ('served', 'completed', 'paid') THEN total_amount ELSE 0 END), 0) as served_revenue,
+            COUNT(CASE WHEN status IN ('served', 'completed', 'paid') THEN 1 END) as served_orders,
+            COUNT(CASE WHEN status = 'new' THEN 1 END) as new_orders,
+            COUNT(CASE WHEN status IN ('pending', 'preparing') THEN 1 END) as preparing_orders,
+            COUNT(CASE WHEN status = 'ready' THEN 1 END) as ready_orders,
+            COUNT(CASE WHEN status IN ('pending', 'preparing', 'ready', 'new') THEN 1 END) as active_orders,
+            COUNT(CASE WHEN status NOT IN ('new', 'cancelled') THEN 1 END) as confirmed_orders,
+            COUNT(CASE WHEN status = 'cancelled' THEN 1 END) as cancelled_orders,
+            COALESCE(SUM(total_amount), 0) as revenue
+          FROM restaurant_orders
+          WHERE restaurant_id = ? AND created_at >= ? AND created_at <= ?
+        `).get(restaurantId, startTime, endTime);
 
-    // Début du mois
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    monthStart.setHours(0, 0, 0, 0);
+        const avgOrder = stats.served_orders > 0 ? Math.round(stats.served_revenue / stats.served_orders) : 0;
+        return { ...stats, average_order: avgOrder };
+      } catch (e) {
+        return { orders: 0, served_revenue: 0, served_orders: 0, new_orders: 0, preparing_orders: 0, ready_orders: 0, active_orders: 0, confirmed_orders: 0, cancelled_orders: 0, revenue: 0, average_order: 0 };
+      }
+    };
 
-    // Stats aujourd'hui
-    const todayStats = db.prepare(`
-      SELECT
-        COUNT(*) as orders,
-        COUNT(CASE WHEN status IN ('served', 'completed') THEN 1 END) as served_orders,
-        COALESCE(SUM(total_amount), 0) as revenue,
-        COALESCE(SUM(CASE WHEN status IN ('served', 'completed') THEN total_amount ELSE 0 END), 0) as served_revenue
-      FROM restaurant_orders
-      WHERE restaurant_id = ? AND created_at >= ?
-    `).get(restaurantId, todayStart.getTime());
-
-    // Stats semaine
-    const weekStats = db.prepare(`
-      SELECT
-        COUNT(*) as orders,
-        COUNT(CASE WHEN status IN ('served', 'completed') THEN 1 END) as served_orders,
-        COALESCE(SUM(total_amount), 0) as revenue,
-        COALESCE(SUM(CASE WHEN status IN ('served', 'completed') THEN total_amount ELSE 0 END), 0) as served_revenue
-      FROM restaurant_orders
-      WHERE restaurant_id = ? AND created_at >= ?
-    `).get(restaurantId, weekStart.getTime());
-
-    // Stats mois
-    const monthStats = db.prepare(`
-      SELECT
-        COUNT(*) as orders,
-        COUNT(CASE WHEN status IN ('served', 'completed') THEN 1 END) as served_orders,
-        COALESCE(SUM(total_amount), 0) as revenue,
-        COALESCE(SUM(CASE WHEN status IN ('served', 'completed') THEN total_amount ELSE 0 END), 0) as served_revenue
-      FROM restaurant_orders
-      WHERE restaurant_id = ? AND created_at >= ?
-    `).get(restaurantId, monthStart.getTime());
+    // Stats du jour
+    const todayStats = getOrderStats(todayStart);
+    // Stats de la semaine (7 derniers jours)
+    const weekStats = getOrderStats(weekStart);
+    // Stats du mois (30 derniers jours)
+    const monthStats = getOrderStats(monthStart);
 
     // Appareils connectés
     let devicesStats = { online: 0, total: 0 };
@@ -1778,28 +1770,68 @@ router.get('/:restaurantId/stats/dashboard', (req, res) => {
       devicesStats = { online: devices?.online || 0, total: devices?.total || 0 };
     } catch (e) {}
 
+    // Solde caisse (comme cloudSync)
+    let cashBalance = 0;
+    try {
+      const lastMovement = db.prepare(
+        'SELECT balance FROM restaurant_cash_movements WHERE restaurant_id = ? ORDER BY created_at DESC LIMIT 1'
+      ).get(restaurantId);
+      cashBalance = lastMovement?.balance || 0;
+    } catch (e) {}
+
+    // Tables
+    let tablesStats = { total: 0, occupied: 0 };
+    try {
+      const tables = db.prepare(`
+        SELECT COUNT(*) as total,
+          COUNT(CASE WHEN status = 'occupied' THEN 1 END) as occupied
+        FROM restaurant_tables WHERE restaurant_id = ?
+      `).get(restaurantId);
+      tablesStats = { total: tables?.total || 0, occupied: tables?.occupied || 0 };
+    } catch (e) {}
+
     res.json({
       success: true,
       data: {
         today: {
-          orders: todayStats?.orders || 0,
-          served_orders: todayStats?.served_orders || 0,
-          revenue: todayStats?.revenue || 0,
-          served_revenue: todayStats?.served_revenue || 0
+          orders: todayStats.orders,
+          revenue: todayStats.revenue,
+          served_revenue: todayStats.served_revenue,
+          served_orders: todayStats.served_orders,
+          new_orders: todayStats.new_orders,
+          preparing_orders: todayStats.preparing_orders,
+          ready_orders: todayStats.ready_orders,
+          active_orders: todayStats.active_orders,
+          confirmed_orders: todayStats.confirmed_orders,
+          cancelled_orders: todayStats.cancelled_orders,
+          average_order: todayStats.average_order
         },
         week: {
-          orders: weekStats?.orders || 0,
-          served_orders: weekStats?.served_orders || 0,
-          revenue: weekStats?.revenue || 0,
-          served_revenue: weekStats?.served_revenue || 0
+          orders: weekStats.orders,
+          revenue: weekStats.revenue,
+          served_revenue: weekStats.served_revenue,
+          served_orders: weekStats.served_orders,
+          confirmed_orders: weekStats.confirmed_orders,
+          cancelled_orders: weekStats.cancelled_orders
         },
         month: {
-          orders: monthStats?.orders || 0,
-          served_orders: monthStats?.served_orders || 0,
-          revenue: monthStats?.revenue || 0,
-          served_revenue: monthStats?.served_revenue || 0
+          orders: monthStats.orders,
+          revenue: monthStats.revenue,
+          served_revenue: monthStats.served_revenue,
+          served_orders: monthStats.served_orders,
+          confirmed_orders: monthStats.confirmed_orders,
+          cancelled_orders: monthStats.cancelled_orders
         },
-        devices: devicesStats
+        tables: {
+          total: tablesStats.total,
+          occupied: tablesStats.occupied,
+          free: tablesStats.total - tablesStats.occupied
+        },
+        cash: { balance: cashBalance },
+        devices: {
+          total: devicesStats.total,
+          online: devicesStats.online
+        }
       }
     });
   } catch (error) {

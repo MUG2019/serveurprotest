@@ -351,13 +351,8 @@ export default function Dashboard() {
 
   const totalExpenses = filteredStats?.expenses?.total ?? filteredExpenses.reduce((s, e) => s + (e.amount || 0), 0);
 
-  // Cash flow
-  const CASH_IN_TYPES = ['in', 'open', 'deposit', 'opening', 'sale', 'income', 'revenue'];
-  const CASH_OUT_TYPES = ['out', 'close', 'withdrawal', 'closing', 'expense', 'payment'];
-
-  const cashIn = filteredCashMovements.filter(m => CASH_IN_TYPES.includes(m.type)).reduce((s, m) => s + (m.amount || 0), 0);
-  const cashOut = filteredCashMovements.filter(m => CASH_OUT_TYPES.includes(m.type)).reduce((s, m) => s + (m.amount || 0), 0);
-  const cashBalance = cashIn - cashOut;
+  // Solde caisse - utiliser uniquement l'API dashboardData pour éviter les incohérences
+  const cashBalance = dashboardData?.cash?.balance ?? 0;
 
   // Stock stats
   const lowStockCount = stockStats?.lowStockCount ?? stock.filter(s => {
@@ -474,7 +469,7 @@ export default function Dashboard() {
             <StatCard
               icon={Briefcase}
               label="Solde caisse"
-              value={formatCurrency(dashboardData?.cash?.balance ?? cashBalance)}
+              value={formatCurrency(cashBalance)}
               color="blue"
             />
           </div>
