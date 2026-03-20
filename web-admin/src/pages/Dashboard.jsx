@@ -2,15 +2,15 @@ import { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
 import {
-  getStats, getSyncStatus, getCashMovements, getDashboard, getOrders, getPayments, getAlerts,
-  menuAPI, usersAPI, zonesAPI, tablesAPI, stockAPI, expensesAPI, getStockStats, devicesAPI,
+  getStats, getCashMovements, getDashboard, getOrders, getPayments, getAlerts,
+  tablesAPI, stockAPI, expensesAPI, getStockStats, devicesAPI,
   getPaymentStats, getOrderTypeStats, getFilteredStats
 } from '../api/restaurant';
 import {
-  ShoppingCart, DollarSign, Users, UtensilsCrossed, RefreshCw, Wifi, WifiOff,
+  DollarSign, Users, UtensilsCrossed, RefreshCw, Wifi,
   TrendingUp, TrendingDown, Package, AlertTriangle, Briefcase, CheckCircle,
   Clock, Settings, Bell, FileText, CreditCard, Smartphone, Database, BarChart2,
-  PieChart, Banknote, MapPin, Award, XCircle, ShoppingBag, Truck,
+  PieChart, Banknote, MapPin, ShoppingBag, Truck,
   Download, Upload, Trash2, ArrowRightLeft, Monitor
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -189,51 +189,6 @@ function PaymentStatsCard({ data, formatCurrency }) {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// Stock Movements Component
-// ═══════════════════════════════════════════════════════════════
-function StockMovementsCard({ movements }) {
-  if (!movements || movements.length === 0) return null;
-
-  const getIcon = (type) => {
-    switch (type) {
-      case 'purchase': return Download;
-      case 'usage': return Upload;
-      case 'waste': return Trash2;
-      default: return ArrowRightLeft;
-    }
-  };
-
-  return (
-    <div className="bg-white rounded-lg border border-gray-200 p-5">
-      <div className="flex items-center gap-2 mb-4">
-        <Package className="w-5 h-5 text-indigo-600" />
-        <h3 className="font-semibold text-gray-900">Derniers mouvements stock</h3>
-      </div>
-      <div className="space-y-2">
-        {movements.slice(0, 5).map((m, idx) => {
-          const IconComp = getIcon(m.type);
-          const isPositive = m.quantity > 0;
-          return (
-            <div key={idx} className="flex items-center gap-3 py-2 border-b border-gray-100 last:border-b-0">
-              <div className={`w-8 h-8 rounded-full flex items-center justify-center ${isPositive ? 'bg-green-100' : 'bg-red-100'}`}>
-                <IconComp className={`w-4 h-4 ${isPositive ? 'text-green-600' : 'text-red-600'}`} />
-              </div>
-              <span className="flex-1 text-sm text-gray-700 truncate">{m.ingredient_name}</span>
-              <span className={`text-sm font-medium ${isPositive ? 'text-green-600' : 'text-red-600'}`}>
-                {isPositive ? '+' : ''}{m.quantity} {m.unit}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-      <Link to="/stock" className="block text-center text-sm text-indigo-600 hover:text-indigo-700 mt-3">
-        Voir tout l'historique →
-      </Link>
-    </div>
-  );
-}
-
-// ═══════════════════════════════════════════════════════════════
 // Main Dashboard Component
 // ═══════════════════════════════════════════════════════════════
 export default function Dashboard() {
@@ -263,31 +218,7 @@ export default function Dashboard() {
     queryKey: ['dashboard', selectedRestaurant, lastRefresh],
     queryFn: () => getDashboard(selectedRestaurant),
     enabled: !!selectedRestaurant,
-    refetchInterval: 30000, // Rafraîchir toutes les 30 secondes
-  });
-
-  const { data: syncData } = useQuery({
-    queryKey: ['sync-status', selectedRestaurant, lastRefresh],
-    queryFn: () => getSyncStatus(selectedRestaurant),
-    enabled: !!selectedRestaurant,
-  });
-
-  const { data: menuItems = [] } = useQuery({
-    queryKey: ['menu', selectedRestaurant],
-    queryFn: () => menuAPI.getAll(selectedRestaurant),
-    enabled: !!selectedRestaurant,
-  });
-
-  const { data: users = [] } = useQuery({
-    queryKey: ['users', selectedRestaurant],
-    queryFn: () => usersAPI.getAll(selectedRestaurant),
-    enabled: !!selectedRestaurant,
-  });
-
-  const { data: zones = [] } = useQuery({
-    queryKey: ['zones', selectedRestaurant],
-    queryFn: () => zonesAPI.getAll(selectedRestaurant),
-    enabled: !!selectedRestaurant,
+    refetchInterval: 30000,
   });
 
   const { data: tables = [] } = useQuery({
@@ -456,57 +387,39 @@ export default function Dashboard() {
   // Devices stats
   const onlineDevices = devices.filter(d => d.status === 'online' || d.is_online).length;
 
+  // Fonction pour obtenir le label du filtre (comme mobile)
+  const getFilterLabel = () => {
+    if (dateFilter.filter === 'custom' && dateFilter.customStart) {
+      const formatDate = (d) => {
+        const date = new Date(d);
+        return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
+      };
+      return `${formatDate(dateFilter.customStart)} - ${formatDate(dateFilter.customEnd)}`;
+    }
+    const labels = {
+      today: "Aujourd'hui",
+      week: '7 jours',
+      month: '30 jours',
+      year: '1 an',
+    };
+    return labels[dateFilter.filter] || dateFilter.filter;
+  };
+
   return (
     <div className="space-y-6">
-      {/* Header */}
+      {/* Header - comme mobile */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900">Tableau de bord</h2>
-          <p className="text-sm text-gray-500">Bonjour, {user?.fullName || user?.username || 'Admin'}</p>
+          <h2 className="text-2xl font-bold text-gray-900">Bonjour, {user?.fullName || user?.username || 'Admin'}</h2>
         </div>
-        <div className="flex items-center gap-3">
-          {syncData && (
-            <div className="flex items-center gap-2 text-sm">
-              {syncData.licenseStatus === 'active' ? (
-                <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-green-50 text-green-600">
-                  <Wifi className="w-4 h-4" /> En ligne
-                </span>
-              ) : (
-                <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-red-50 text-red-600">
-                  <WifiOff className="w-4 h-4" /> {syncData.licenseStatus || 'Hors ligne'}
-                </span>
-              )}
-            </div>
-          )}
-          <button
-            onClick={() => setLastRefresh(Date.now())}
-            className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg"
-            title="Actualiser"
-          >
-            <RefreshCw className="w-5 h-5" />
-          </button>
-        </div>
+        <button
+          onClick={() => setLastRefresh(Date.now())}
+          className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg"
+          title="Actualiser"
+        >
+          <RefreshCw className="w-5 h-5" />
+        </button>
       </div>
-
-      {/* Unread alerts banner */}
-      {unreadAlerts.length > 0 && (
-        <Link to="/alerts" className="block">
-          <div className={`rounded-lg p-4 flex items-center gap-3 ${criticalAlerts.length > 0 ? 'bg-red-50 border border-red-200' : 'bg-yellow-50 border border-yellow-200'}`}>
-            <Bell className={`w-6 h-6 flex-shrink-0 ${criticalAlerts.length > 0 ? 'text-red-600' : 'text-yellow-600'}`} />
-            <div className="flex-1">
-              <p className={`font-medium ${criticalAlerts.length > 0 ? 'text-red-800' : 'text-yellow-800'}`}>
-                {unreadAlerts.length} alerte(s) non lue(s)
-              </p>
-              <p className={`text-sm ${criticalAlerts.length > 0 ? 'text-red-700' : 'text-yellow-700'}`}>
-                {criticalAlerts.length > 0 ? `${criticalAlerts.length} critique(s)` : 'Cliquez pour voir les détails'}
-              </p>
-            </div>
-            <span className={`${criticalAlerts.length > 0 ? 'text-red-700' : 'text-yellow-700'}`}>
-              Voir →
-            </span>
-          </div>
-        </Link>
-      )}
 
       {/* Date filter - mêmes options que le mobile */}
       <DateRangePicker
@@ -528,6 +441,11 @@ export default function Dashboard() {
         </div>
       ) : (
         <>
+          {/* Period label - comme mobile */}
+          <div className="text-sm text-gray-500">
+            Période: {getFilterLabel()}
+          </div>
+
           {/* Main stats grid - identique au mobile */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
@@ -589,21 +507,90 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* Stock alerts */}
-          {(lowStockCount > 0 || outOfStockCount > 0) && (
-            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 flex items-center gap-3">
-              <AlertTriangle className="w-6 h-6 text-yellow-600 flex-shrink-0" />
-              <div className="flex-1">
-                <p className="font-medium text-yellow-800">Alerte stock</p>
-                <p className="text-sm text-yellow-700">
-                  {outOfStockCount > 0 && `${outOfStockCount} en rupture`}
-                  {outOfStockCount > 0 && lowStockCount > 0 && ' • '}
-                  {lowStockCount > 0 && `${lowStockCount} en stock bas`}
+          {/* Alertes banner - comme mobile (après Détails Ventes) */}
+          {unreadAlerts.length > 0 && (
+            <Link to="/alerts" className="block">
+              <div className="rounded-lg p-4 flex items-center gap-3 bg-red-50 border border-red-200">
+                <div className="w-9 h-9 rounded-full bg-red-100 flex items-center justify-center">
+                  <Bell className="w-5 h-5 text-red-600" />
+                </div>
+                <p className="font-medium text-red-800 flex-1">
+                  {unreadAlerts.length} alerte(s) non lue(s)
                 </p>
+                <span className="text-red-600">→</span>
               </div>
-              <Link to="/stock" className="text-yellow-700 hover:text-yellow-900">
-                Voir →
-              </Link>
+            </Link>
+          )}
+
+          {/* Gestion des Stocks - comme mobile */}
+          {stockStats && (
+            <div className="bg-white rounded-lg border border-gray-200 p-5">
+              <div className="flex items-center gap-2 mb-4">
+                <Package className="w-5 h-5 text-indigo-600" />
+                <h3 className="font-semibold text-gray-900">Gestion des Stocks</h3>
+              </div>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+                <div className="bg-indigo-50 rounded-lg p-3 text-center">
+                  <p className="text-lg font-bold text-indigo-600">{stockStats.totalIngredients || stock.length}</p>
+                  <p className="text-xs text-gray-500">Ingrédients</p>
+                </div>
+                <div className={`rounded-lg p-3 text-center ${lowStockCount > 0 ? 'bg-yellow-50' : 'bg-gray-50'}`}>
+                  <p className={`text-lg font-bold ${lowStockCount > 0 ? 'text-yellow-600' : 'text-gray-900'}`}>{lowStockCount}</p>
+                  <p className="text-xs text-gray-500">Stock bas</p>
+                </div>
+                <div className={`rounded-lg p-3 text-center ${outOfStockCount > 0 ? 'bg-red-50' : 'bg-gray-50'}`}>
+                  <p className={`text-lg font-bold ${outOfStockCount > 0 ? 'text-red-600' : 'text-gray-900'}`}>{outOfStockCount}</p>
+                  <p className="text-xs text-gray-500">Rupture</p>
+                </div>
+                <div className="bg-gray-50 rounded-lg p-3 text-center">
+                  <p className="text-lg font-bold text-gray-900">{new Intl.NumberFormat('fr-FR').format(stockValue)}</p>
+                  <p className="text-xs text-gray-500">Valeur ({currency})</p>
+                </div>
+              </div>
+
+              {/* Stock alerts banner - comme mobile */}
+              {(lowStockCount > 0 || outOfStockCount > 0) && (
+                <div className="bg-yellow-50 border-l-4 border-yellow-500 rounded-lg p-3 mb-4 flex items-center gap-2">
+                  <AlertTriangle className="w-5 h-5 text-yellow-600" />
+                  <p className="text-sm text-gray-700">
+                    {outOfStockCount > 0
+                      ? `${outOfStockCount} ingrédient(s) en rupture`
+                      : `${lowStockCount} ingrédient(s) en stock bas`}
+                  </p>
+                </div>
+              )}
+
+              {/* Derniers mouvements - comme mobile */}
+              {recentStockMovements && recentStockMovements.length > 0 && (
+                <div className="bg-gray-50 rounded-lg p-3">
+                  <p className="text-xs text-gray-500 mb-2">Derniers mouvements</p>
+                  <div className="space-y-2">
+                    {recentStockMovements.slice(0, 3).map((m, idx) => {
+                      const getIcon = (type) => {
+                        switch (type) {
+                          case 'purchase': return Download;
+                          case 'usage': return Upload;
+                          case 'waste': return Trash2;
+                          default: return ArrowRightLeft;
+                        }
+                      };
+                      const IconComp = getIcon(m.type);
+                      const isPositive = m.quantity > 0;
+                      return (
+                        <div key={idx} className="flex items-center gap-2 py-1 border-b border-gray-200 last:border-b-0">
+                          <div className={`w-7 h-7 rounded-full flex items-center justify-center ${isPositive ? 'bg-green-100' : 'bg-red-100'}`}>
+                            <IconComp className={`w-3.5 h-3.5 ${isPositive ? 'text-green-600' : 'text-red-600'}`} />
+                          </div>
+                          <span className="flex-1 text-sm text-gray-700 truncate">{m.ingredient_name}</span>
+                          <span className={`text-sm font-medium ${isPositive ? 'text-green-600' : 'text-red-600'}`}>
+                            {isPositive ? '+' : ''}{m.quantity} {m.unit}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -637,130 +624,98 @@ export default function Dashboard() {
             </div>
           )}
 
-          {/* Order Type & Payment Stats */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <OrderTypeStatsCard data={orderTypeStatsData} formatCurrency={formatCurrency} />
-            <PaymentStatsCard data={paymentStatsData} formatCurrency={formatCurrency} />
-          </div>
+          {/* Ventes par Type - comme mobile */}
+          <OrderTypeStatsCard data={orderTypeStatsData} formatCurrency={formatCurrency} />
 
-          {/* Details section */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Stock stats */}
-            <div className="bg-white rounded-lg border border-gray-200 p-5">
-              <div className="flex items-center gap-2 mb-4">
-                <Package className="w-5 h-5 text-indigo-600" />
-                <h3 className="font-semibold text-gray-900">Gestion des stocks</h3>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="bg-indigo-50 rounded-lg p-3 text-center">
-                  <p className="text-xs text-gray-500">Ingrédients</p>
-                  <p className="text-lg font-bold text-indigo-600">{stock.length}</p>
-                </div>
-                <div className={`rounded-lg p-3 text-center ${lowStockCount > 0 ? 'bg-yellow-50' : 'bg-gray-50'}`}>
-                  <p className="text-xs text-gray-500">Stock bas</p>
-                  <p className={`text-lg font-bold ${lowStockCount > 0 ? 'text-yellow-600' : 'text-gray-900'}`}>{lowStockCount}</p>
-                </div>
-                <div className={`rounded-lg p-3 text-center ${outOfStockCount > 0 ? 'bg-red-50' : 'bg-gray-50'}`}>
-                  <p className="text-xs text-gray-500">Rupture</p>
-                  <p className={`text-lg font-bold ${outOfStockCount > 0 ? 'text-red-600' : 'text-gray-900'}`}>{outOfStockCount}</p>
-                </div>
-                <div className="bg-gray-50 rounded-lg p-3 text-center">
-                  <p className="text-xs text-gray-500">Valeur stock</p>
-                  <p className="text-lg font-bold text-gray-900">{new Intl.NumberFormat('fr-FR').format(stockValue)}</p>
-                </div>
-              </div>
-            </div>
+          {/* Paiements par Mode - comme mobile */}
+          <PaymentStatsCard data={paymentStatsData} formatCurrency={formatCurrency} />
 
-            {/* Stock movements */}
-            <StockMovementsCard movements={recentStockMovements} />
-
-            {/* Connected devices */}
-            <div className="bg-white rounded-lg border border-gray-200 p-5">
-              <div className="flex items-center gap-2 mb-4">
-                <Smartphone className="w-5 h-5 text-indigo-600" />
-                <h3 className="font-semibold text-gray-900">Appareils Connectés</h3>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="bg-green-50 rounded-lg p-4 text-center">
-                  <Wifi className="w-6 h-6 text-green-600 mx-auto mb-1" />
-                  <p className="text-2xl font-bold text-green-600">{dashboardData?.devices?.online || onlineDevices}</p>
-                  <p className="text-xs text-gray-500">En ligne</p>
-                </div>
-                <div className="bg-gray-50 rounded-lg p-4 text-center">
-                  <Monitor className="w-6 h-6 text-gray-600 mx-auto mb-1" />
-                  <p className="text-2xl font-bold text-gray-900">{dashboardData?.devices?.total || devices.length}</p>
-                  <p className="text-xs text-gray-500">Total</p>
-                </div>
-              </div>
-              <Link to="/connected-devices" className="block text-center text-sm text-indigo-600 hover:text-indigo-700 mt-3">
-                Gérer les appareils →
-              </Link>
-            </div>
-          </div>
-
-          {/* Sales details */}
-          <div className="bg-white rounded-lg border border-gray-200 p-5">
-            <div className="flex items-center gap-2 mb-4">
-              <BarChart2 className="w-5 h-5 text-indigo-600" />
-              <h3 className="font-semibold text-gray-900">Configuration</h3>
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <div className="bg-gray-50 rounded-lg p-3 text-center">
-                <p className="text-xs text-gray-500">Articles menu</p>
-                <p className="text-lg font-bold text-gray-900">{menuItems.length || stats?.total_menu_items || 0}</p>
-              </div>
-              <div className="bg-gray-50 rounded-lg p-3 text-center">
-                <p className="text-xs text-gray-500">Utilisateurs</p>
-                <p className="text-lg font-bold text-gray-900">{users.length || stats?.total_users || 0}</p>
-              </div>
-              <div className="bg-gray-50 rounded-lg p-3 text-center">
-                <p className="text-xs text-gray-500">Zones</p>
-                <p className="text-lg font-bold text-gray-900">{zones.length}</p>
-              </div>
-              <div className="bg-gray-50 rounded-lg p-3 text-center">
-                <p className="text-xs text-gray-500">Tables</p>
-                <p className="text-lg font-bold text-gray-900">{tables.length || stats?.total_tables || 0}</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Quick links - Admin menu */}
+          {/* Menu Admin - 12 items comme mobile */}
           <div className="bg-white rounded-lg border border-gray-200 p-5">
             <div className="flex items-center gap-2 mb-4">
               <Settings className="w-5 h-5 text-indigo-600" />
               <h3 className="font-semibold text-gray-900">Gestion</h3>
             </div>
-            <div className="grid grid-cols-4 md:grid-cols-6 lg:grid-cols-9 gap-3">
-              <QuickLinkCard to="/menu" icon={UtensilsCrossed} label="Menu" color="orange" />
-              <QuickLinkCard to="/categories" icon={PieChart} label="Catégories" color="purple" />
-              <QuickLinkCard to="/users" icon={Users} label="Utilisateurs" color="blue" />
-              <QuickLinkCard to="/zones" icon={MapPin} label="Zones" color="green" />
-              <QuickLinkCard to="/stock" icon={Package} label="Stock" color="yellow" />
+            <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+              <QuickLinkCard to="/settings" icon={Settings} label="Info Restaurant" color="indigo" />
+              <QuickLinkCard to="/zones" icon={MapPin} label="Tables" color="green" />
+              <QuickLinkCard to="/payment-methods" icon={CreditCard} label="Paiements" color="blue" />
               <QuickLinkCard to="/expenses" icon={TrendingDown} label="Dépenses" color="red" />
-              <QuickLinkCard to="/cash-management" icon={Banknote} label="Caisse" color="green" />
-              <QuickLinkCard to="/payment-methods" icon={CreditCard} label="Paiements" color="indigo" />
-              <QuickLinkCard to="/finance" icon={BarChart2} label="Finance" color="green" />
-              <QuickLinkCard to="/sales-history" icon={ShoppingCart} label="Ventes" color="indigo" />
-              <QuickLinkCard to="/staff-performance" icon={Award} label="Performance" color="purple" />
-              <QuickLinkCard to="/alerts" icon={Bell} label="Alertes" color="red" badge={unreadAlerts.length} />
-              <QuickLinkCard to="/connected-devices" icon={Smartphone} label="Appareils" color="blue" />
+              <QuickLinkCard to="/categories" icon={PieChart} label="Cat. Dépenses" color="purple" />
+              <QuickLinkCard to="/alerts" icon={Bell} label="Alertes" color="orange" badge={unreadAlerts.length} />
+              <QuickLinkCard to="/users" icon={Users} label="Utilisateurs" color="blue" />
+              <QuickLinkCard to="/categories" icon={UtensilsCrossed} label="Cat. Menu" color="orange" />
+              <QuickLinkCard to="/connected-devices" icon={Smartphone} label="Appareils" color="indigo" />
               <QuickLinkCard to="/backups" icon={Database} label="Sauvegardes" color="purple" />
-              <QuickLinkCard to="/audit-logs" icon={FileText} label="Audit" color="indigo" />
-              <QuickLinkCard to="/settings" icon={Settings} label="Paramètres" color="indigo" />
+              <QuickLinkCard to="/audit-logs" icon={FileText} label="Logs Audit" color="indigo" />
+              <QuickLinkCard to="/finance" icon={BarChart2} label="Rapports" color="green" />
             </div>
           </div>
 
-          {/* Sync info */}
-          <div className="flex items-center justify-between text-xs text-gray-400 px-1">
-            <span>
-              Dernière actualisation: {new Date(lastRefresh).toLocaleTimeString('fr-FR')}
-              {syncData?.lastLicenseSync && ` • Sync: ${new Date(syncData.lastLicenseSync).toLocaleString('fr-FR')}`}
-            </span>
-            {syncData?.pendingCloudChanges > 0 && (
-              <span className="flex items-center gap-1 text-orange-500">
-                <RefreshCw className="w-3 h-3" /> {syncData.pendingCloudChanges} modification(s) en attente
-              </span>
-            )}
+          {/* Suivi Stock - comme mobile */}
+          <div className="bg-white rounded-lg border border-gray-200 p-5">
+            <div className="flex items-center gap-2 mb-4">
+              <Package className="w-5 h-5 text-indigo-600" />
+              <h3 className="font-semibold text-gray-900">Suivi Stock</h3>
+            </div>
+
+            <Link to="/finance" className="block">
+              <div className="flex items-center justify-between bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-full bg-yellow-100 flex items-center justify-center">
+                    <BarChart2 className="w-6 h-6 text-yellow-600" />
+                  </div>
+                  <div>
+                    <p className="font-medium text-gray-900">Statistiques Gestion Stock</p>
+                    <p className="text-sm text-gray-500">Voir les finances et achats du gestionnaire</p>
+                  </div>
+                </div>
+                <span className="text-yellow-600">→</span>
+              </div>
+            </Link>
+
+            <Link to="/stock" className="block">
+              <div className="flex items-center justify-between bg-blue-50 border border-blue-200 rounded-lg p-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center">
+                    <FileText className="w-6 h-6 text-blue-600" />
+                  </div>
+                  <div>
+                    <p className="font-medium text-gray-900">Audit Stock</p>
+                    <p className="text-sm text-gray-500">Journal complet des activités du gestionnaire</p>
+                  </div>
+                </div>
+                <span className="text-blue-600">→</span>
+              </div>
+            </Link>
+
+            <p className="text-xs text-gray-400 text-center mt-3 italic">
+              La gestion opérationnelle est effectuée par le gestionnaire de stock
+            </p>
+          </div>
+
+          {/* Appareils Connectés - comme mobile */}
+          <div className="bg-white rounded-lg border border-gray-200 p-5">
+            <div className="flex items-center gap-2 mb-4">
+              <Smartphone className="w-5 h-5 text-indigo-600" />
+              <h3 className="font-semibold text-gray-900">Appareils Connectés</h3>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="bg-green-50 border border-green-200 rounded-lg p-4 text-center">
+                <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-2">
+                  <Wifi className="w-5 h-5 text-green-600" />
+                </div>
+                <p className="text-2xl font-bold text-green-600">{dashboardData?.devices?.online || onlineDevices}</p>
+                <p className="text-sm text-gray-500">En ligne</p>
+              </div>
+              <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 text-center">
+                <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-2">
+                  <Monitor className="w-5 h-5 text-gray-600" />
+                </div>
+                <p className="text-2xl font-bold text-gray-900">{dashboardData?.devices?.total || devices.length}</p>
+                <p className="text-sm text-gray-500">Total</p>
+              </div>
+            </div>
           </div>
         </>
       )}
