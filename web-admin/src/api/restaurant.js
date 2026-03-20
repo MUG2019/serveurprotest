@@ -77,11 +77,15 @@ export const createOrderPayment = (restaurantId, data) =>
 export const getStats = (restaurantId) =>
   client.get(`/stats/daily`).then((r) => r.data.data || r.data);
 
-export const getDashboard = (restaurantId) =>
-  client.get(`/stats/dashboard`).then((r) => r.data.data || r.data);
+export const getDashboard = (restaurantId) => {
+  const params = new URLSearchParams();
+  if (restaurantId) params.append('restaurantId', restaurantId);
+  return client.get(`/stats/dashboard?${params}`).then((r) => r.data.data || r.data);
+};
 
 export const getFilteredStats = (restaurantId, start, end) => {
   const params = new URLSearchParams();
+  if (restaurantId) params.append('restaurantId', restaurantId);
   if (start) params.append('start', start);
   if (end) params.append('end', end);
   return client.get(`/stats/filtered?${params}`).then((r) => r.data.data || r.data);
@@ -89,6 +93,7 @@ export const getFilteredStats = (restaurantId, start, end) => {
 
 export const getPaymentStats = (restaurantId, start, end) => {
   const params = new URLSearchParams();
+  if (restaurantId) params.append('restaurantId', restaurantId);
   if (start) params.append('start', start);
   if (end) params.append('end', end);
   return client.get(`/stats/payment-stats?${params}`).then((r) => r.data.data || r.data);
@@ -96,6 +101,7 @@ export const getPaymentStats = (restaurantId, start, end) => {
 
 export const getOrderTypeStats = (restaurantId, start, end) => {
   const params = new URLSearchParams();
+  if (restaurantId) params.append('restaurantId', restaurantId);
   if (start) params.append('start', start);
   if (end) params.append('end', end);
   return client.get(`/stats/order-type-stats?${params}`).then((r) => r.data.data || r.data);
@@ -130,8 +136,12 @@ export const getTopItems = (restaurantId, limit = 10, start, end) => {
 export const getCashBalance = (restaurantId) =>
   client.get(`/cash/balance`).then((r) => r.data.data || r.data);
 
-export const getCashMovements = (restaurantId, limit = 500) =>
-  client.get(`/cash/movements?limit=${limit}`).then((r) => r.data.data || r.data || []);
+export const getCashMovements = (restaurantId, limit = 500) => {
+  const params = new URLSearchParams();
+  if (restaurantId) params.append('restaurantId', restaurantId);
+  params.append('limit', limit);
+  return client.get(`/cash/movements?${params}`).then((r) => r.data.data || r.data || []);
+};
 
 export const createCashMovement = (restaurantId, data) =>
   client.post(`/cash/movements`, data).then((r) => r.data.data || r.data);
@@ -251,8 +261,11 @@ export const expenseCategoriesAPI = {
 // STOCK - GENERAL
 // =====================================================
 
-export const getStockStats = (restaurantId) =>
-  client.get(`/stock/stats`).then((r) => r.data.data || r.data || {});
+export const getStockStats = (restaurantId) => {
+  const params = new URLSearchParams();
+  if (restaurantId) params.append('restaurantId', restaurantId);
+  return client.get(`/stock/stats?${params}`).then((r) => r.data.data || r.data || {});
+};
 
 export const getLowStock = (restaurantId) =>
   client.get(`/stock/low-stock`).then((r) => r.data.data || r.data || []);
@@ -459,8 +472,12 @@ export const getStockForecast = (restaurantId, ingredientId) =>
 // ALERTES
 // =====================================================
 
-export const getAlerts = (restaurantId, limit = 100) =>
-  client.get(`/alerts?limit=${limit}`).then((r) => r.data.data || r.data || []);
+export const getAlerts = (restaurantId, limit = 100) => {
+  const params = new URLSearchParams();
+  if (restaurantId) params.append('restaurantId', restaurantId);
+  params.append('limit', limit);
+  return client.get(`/alerts?${params}`).then((r) => r.data.data || r.data || []);
+};
 
 export const getUnreadAlerts = (restaurantId) =>
   client.get(`/alerts/unread`).then((r) => r.data.data || r.data || []);

@@ -69,9 +69,19 @@ const cloudAuth = (req, res, next) => {
   }
 
   req.user = decoded;
-  // Utiliser restaurantId du nouveau système (ou tenantId pour rétrocompatibilité)
-  req.restaurantId = decoded.restaurantId || decoded.tenantId;
-  console.log('[CloudAuth] Auth success, calling next() for path:', req.path);
+  // Utiliser restaurantId du query param si fourni (pour le portail web qui peut sélectionner un restaurant)
+  // Sinon utiliser celui du token
+  const queryRestaurantId = req.query.restaurantId;
+  const tokenRestaurantId = decoded.restaurantId || decoded.tenantId;
+
+  // Si le user est super_admin/admin, il peut accéder à n'importe quel restaurant via query param
+  if (queryRestaurantId && (decoded.role === 'super_admin' || decoded.role === 'admin' || decoded.role === 'restaurant_owner')) {
+    req.restaurantId = queryRestaurantId;
+  } else {
+    req.restaurantId = tokenRestaurantId;
+  }
+
+  console.log('[CloudAuth] Auth success, restaurantId:', req.restaurantId, 'path:', req.path);
   next();
 };
 
