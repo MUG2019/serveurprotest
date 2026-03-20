@@ -1807,6 +1807,97 @@ router.get('/:restaurantId/stats/dashboard', (req, res) => {
   }
 });
 
+// --- Stats Filtered (par période) - aligné avec cloudSync ---
+router.get('/:restaurantId/stats/filtered', (req, res) => {
+  try {
+    const db = getDatabase();
+    const restaurantId = req.params.restaurantId;
+    const { start, end } = req.query;
+    const startTime = parseInt(start) || 0;
+    const endTime = parseInt(end) || Date.now();
+
+    let orderStats = {
+      count: 0, revenue: 0, avgTicket: 0,
+      served_orders: 0, served_revenue: 0,
+      confirmed_orders: 0, cancelled_orders: 0,
+      new_orders: 0, preparing_orders: 0, ready_orders: 0
+    };
+
+    try {
+      const stats = db.prepare(`
+        SELECT
+          COUNT(*) as count,
+          COALESCE(SUM(total_amount), 0) as revenue,
+          COALESCE(SUM(CASE WHEN status IN ('served', 'completed', 'paid') THEN total_amount ELSE 0 END), 0) as served_revenue,
+          COUNT(CASE WHEN status IN ('served', 'completed', 'paid') THEN 1 END) as served_orders,
+          COUNT(CASE WHEN status = 'new' THEN 1 END) as new_orders,
+          COUNT(CASE WHEN status IN ('pending', 'preparing') THEN 1 END) as preparing_orders,
+          COUNT(CASE WHEN status = 'ready' THEN 1 END) as ready_orders,
+          COUNT(CASE WHEN status NOT IN ('new', 'cancelled') THEN 1 END) as confirmed_orders,
+          COUNT(CASE WHEN status = 'cancelled' THEN 1 END) as cancelled_orders
+        FROM restaurant_orders
+        WHERE restaurant_id = ? AND created_at >= ? AND created_at <= ?
+      `).get(restaurantId, startTime, endTime);
+
+      orderStats = {
+        count: stats?.count || 0,
+        revenue: stats?.revenue || 0,
+        avgTicket: stats?.served_orders > 0 ? Math.round(stats.served_revenue / stats.served_orders) : 0,
+        served_orders: stats?.served_orders || 0,
+        served_revenue: stats?.served_revenue || 0,
+        new_orders: stats?.new_orders || 0,
+        preparing_orders: stats?.preparing_orders || 0,
+        ready_orders: stats?.ready_orders || 0,
+        confirmed_orders: stats?.confirmed_orders || 0,
+        cancelled_orders: stats?.cancelled_orders || 0
+      };
+    } catch (e) {
+      console.error('[RestaurantAdmin] Erreur stats/filtered:', e.message);
+    }
+
+    // Tables occupées
+    let tablesOccupied = 0, tablesTotal = 0;
+    try {
+      const tables = db.prepare(`
+        SELECT COUNT(*) as total,
+          COUNT(CASE WHEN status = 'occupied' THEN 1 END) as occupied
+        FROM restaurant_tables WHERE restaurant_id = ?
+      `).get(restaurantId);
+      tablesOccupied = tables?.occupied || 0;
+      tablesTotal = tables?.total || 0;
+    } catch (e) {}
+
+    // Format attendu par le Dashboard
+    res.json({
+      success: true,
+      data: {
+        sales: {
+          total_sales: orderStats.revenue,
+          total_orders: orderStats.count,
+          served_orders: orderStats.served_orders,
+          served_revenue: orderStats.served_revenue,
+          average_order: orderStats.avgTicket,
+          active_orders: orderStats.new_orders + orderStats.preparing_orders + orderStats.ready_orders,
+          cancelled_orders: orderStats.cancelled_orders,
+          new_orders: orderStats.new_orders,
+          preparing_orders: orderStats.preparing_orders,
+          ready_orders: orderStats.ready_orders,
+          confirmed_orders: orderStats.confirmed_orders
+        },
+        tables: {
+          occupied: tablesOccupied,
+          total: tablesTotal
+        },
+        daily: [],
+        expenses: { items: [], total: 0 },
+        profit: orderStats.served_revenue
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 // --- Payment Stats ---
 router.get('/:restaurantId/stats/payment-stats', (req, res) => {
   try {
