@@ -35,6 +35,52 @@ function toggleSidebar() {
   }
 }
 
+// Toggle Sidebar Collapse (Desktop)
+function toggleSidebarCollapse() {
+  const sidebar = document.getElementById('sidebar');
+  const dashboard = document.getElementById('dashboard');
+  const toggleIcon = document.getElementById('toggleIcon');
+
+  if (sidebar) {
+    const isCollapsed = sidebar.classList.toggle('collapsed');
+    if (dashboard) {
+      dashboard.classList.toggle('sidebar-collapsed', isCollapsed);
+    }
+
+    // Change icon direction
+    if (toggleIcon) {
+      if (isCollapsed) {
+        toggleIcon.innerHTML = '<polyline points="9 18 15 12 9 6"></polyline>';
+      } else {
+        toggleIcon.innerHTML = '<polyline points="15 18 9 12 15 6"></polyline>';
+      }
+    }
+
+    // Save preference
+    localStorage.setItem('sidebarCollapsed', isCollapsed ? 'true' : 'false');
+  }
+}
+
+// Restore sidebar state on load
+function restoreSidebarState() {
+  const isCollapsed = localStorage.getItem('sidebarCollapsed') === 'true';
+  if (isCollapsed) {
+    const sidebar = document.getElementById('sidebar');
+    const dashboard = document.getElementById('dashboard');
+    const toggleIcon = document.getElementById('toggleIcon');
+
+    if (sidebar) {
+      sidebar.classList.add('collapsed');
+      if (dashboard) {
+        dashboard.classList.add('sidebar-collapsed');
+      }
+      if (toggleIcon) {
+        toggleIcon.innerHTML = '<polyline points="9 18 15 12 9 6"></polyline>';
+      }
+    }
+  }
+}
+
 // Close sidebar when navigating (mobile)
 function closeSidebarOnMobile() {
   if (window.innerWidth <= 768) {
@@ -80,6 +126,9 @@ const modalClose = document.getElementById('modalClose');
 async function init() {
   console.log('Initialisation du dashboard...');
   console.log('Token existant:', authToken ? 'Oui' : 'Non');
+
+  // Restore sidebar state
+  restoreSidebarState();
 
   if (authToken) {
     try {

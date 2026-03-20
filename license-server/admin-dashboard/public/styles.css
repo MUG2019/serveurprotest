@@ -225,6 +225,86 @@ body {
   border-top: 1px solid var(--border);
 }
 
+/* Sidebar Toggle Button */
+.sidebar-toggle {
+  position: absolute;
+  right: -12px;
+  top: 20px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: white;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+  transition: background 0.2s;
+}
+
+.sidebar-toggle:hover {
+  background: var(--primary-dark);
+}
+
+/* Sidebar Collapsed State */
+.sidebar {
+  position: relative;
+  transition: width 0.3s ease;
+}
+
+.sidebar.collapsed {
+  width: 60px;
+}
+
+.sidebar.collapsed .sidebar-title {
+  display: none;
+}
+
+.sidebar.collapsed .sidebar-header {
+  padding: 1rem 0.5rem;
+  justify-content: center;
+}
+
+.sidebar.collapsed .sidebar-header svg {
+  width: 24px;
+  height: 24px;
+}
+
+.sidebar.collapsed .nav-item {
+  padding: 0.875rem;
+  justify-content: center;
+}
+
+.sidebar.collapsed .nav-item span {
+  display: none;
+}
+
+.sidebar.collapsed .nav-item svg {
+  margin: 0;
+}
+
+.sidebar.collapsed .sidebar-footer {
+  padding: 1rem 0.5rem;
+}
+
+.sidebar.collapsed .sidebar-footer .btn {
+  padding: 0.5rem;
+  font-size: 0;
+}
+
+.sidebar.collapsed .sidebar-footer .btn::before {
+  content: '→';
+  font-size: 1rem;
+}
+
+/* Nav item text span */
+.nav-item span {
+  transition: opacity 0.2s;
+}
+
 /* Main Content */
 .main-content {
   flex: 1;

@@ -1,4 +1,5 @@
 import CRUDPage from './CRUDPage';
+import PasswordInput from '../components/PasswordInput';
 import { usersAPI } from '../api/restaurant';
 
 const columns = [
@@ -20,7 +21,7 @@ const renderForm = (item) => (
     </div>
     <div>
       <label className="block text-sm font-medium text-gray-700 mb-1">{item ? 'Nouveau mot de passe (laisser vide pour ne pas changer)' : 'Mot de passe'}</label>
-      <input name="password" type="password" required={!item} className="w-full px-3 py-2 border border-gray-300 rounded-md" />
+      <PasswordInput name="password" required={!item} placeholder={item ? '••••••••' : 'Mot de passe'} />
     </div>
     <div>
       <label className="block text-sm font-medium text-gray-700 mb-1">Rôle</label>
