@@ -228,15 +228,17 @@ export default function Dashboard() {
   });
 
   const { data: stock = [] } = useQuery({
-    queryKey: ['stock', selectedRestaurant],
+    queryKey: ['stock', selectedRestaurant, lastRefresh],
     queryFn: () => stockAPI.getAll(selectedRestaurant),
     enabled: !!selectedRestaurant,
+    refetchInterval: 30000,
   });
 
   const { data: stockStats } = useQuery({
     queryKey: ['stock-stats', selectedRestaurant, lastRefresh],
     queryFn: () => getStockStats(selectedRestaurant),
     enabled: !!selectedRestaurant,
+    refetchInterval: 30000,
   });
 
   const { data: expenses = [] } = useQuery({

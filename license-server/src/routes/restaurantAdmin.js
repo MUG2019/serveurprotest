@@ -742,27 +742,57 @@ router.get('/:restaurantId/stock/movements', (req, res) => {
   }
 });
 
-// GET /stock/stats - Statistiques du stock
+// GET /stock/stats - Statistiques du stock (aligné avec cloudSync)
 router.get('/:restaurantId/stock/stats', (req, res) => {
   try {
     const db = getDatabase();
     const restaurantId = req.params.restaurantId;
 
-    const stats = db.prepare(`
-      SELECT
-        COUNT(*) as totalIngredients,
-        SUM(CASE WHEN current_stock <= min_stock THEN 1 ELSE 0 END) as lowStockCount,
-        SUM(current_stock * COALESCE(cost_per_unit, 0)) as totalValue
-      FROM restaurant_ingredients
-      WHERE restaurant_id = ?
-    `).get(restaurantId);
+    // Compter les ingrédients
+    const totalIngredients = db.prepare(
+      'SELECT COUNT(*) as count FROM restaurant_ingredients WHERE restaurant_id = ?'
+    ).get(restaurantId)?.count || 0;
+
+    // Stock bas (stock <= min mais > 0)
+    const lowStockCount = db.prepare(
+      'SELECT COUNT(*) as count FROM restaurant_ingredients WHERE restaurant_id = ? AND current_stock <= min_stock AND current_stock > 0'
+    ).get(restaurantId)?.count || 0;
+
+    // Rupture de stock (stock <= 0)
+    const outOfStockCount = db.prepare(
+      'SELECT COUNT(*) as count FROM restaurant_ingredients WHERE restaurant_id = ? AND current_stock <= 0'
+    ).get(restaurantId)?.count || 0;
+
+    // Valeur totale du stock
+    const totalValue = db.prepare(
+      'SELECT COALESCE(SUM(current_stock * cost_per_unit), 0) as total FROM restaurant_ingredients WHERE restaurant_id = ?'
+    ).get(restaurantId)?.total || 0;
+
+    // Derniers mouvements de stock
+    let recentMovements = [];
+    try {
+      recentMovements = db.prepare(`
+        SELECT sm.*, i.name as ingredient_name, i.unit
+        FROM restaurant_stock_movements sm
+        LEFT JOIN restaurant_ingredients i ON sm.ingredient_id = i.id
+        WHERE sm.restaurant_id = ?
+        ORDER BY sm.created_at DESC
+        LIMIT 5
+      `).all(restaurantId);
+    } catch (e) {
+      // Table peut ne pas exister
+    }
 
     res.json({
       success: true,
       data: {
-        totalIngredients: stats?.totalIngredients || 0,
-        lowStockCount: stats?.lowStockCount || 0,
-        totalValue: stats?.totalValue || 0
+        totalIngredients,
+        totalItems: totalIngredients,
+        lowStockCount,
+        outOfStockCount,
+        totalValue,
+        healthy: totalIngredients - lowStockCount - outOfStockCount,
+        recentMovements
       }
     });
   } catch (error) {
