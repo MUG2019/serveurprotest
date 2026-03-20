@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import {
   getStats, getSyncStatus, getCashMovements, getDashboard, getOrders, getPayments, getAlerts,
   menuAPI, usersAPI, zonesAPI, tablesAPI, stockAPI, expensesAPI, getStockStats, devicesAPI,
-  getPaymentStats, getOrderTypeStats
+  getPaymentStats, getOrderTypeStats, getFilteredStats
 } from '../api/restaurant';
 import {
   ShoppingCart, DollarSign, Users, UtensilsCrossed, RefreshCw, Wifi, WifiOff,
@@ -360,6 +360,14 @@ export default function Dashboard() {
     refetchInterval: 30000, // Rafraîchir toutes les 30 secondes
   });
 
+  // Stats filtrées calculées côté serveur (comme le mobile)
+  const { data: filteredStats } = useQuery({
+    queryKey: ['filtered-stats', selectedRestaurant, dateRange.start, dateRange.end, lastRefresh],
+    queryFn: () => getFilteredStats(selectedRestaurant, dateRange.start, dateRange.end),
+    enabled: !!selectedRestaurant,
+    refetchInterval: 30000,
+  });
+
   if (!selectedRestaurant) {
     return <p className="text-gray-500">Selectionnez un restaurant</p>;
   }
@@ -386,7 +394,18 @@ export default function Dashboard() {
     [cashMovements, dateRange.start, dateRange.end]
   );
 
-  // Calculate stats
+  // Utiliser les stats serveur si disponibles (comme le mobile), sinon calcul local
+  const serverSales = filteredStats?.sales || {};
+
+  // Stats serveur prioritaires
+  const totalRevenue = serverSales.served_revenue ?? serverSales.total_sales ?? 0;
+  const servedOrdersCount = serverSales.served_orders ?? 0;
+  const pendingOrdersCount = serverSales.active_orders ?? 0;
+  const cancelledOrdersCount = serverSales.cancelled_orders ?? 0;
+  const totalOrdersCount = serverSales.total_orders ?? filteredOrders.length;
+  const averageTicket = serverSales.average_order ?? (servedOrdersCount > 0 ? totalRevenue / servedOrdersCount : 0);
+
+  // Fallback pour les commandes locales si nécessaire
   const servedOrders = filteredOrders.filter(o =>
     o.status === 'served' || o.status === 'completed' ||
     o.payment_status === 'paid' || o.payment_status === 'partial'
@@ -397,9 +416,7 @@ export default function Dashboard() {
   );
   const cancelledOrders = filteredOrders.filter(o => o.status === 'cancelled');
 
-  const totalRevenue = servedOrders.reduce((s, o) => s + (o.total_amount || 0), 0);
-  const totalExpenses = filteredExpenses.reduce((s, e) => s + (e.amount || 0), 0);
-  const averageTicket = servedOrders.length > 0 ? totalRevenue / servedOrders.length : 0;
+  const totalExpenses = filteredStats?.expenses?.total ?? filteredExpenses.reduce((s, e) => s + (e.amount || 0), 0);
 
   // Cash flow
   const CASH_IN_TYPES = ['in', 'open', 'deposit', 'opening', 'sale', 'income', 'revenue'];
@@ -491,11 +508,18 @@ export default function Dashboard() {
         </Link>
       )}
 
-      {/* Date filter */}
+      {/* Date filter - mêmes options que le mobile */}
       <DateRangePicker
         value={dateFilter}
         onChange={setDateFilter}
         showCustom={true}
+        options={[
+          { key: 'today', label: "Aujourd'hui" },
+          { key: 'week', label: '7 jours' },
+          { key: 'month', label: '30 jours' },
+          { key: 'year', label: '1 an' },
+          { key: 'custom', label: 'Personnalisé' },
+        ]}
       />
 
       {isLoading ? (
@@ -504,64 +528,65 @@ export default function Dashboard() {
         </div>
       ) : (
         <>
-          {/* Main stats grid */}
+          {/* Main stats grid - identique au mobile */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
               icon={DollarSign}
               label="CA Confirmé"
               value={formatCurrency(totalRevenue)}
               color="green"
-              subtext={`${servedOrders.length} servie(s)`}
+              subtext={`${servedOrdersCount || servedOrders.length} servie(s)`}
+            />
+            <StatCard
+              icon={CheckCircle}
+              label="Servies"
+              value={servedOrdersCount || servedOrders.length}
+              color="green"
+              subtext="commandes servies"
             />
             <StatCard
               icon={Clock}
               label="En cours"
-              value={pendingOrders.length}
+              value={pendingOrdersCount || pendingOrders.length}
               color="orange"
               subtext="commandes actives"
             />
             <StatCard
               icon={Briefcase}
               label="Solde caisse"
-              value={formatCurrency(cashBalance)}
+              value={formatCurrency(dashboardData?.cash?.balance ?? cashBalance)}
               color="blue"
-            />
-            <StatCard
-              icon={ShoppingCart}
-              label="Panier moyen"
-              value={formatCurrency(averageTicket)}
-              color="purple"
             />
           </div>
 
-          {/* Secondary stats */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard
-              icon={CheckCircle}
-              label="Total commandes"
-              value={filteredOrders.length}
-              color="indigo"
-            />
-            <StatCard
-              icon={XCircle}
-              label="Annulées"
-              value={cancelledOrders.length}
-              color="red"
-            />
-            <StatCard
-              icon={MapPin}
-              label="Tables"
-              value={`${occupiedTables}/${tables.length}`}
-              color="blue"
-              subtext="occupées"
-            />
-            <StatCard
-              icon={TrendingDown}
-              label="Dépenses"
-              value={formatCurrency(totalExpenses)}
-              color="red"
-              subtext={`${filteredExpenses.length} dépense(s)`}
-            />
+          {/* Détails ventes - comme le mobile */}
+          <div className="bg-white rounded-lg border border-gray-200 p-5">
+            <div className="flex items-center gap-2 mb-4">
+              <BarChart2 className="w-5 h-5 text-indigo-600" />
+              <h3 className="font-semibold text-gray-900">Détails Ventes</h3>
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="bg-gray-50 rounded-lg p-3 text-center">
+                <p className="text-xs text-gray-500">Total commandes</p>
+                <p className="text-lg font-bold text-gray-900">{totalOrdersCount || filteredOrders.length}</p>
+              </div>
+              <div className="bg-gray-50 rounded-lg p-3 text-center">
+                <p className="text-xs text-gray-500">Panier moyen</p>
+                <p className="text-lg font-bold text-gray-900">{formatCurrency(averageTicket)}</p>
+              </div>
+              <div className={`rounded-lg p-3 text-center ${(cancelledOrdersCount || cancelledOrders.length) > 0 ? 'bg-red-50' : 'bg-gray-50'}`}>
+                <p className="text-xs text-gray-500">Annulées</p>
+                <p className={`text-lg font-bold ${(cancelledOrdersCount || cancelledOrders.length) > 0 ? 'text-red-600' : 'text-gray-900'}`}>
+                  {cancelledOrdersCount || cancelledOrders.length}
+                </p>
+              </div>
+              <div className="bg-gray-50 rounded-lg p-3 text-center">
+                <p className="text-xs text-gray-500">Tables</p>
+                <p className="text-lg font-bold text-gray-900">
+                  {dashboardData?.tables?.occupied ?? occupiedTables}/{dashboardData?.tables?.total ?? tables.length}
+                </p>
+              </div>
+            </div>
           </div>
 
           {/* Stock alerts */}

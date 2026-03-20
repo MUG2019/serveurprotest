@@ -14,60 +14,67 @@ const FILTER_OPTIONS = [
 
 export function getDateRange(filter, customStart, customEnd) {
   const now = new Date();
-  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  // Même calcul que le mobile: aujourd'hui à minuit
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayTimestamp = today.getTime();
+  const endTimestamp = now.getTime();
 
   switch (filter) {
     case 'today':
       return {
-        start: startOfDay.getTime(),
-        end: now.getTime(),
+        start: todayTimestamp,
+        end: endTimestamp,
       };
     case 'yesterday': {
-      const yesterday = new Date(startOfDay);
-      yesterday.setDate(yesterday.getDate() - 1);
+      // Hier de minuit à minuit
+      const yesterdayStart = todayTimestamp - 24 * 60 * 60 * 1000;
       return {
-        start: yesterday.getTime(),
-        end: startOfDay.getTime() - 1,
+        start: yesterdayStart,
+        end: todayTimestamp - 1,
       };
     }
-    case 'week': {
-      const weekAgo = new Date(startOfDay);
-      weekAgo.setDate(weekAgo.getDate() - 7);
+    case 'week':
+      // Identique au mobile: today.getTime() - 7 * 24 * 60 * 60 * 1000
       return {
-        start: weekAgo.getTime(),
-        end: now.getTime(),
+        start: todayTimestamp - 7 * 24 * 60 * 60 * 1000,
+        end: endTimestamp,
       };
-    }
-    case 'month': {
-      const monthAgo = new Date(startOfDay);
-      monthAgo.setDate(monthAgo.getDate() - 30);
+    case 'month':
+      // Identique au mobile: today.getTime() - 30 * 24 * 60 * 60 * 1000
       return {
-        start: monthAgo.getTime(),
-        end: now.getTime(),
+        start: todayTimestamp - 30 * 24 * 60 * 60 * 1000,
+        end: endTimestamp,
       };
-    }
-    case 'year': {
-      const yearAgo = new Date(startOfDay);
-      yearAgo.setFullYear(yearAgo.getFullYear() - 1);
+    case 'year':
+      // Identique au mobile: today.getTime() - 365 * 24 * 60 * 60 * 1000
       return {
-        start: yearAgo.getTime(),
-        end: now.getTime(),
+        start: todayTimestamp - 365 * 24 * 60 * 60 * 1000,
+        end: endTimestamp,
       };
-    }
     case 'all':
       return {
         start: 0,
-        end: now.getTime(),
+        end: endTimestamp,
       };
     case 'custom':
+      if (customStart && customEnd) {
+        const startDate = new Date(customStart);
+        const endDate = new Date(customEnd);
+        startDate.setHours(0, 0, 0, 0);
+        endDate.setHours(23, 59, 59, 999);
+        return {
+          start: startDate.getTime(),
+          end: endDate.getTime(),
+        };
+      }
       return {
-        start: customStart ? new Date(customStart).getTime() : startOfDay.getTime(),
-        end: customEnd ? new Date(customEnd).setHours(23, 59, 59, 999) : now.getTime(),
+        start: todayTimestamp,
+        end: endTimestamp,
       };
     default:
       return {
-        start: startOfDay.getTime(),
-        end: now.getTime(),
+        start: todayTimestamp,
+        end: endTimestamp,
       };
   }
 }
