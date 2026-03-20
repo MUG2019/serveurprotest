@@ -443,68 +443,7 @@ export default function Dashboard() {
             Période: {getFilterLabel()}
           </div>
 
-          {/* Main stats grid - identique au mobile */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard
-              icon={DollarSign}
-              label="CA Confirmé"
-              value={formatCurrency(totalRevenue)}
-              color="green"
-              subtext={`${servedOrdersCount || servedOrders.length} servie(s)`}
-            />
-            <StatCard
-              icon={CheckCircle}
-              label="Servies"
-              value={servedOrdersCount || servedOrders.length}
-              color="green"
-              subtext="commandes servies"
-            />
-            <StatCard
-              icon={Clock}
-              label="En cours"
-              value={pendingOrdersCount || pendingOrders.length}
-              color="orange"
-              subtext="commandes actives"
-            />
-            <StatCard
-              icon={Briefcase}
-              label="Solde caisse"
-              value={formatCurrency(cashBalance)}
-              color="blue"
-            />
-          </div>
-
-          {/* Détails ventes - comme le mobile */}
-          <div className="bg-white rounded-lg border border-gray-200 p-5">
-            <div className="flex items-center gap-2 mb-4">
-              <BarChart2 className="w-5 h-5 text-indigo-600" />
-              <h3 className="font-semibold text-gray-900">Détails Ventes</h3>
-            </div>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="bg-gray-50 rounded-lg p-3 text-center">
-                <p className="text-xs text-gray-500">Total commandes</p>
-                <p className="text-lg font-bold text-gray-900">{totalOrdersCount || filteredOrders.length}</p>
-              </div>
-              <div className="bg-gray-50 rounded-lg p-3 text-center">
-                <p className="text-xs text-gray-500">Panier moyen</p>
-                <p className="text-lg font-bold text-gray-900">{formatCurrency(averageTicket)}</p>
-              </div>
-              <div className={`rounded-lg p-3 text-center ${(cancelledOrdersCount || cancelledOrders.length) > 0 ? 'bg-red-50' : 'bg-gray-50'}`}>
-                <p className="text-xs text-gray-500">Annulées</p>
-                <p className={`text-lg font-bold ${(cancelledOrdersCount || cancelledOrders.length) > 0 ? 'text-red-600' : 'text-gray-900'}`}>
-                  {cancelledOrdersCount || cancelledOrders.length}
-                </p>
-              </div>
-              <div className="bg-gray-50 rounded-lg p-3 text-center">
-                <p className="text-xs text-gray-500">Tables</p>
-                <p className="text-lg font-bold text-gray-900">
-                  {dashboardData?.tables?.occupied ?? occupiedTables}/{dashboardData?.tables?.total ?? tables.length}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Alertes banner - comme mobile (après Détails Ventes) */}
+          {/* Alertes banner */}
           {unreadAlerts.length > 0 && (
             <Link to="/alerts" className="block">
               <div className="rounded-lg p-4 flex items-center gap-3 bg-red-50 border border-red-200">
