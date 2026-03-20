@@ -14,7 +14,7 @@ import {
   Download, Upload, Trash2, ArrowRightLeft, Monitor
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { getDateRange } from '../components/DateRangePicker';
+import DateRangePicker, { getDateRange } from '../components/DateRangePicker';
 import { isInDateRange, parseTimestamp } from '../utils/dateUtils';
 
 // ═══════════════════════════════════════════════════════════════
@@ -400,12 +400,87 @@ export default function Dashboard() {
         </button>
       </div>
 
+      {/* Filtres par période - comme mobile */}
+      <DateRangePicker
+        value={dateFilter}
+        onChange={setDateFilter}
+        showCustom={true}
+        options={[
+          { key: 'today', label: "Aujourd'hui" },
+          { key: 'week', label: '7 jours' },
+          { key: 'month', label: '30 jours' },
+          { key: 'year', label: '1 an' },
+          { key: 'custom', label: 'Personnalisé' },
+        ]}
+      />
+
       {isLoading ? (
         <div className="flex justify-center py-12">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
         </div>
       ) : (
         <>
+          {/* Stats principales - comme mobile */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard
+              icon={DollarSign}
+              label="CA Confirmé"
+              value={formatCurrency(filteredStats?.sales?.served_revenue || 0)}
+              color="green"
+              subtext={`${filteredStats?.sales?.served_orders || 0} servie(s)`}
+            />
+            <StatCard
+              icon={CheckCircle}
+              label="Servies"
+              value={filteredStats?.sales?.served_orders || 0}
+              color="green"
+              subtext="commandes servies"
+            />
+            <StatCard
+              icon={Clock}
+              label="En cours"
+              value={filteredStats?.sales?.active_orders || 0}
+              color="orange"
+              subtext="commandes actives"
+            />
+            <StatCard
+              icon={Briefcase}
+              label="Solde caisse"
+              value={formatCurrency(dashboardData?.cash?.balance || 0)}
+              color="blue"
+            />
+          </div>
+
+          {/* Détails Ventes - comme mobile */}
+          <div className="bg-white rounded-lg border border-gray-200 p-5">
+            <div className="flex items-center gap-2 mb-4">
+              <BarChart2 className="w-5 h-5 text-indigo-600" />
+              <h3 className="font-semibold text-gray-900">Détails Ventes</h3>
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="bg-gray-50 rounded-lg p-3 text-center">
+                <p className="text-xs text-gray-500">Total commandes</p>
+                <p className="text-lg font-bold text-gray-900">{filteredStats?.sales?.total_orders || 0}</p>
+              </div>
+              <div className="bg-gray-50 rounded-lg p-3 text-center">
+                <p className="text-xs text-gray-500">Panier moyen</p>
+                <p className="text-lg font-bold text-gray-900">{formatCurrency(filteredStats?.sales?.average_order || 0)}</p>
+              </div>
+              <div className={`rounded-lg p-3 text-center ${(filteredStats?.sales?.cancelled_orders || 0) > 0 ? 'bg-red-50' : 'bg-gray-50'}`}>
+                <p className="text-xs text-gray-500">Annulées</p>
+                <p className={`text-lg font-bold ${(filteredStats?.sales?.cancelled_orders || 0) > 0 ? 'text-red-600' : 'text-gray-900'}`}>
+                  {filteredStats?.sales?.cancelled_orders || 0}
+                </p>
+              </div>
+              <div className="bg-gray-50 rounded-lg p-3 text-center">
+                <p className="text-xs text-gray-500">Tables</p>
+                <p className="text-lg font-bold text-gray-900">
+                  {dashboardData?.tables?.occupied || 0}/{dashboardData?.tables?.total || 0}
+                </p>
+              </div>
+            </div>
+          </div>
+
           {/* Alertes banner */}
           {unreadAlerts.length > 0 && (
             <Link to="/alerts" className="block">
