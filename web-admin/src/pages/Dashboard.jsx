@@ -10,7 +10,7 @@ import {
   ShoppingCart, DollarSign, Users, UtensilsCrossed, RefreshCw, Wifi, WifiOff,
   TrendingUp, TrendingDown, Package, AlertTriangle, Briefcase, CheckCircle,
   Clock, Settings, Bell, FileText, CreditCard, Smartphone, Database, BarChart2,
-  PieChart, Banknote, MapPin, Award, XCircle, Coffee, ShoppingBag, Truck, CalendarDays,
+  PieChart, Banknote, MapPin, Award, XCircle, ShoppingBag, Truck,
   Download, Upload, Trash2, ArrowRightLeft, Monitor
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -226,7 +226,7 @@ function StockMovementsCard({ movements }) {
           );
         })}
       </div>
-      <Link to="/stock-audit" className="block text-center text-sm text-indigo-600 hover:text-indigo-700 mt-3">
+      <Link to="/stock" className="block text-center text-sm text-indigo-600 hover:text-indigo-700 mt-3">
         Voir tout l'historique →
       </Link>
     </div>
@@ -735,8 +735,6 @@ export default function Dashboard() {
               <QuickLinkCard to="/categories" icon={PieChart} label="Catégories" color="purple" />
               <QuickLinkCard to="/users" icon={Users} label="Utilisateurs" color="blue" />
               <QuickLinkCard to="/zones" icon={MapPin} label="Zones" color="green" />
-              <QuickLinkCard to="/reservations" icon={CalendarDays} label="Réservations" color="blue" />
-              <QuickLinkCard to="/takeaway" icon={ShoppingBag} label="À emporter" color="orange" />
               <QuickLinkCard to="/stock" icon={Package} label="Stock" color="yellow" />
               <QuickLinkCard to="/expenses" icon={TrendingDown} label="Dépenses" color="red" />
               <QuickLinkCard to="/cash-management" icon={Banknote} label="Caisse" color="green" />

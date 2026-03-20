@@ -3,11 +3,12 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   LayoutDashboard, UtensilsCrossed, FolderOpen, Users, MapPin,
-  CreditCard, Receipt, Package, Settings, FileText, LogOut, RefreshCw, ChevronDown,
+  CreditCard, Receipt, Package, Settings, FileText, LogOut, ChevronDown,
   Banknote, DollarSign, ShoppingCart, Award, AlertTriangle, Smartphone, Database,
-  ClipboardCheck, CalendarDays, ShoppingBag, Cloud, ChevronLeft, ChevronRight
+  Cloud, ChevronLeft, ChevronRight
 } from 'lucide-react';
 
+// Navigation alignée avec les écrans admin mobile
 const navItems = [
   { to: '/', icon: LayoutDashboard, label: 'Tableau de bord' },
   { to: '/menu', icon: UtensilsCrossed, label: 'Menu' },
@@ -15,10 +16,7 @@ const navItems = [
   { to: '/users', icon: Users, label: 'Utilisateurs' },
   { to: '/cloud-staff', icon: Cloud, label: 'Personnel Cloud' },
   { to: '/zones', icon: MapPin, label: 'Zones & Tables' },
-  { to: '/reservations', icon: CalendarDays, label: 'Réservations' },
-  { to: '/takeaway', icon: ShoppingBag, label: 'À emporter' },
   { to: '/stock', icon: Package, label: 'Stock' },
-  { to: '/stock-audit', icon: ClipboardCheck, label: 'Audit Stock' },
   { to: '/expenses', icon: Receipt, label: 'Dépenses' },
   { to: '/payment-methods', icon: CreditCard, label: 'Paiements' },
   { to: '/cash-management', icon: Banknote, label: 'Caisse' },
@@ -30,7 +28,6 @@ const navItems = [
   { to: '/backups', icon: Database, label: 'Sauvegardes' },
   { to: '/settings', icon: Settings, label: 'Paramètres' },
   { to: '/audit-logs', icon: FileText, label: 'Audit' },
-  { to: '/sync-status', icon: RefreshCw, label: 'Sync' },
 ];
 
 export default function Layout() {
