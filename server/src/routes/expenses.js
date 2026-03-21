@@ -42,7 +42,37 @@ module.exports = function(db, { authenticate, authorize }) {
   // Créer une dépense
   router.post('/', authenticate, authorize('admin'), (req, res) => {
     try {
+      // 1. Créer la dépense
       const expense = db.createExpense(req.body);
+
+      // 2. Créer automatiquement un mouvement de caisse (sortie)
+      try {
+        const currentBalance = db.getCurrentCashBalance();
+        const expenseAmount = parseFloat(expense.amount) || 0;
+        const newBalance = currentBalance - expenseAmount;
+
+        // Récupérer le nom de la catégorie pour la note
+        let categoryName = 'Dépense';
+        if (expense.category_id) {
+          const category = db.getExpenseCategoryById(expense.category_id);
+          if (category) {
+            categoryName = category.name;
+          }
+        }
+
+        db.createCashMovement({
+          type: 'expense',
+          amount: expenseAmount,
+          balance: newBalance,
+          notes: `${categoryName}: ${expense.description || 'Sans description'}`,
+          created_by: req.user?.id || expense.created_by,
+          expense_id: expense.id
+        });
+      } catch (cashError) {
+        console.error('Erreur création mouvement caisse pour dépense:', cashError);
+        // On ne bloque pas la création de la dépense si le mouvement échoue
+      }
+
       res.status(201).json({ success: true, data: expense });
     } catch (error) {
       console.error('Erreur création dépense:', error);
@@ -53,10 +83,42 @@ module.exports = function(db, { authenticate, authorize }) {
   // Mettre à jour une dépense
   router.put('/:id', authenticate, authorize('admin'), (req, res) => {
     try {
+      // Récupérer l'ancienne dépense pour comparer le montant
+      const oldExpense = db.getExpenseById(req.params.id);
+      if (!oldExpense) {
+        return res.status(404).json({ success: false, error: 'Dépense introuvable' });
+      }
+
       const expense = db.updateExpense(req.params.id, req.body);
       if (!expense) {
         return res.status(404).json({ success: false, error: 'Dépense introuvable' });
       }
+
+      // Si le montant a changé, ajuster la caisse
+      const oldAmount = parseFloat(oldExpense.amount) || 0;
+      const newAmount = parseFloat(expense.amount) || 0;
+      const difference = newAmount - oldAmount;
+
+      if (difference !== 0) {
+        try {
+          const currentBalance = db.getCurrentCashBalance();
+          // Si newAmount > oldAmount, on retire la différence (difference est positive)
+          // Si newAmount < oldAmount, on ajoute la différence (difference est négative, donc on ajoute)
+          const newBalance = currentBalance - difference;
+
+          db.createCashMovement({
+            type: difference > 0 ? 'expense' : 'deposit',
+            amount: Math.abs(difference),
+            balance: newBalance,
+            notes: `Ajustement dépense: ${expense.description || 'Sans description'}`,
+            created_by: req.user?.id || null,
+            expense_id: expense.id
+          });
+        } catch (cashError) {
+          console.error('Erreur ajustement mouvement caisse:', cashError);
+        }
+      }
+
       res.json({ success: true, data: expense });
     } catch (error) {
       console.error('Erreur mise à jour dépense:', error);
@@ -67,7 +129,33 @@ module.exports = function(db, { authenticate, authorize }) {
   // Supprimer une dépense
   router.delete('/:id', authenticate, authorize('admin'), (req, res) => {
     try {
+      // Récupérer la dépense avant suppression pour annuler le mouvement de caisse
+      const expense = db.getExpenseById(req.params.id);
+
+      if (!expense) {
+        return res.status(404).json({ success: false, error: 'Dépense introuvable' });
+      }
+
+      // Supprimer la dépense
       db.deleteExpense(req.params.id);
+
+      // Créer un mouvement de caisse inverse (dépôt) pour annuler la sortie
+      try {
+        const currentBalance = db.getCurrentCashBalance();
+        const expenseAmount = parseFloat(expense.amount) || 0;
+        const newBalance = currentBalance + expenseAmount;
+
+        db.createCashMovement({
+          type: 'deposit',
+          amount: expenseAmount,
+          balance: newBalance,
+          notes: `Annulation dépense: ${expense.description || 'Sans description'}`,
+          created_by: req.user?.id || null
+        });
+      } catch (cashError) {
+        console.error('Erreur annulation mouvement caisse:', cashError);
+      }
+
       res.json({ success: true, message: 'Dépense supprimée' });
     } catch (error) {
       console.error('Erreur suppression dépense:', error);
