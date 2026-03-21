@@ -1547,7 +1547,7 @@ router.get('/users', (req, res) => {
 
     res.json({ success: true, data: users });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1562,12 +1562,12 @@ router.get('/users/:id', (req, res) => {
     `).get(req.params.id, req.restaurantId);
 
     if (!user) {
-      return res.status(404).json({ success: false, message: 'Utilisateur non trouvé' });
+      return res.status(404).json({ success: false, error: 'Utilisateur non trouvé' });
     }
 
     res.json({ success: true, data: user });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1585,14 +1585,14 @@ router.post('/users', async (req, res) => {
     if (!username || !userName || !role) {
       return res.status(400).json({
         success: false,
-        message: 'Nom d\'utilisateur, nom complet et rôle requis'
+        error: 'Nom d\'utilisateur, nom complet et rôle requis'
       });
     }
 
     if (!password && !pin) {
       return res.status(400).json({
         success: false,
-        message: 'Mot de passe ou PIN requis'
+        error: 'Mot de passe ou PIN requis'
       });
     }
 
@@ -1604,7 +1604,7 @@ router.post('/users', async (req, res) => {
     if (existingUser) {
       return res.status(400).json({
         success: false,
-        message: 'Ce nom d\'utilisateur est déjà utilisé'
+        error: 'Ce nom d\'utilisateur est déjà utilisé'
       });
     }
 
@@ -1624,7 +1624,7 @@ router.post('/users', async (req, res) => {
     if (currentUserCount.count >= maxUsers) {
       return res.status(403).json({
         success: false,
-        message: `Limite d'utilisateurs atteinte (${maxUsers}). Contactez votre administrateur pour augmenter la limite.`,
+        error: `Limite d'utilisateurs atteinte (${maxUsers}). Contactez votre administrateur pour augmenter la limite.`,
         code: 'USER_LIMIT_REACHED',
         currentUsers: currentUserCount.count,
         maxUsers: maxUsers
@@ -1661,7 +1661,7 @@ router.post('/users', async (req, res) => {
 
   } catch (error) {
     console.error('[CloudSync] Erreur create user:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1682,7 +1682,7 @@ router.put('/users/:id', async (req, res) => {
     if (!existingUser) {
       return res.status(404).json({
         success: false,
-        message: 'Utilisateur non trouvé'
+        error: 'Utilisateur non trouvé'
       });
     }
 
@@ -1695,7 +1695,7 @@ router.put('/users/:id', async (req, res) => {
       if (duplicateUser) {
         return res.status(400).json({
           success: false,
-          message: 'Ce nom d\'utilisateur est déjà utilisé'
+          error: 'Ce nom d\'utilisateur est déjà utilisé'
         });
       }
     }
@@ -1755,7 +1755,7 @@ router.put('/users/:id', async (req, res) => {
 
   } catch (error) {
     console.error('[CloudSync] Erreur update user:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1776,7 +1776,7 @@ router.patch('/users/:id', async (req, res) => {
     if (!existingUser) {
       return res.status(404).json({
         success: false,
-        message: 'Utilisateur non trouvé'
+        error: 'Utilisateur non trouvé'
       });
     }
 
@@ -1789,7 +1789,7 @@ router.patch('/users/:id', async (req, res) => {
       if (duplicateUser) {
         return res.status(400).json({
           success: false,
-          message: 'Ce nom d\'utilisateur est déjà utilisé'
+          error: 'Ce nom d\'utilisateur est déjà utilisé'
         });
       }
     }
@@ -1851,7 +1851,7 @@ router.patch('/users/:id', async (req, res) => {
 
   } catch (error) {
     console.error('[CloudSync] Erreur PATCH user:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1870,7 +1870,7 @@ router.delete('/users/:id', (req, res) => {
     if (!existingUser) {
       return res.status(404).json({
         success: false,
-        message: 'Utilisateur non trouvé'
+        error: 'Utilisateur non trouvé'
       });
     }
 
@@ -1885,7 +1885,7 @@ router.delete('/users/:id', (req, res) => {
 
   } catch (error) {
     console.error('[CloudSync] Erreur delete user:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
