@@ -5,7 +5,7 @@ import {
   LayoutDashboard, UtensilsCrossed, FolderOpen, Users, MapPin,
   CreditCard, Receipt, Package, Settings, FileText, LogOut, ChevronDown,
   Banknote, DollarSign, ShoppingCart, Award, AlertTriangle, Smartphone, Database,
-  Cloud, ChevronLeft, ChevronRight
+  Cloud, ChevronLeft, ChevronRight, BarChart3
 } from 'lucide-react';
 
 // Navigation alignée avec les écrans admin mobile
@@ -21,6 +21,7 @@ const navItems = [
   { to: '/payment-methods', icon: CreditCard, label: 'Paiements' },
   { to: '/cash-management', icon: Banknote, label: 'Caisse' },
   { to: '/finance', icon: DollarSign, label: 'Finance' },
+  { to: '/reports', icon: BarChart3, label: 'Rapports' },
   { to: '/sales-history', icon: ShoppingCart, label: 'Ventes' },
   { to: '/staff-performance', icon: Award, label: 'Performance' },
   { to: '/alerts', icon: AlertTriangle, label: 'Alertes' },

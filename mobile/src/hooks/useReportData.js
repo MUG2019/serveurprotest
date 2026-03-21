@@ -1,0 +1,258 @@
+/**
+ * useReportData - Hook personnalisé pour gérer les données des rapports
+ * Gère le chargement, le filtrage par période, et le rafraîchissement automatique
+ */
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { fetchFromServer } from '../utils/api';
+
+// Calcul des dates selon la période sélectionnée
+export const calculateDateRange = (period, customStart = null, customEnd = null) => {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let start, end;
+
+  switch (period) {
+    case 'today':
+      start = today;
+      end = new Date(today.getTime() + 24 * 60 * 60 * 1000 - 1);
+      break;
+    case 'yesterday':
+      start = new Date(today.getTime() - 24 * 60 * 60 * 1000);
+      end = new Date(today.getTime() - 1);
+      break;
+    case 'week':
+      start = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
+      end = now;
+      break;
+    case 'month':
+      start = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
+      end = now;
+      break;
+    case 'custom':
+      if (customStart && customEnd) {
+        start = new Date(customStart);
+        end = new Date(customEnd);
+      } else {
+        start = today;
+        end = now;
+      }
+      break;
+    default:
+      start = today;
+      end = now;
+  }
+
+  return {
+    start: start.getTime(),
+    end: end.getTime(),
+  };
+};
+
+const useReportData = (options = {}) => {
+  const {
+    autoRefresh = true,
+    refreshInterval = 30000, // 30 secondes
+    initialPeriod = 'today',
+  } = options;
+
+  const [period, setPeriod] = useState(initialPeriod);
+  const [customStartDate, setCustomStartDate] = useState(null);
+  const [customEndDate, setCustomEndDate] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(null);
+
+  // Données des différents rapports
+  const [reportData, setReportData] = useState(null);
+  const [staffData, setStaffData] = useState([]);
+  const [stockData, setStockData] = useState(null);
+
+  const intervalRef = useRef(null);
+
+  // Calcul de la plage de dates actuelle
+  const dateRange = calculateDateRange(period, customStartDate, customEndDate);
+
+  // Fonction principale de chargement des données
+  const loadAllData = useCallback(async (showLoading = true) => {
+    if (showLoading) setLoading(true);
+    setError(null);
+
+    try {
+      const { start, end } = calculateDateRange(period, customStartDate, customEndDate);
+
+      // Chargement en parallèle de toutes les données
+      const [financeResponse, staffResponse, stockResponse] = await Promise.all([
+        fetchFromServer(`/stats/finance/report?start=${start}&end=${end}`).catch((e) => {
+          console.warn('Finance report error:', e);
+          return null;
+        }),
+        fetchFromServer(`/stats/staff-performance?start=${start}&end=${end}`).catch((e) => {
+          console.warn('Staff performance error:', e);
+          return [];
+        }),
+        fetchFromServer('/stock/stats').catch((e) => {
+          console.warn('Stock stats error:', e);
+          return null;
+        }),
+      ]);
+
+      // Traitement des données financières
+      if (financeResponse) {
+        const data = financeResponse.data || financeResponse;
+        setReportData(data);
+      }
+
+      // Traitement des données personnel
+      if (staffResponse) {
+        const data = staffResponse.data || staffResponse;
+        setStaffData(Array.isArray(data) ? data : []);
+      }
+
+      // Traitement des données stock
+      if (stockResponse) {
+        const data = stockResponse.data || stockResponse;
+        setStockData(data);
+      }
+    } catch (err) {
+      console.error('Error loading report data:', err);
+      setError(err.message || 'Erreur de chargement des données');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [period, customStartDate, customEndDate]);
+
+  // Rafraîchissement manuel
+  const refresh = useCallback(() => {
+    setRefreshing(true);
+    loadAllData(false);
+  }, [loadAllData]);
+
+  // Changement de période
+  const handlePeriodChange = useCallback((newPeriod) => {
+    setPeriod(newPeriod);
+  }, []);
+
+  // Changement de dates personnalisées
+  const handleCustomDateChange = useCallback((start, end) => {
+    setCustomStartDate(start);
+    setCustomEndDate(end);
+  }, []);
+
+  // Chargement initial et lors des changements de période
+  useEffect(() => {
+    loadAllData();
+  }, [loadAllData]);
+
+  // Configuration du rafraîchissement automatique
+  useEffect(() => {
+    if (autoRefresh) {
+      intervalRef.current = setInterval(() => {
+        loadAllData(false);
+      }, refreshInterval);
+    }
+
+    return () => {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+      }
+    };
+  }, [autoRefresh, refreshInterval, loadAllData]);
+
+  // Extraction des données pour chaque onglet
+  const salesData = reportData
+    ? {
+        summary: {
+          totalRevenue: reportData.summary?.totalRevenue || 0,
+          totalOrders: reportData.summary?.totalOrders || 0,
+          averageOrder: reportData.summary?.averageOrder || 0,
+          tablesServed: reportData.summary?.tablesServed || 0,
+        },
+        salesByType: reportData.revenue?.salesByType || [],
+        salesByCategory: reportData.revenue?.salesByCategory || [],
+        salesByProduct: reportData.revenue?.salesByProduct || [],
+        topProducts: reportData.topProducts || [],
+        salesByHour: reportData.analytics?.salesByHour || [],
+        salesByDay: reportData.analytics?.salesByDayOfWeek || [],
+        ordersList: reportData.revenue?.ordersList || [],
+        peakHour: reportData.analytics?.peakHour || null,
+        bestDay: reportData.analytics?.bestDay || null,
+      }
+    : null;
+
+  const financeData = reportData
+    ? {
+        summary: {
+          totalRevenue: reportData.summary?.totalRevenue || 0,
+          totalExpenses: reportData.summary?.totalExpenses || 0,
+          netProfit: reportData.summary?.netProfit || 0,
+          cashBalance: reportData.summary?.cashBalance || 0,
+          totalPaymentsReceived: reportData.summary?.totalPaymentsReceived || 0,
+          totalTips: reportData.summary?.totalTips || 0,
+        },
+        paymentsByMethod: reportData.payments?.byMethod || [],
+        paymentsList: reportData.payments?.list || [],
+        tips: reportData.payments?.tips || [],
+        expensesByCategory: reportData.expenses?.byCategory || [],
+        expensesList: reportData.expenses?.list || [],
+        cashFlow: reportData.cashFlow || null,
+        comparison: reportData.analytics?.comparison || null,
+      }
+    : null;
+
+  const staffPerformanceData = {
+    staff: staffData,
+    summary: {
+      totalStaff: staffData.length,
+      activeStaff: staffData.filter((s) => (s.orders_count || 0) > 0).length,
+      totalOrders: staffData.reduce((sum, s) => sum + (s.orders_count || 0), 0),
+      totalRevenue: staffData.reduce((sum, s) => sum + (s.total_revenue || 0), 0),
+    },
+  };
+
+  const stockDataFormatted = stockData
+    ? {
+        summary: {
+          totalIngredients: stockData.totalIngredients || 0,
+          lowStockCount: stockData.lowStockCount || 0,
+          outOfStockCount: stockData.outOfStockCount || 0,
+          totalValue: stockData.totalValue || 0,
+        },
+        stockCash: reportData?.stockCash || null,
+        movements: stockData.recentMovements || [],
+        lowStockItems: stockData.lowStockItems || [],
+      }
+    : null;
+
+  return {
+    // État
+    loading,
+    refreshing,
+    error,
+
+    // Période
+    period,
+    setPeriod: handlePeriodChange,
+    customStartDate,
+    customEndDate,
+    setCustomDates: handleCustomDateChange,
+    dateRange,
+
+    // Actions
+    refresh,
+    reload: loadAllData,
+
+    // Données brutes
+    reportData,
+    staffData,
+    stockData,
+
+    // Données formatées par onglet
+    salesData,
+    financeData,
+    staffPerformanceData,
+    stockDataFormatted,
+  };
+};
+
+export default useReportData;

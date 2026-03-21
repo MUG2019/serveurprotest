@@ -25,6 +25,7 @@ const ConnectedDevices = lazy(() => import('./pages/ConnectedDevices'));
 const Backups = lazy(() => import('./pages/Backups'));
 const StockAudit = lazy(() => import('./pages/StockAudit'));
 const CloudStaff = lazy(() => import('./pages/CloudStaff'));
+const Reports = lazy(() => import('./pages/Reports/ReportsPage'));
 
 export default function App() {
   return (
@@ -44,6 +45,7 @@ export default function App() {
             <Route path="payment-methods" element={<PaymentMethods />} />
             <Route path="cash-management" element={<CashManagement />} />
             <Route path="finance" element={<Finance />} />
+            <Route path="reports" element={<Reports />} />
             <Route path="sales-history" element={<SalesHistory />} />
             <Route path="staff-performance" element={<StaffPerformance />} />
             <Route path="alerts" element={<Alerts />} />

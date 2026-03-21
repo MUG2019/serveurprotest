@@ -47,6 +47,7 @@ import ZonesManagementScreen from '../screens/Admin/ZonesManagementScreen';
 import ConnectedDevicesScreen from '../screens/Admin/ConnectedDevicesScreen';
 import FinanceScreen from '../screens/Admin/FinanceScreen';
 import StockStatsScreen from '../screens/Admin/StockStatsScreen';
+import { ReportsScreen } from '../screens/Admin/Reports';
 
 // Serveur - Paiement
 import OrderPaymentScreen from '../screens/Server/OrderPaymentScreen';
@@ -289,6 +290,9 @@ const AdminStackNavigator = ({ onLogout, currentUser }) => (
     </Stack.Screen>
     <Stack.Screen name="Finance">
       {(props) => <FinanceScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
+    </Stack.Screen>
+    <Stack.Screen name="Reports">
+      {(props) => <ReportsScreen {...props} onLogout={onLogout} currentUser={currentUser} />}
     </Stack.Screen>
     {/* Profil */}
     <Stack.Screen name="Profile">

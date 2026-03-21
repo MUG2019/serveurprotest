@@ -612,6 +612,15 @@ const SettingsScreen = ({ navigation, onLogout, currentUser }) => {
             <Text style={styles.menuText}>Performance du personnel</Text>
             <Text style={styles.menuArrow}>›</Text>
           </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.menuItem}
+            onPress={() => navigation.navigate('Reports')}
+          >
+            <Text style={styles.menuIcon}>📈</Text>
+            <Text style={styles.menuText}>Rapports complets</Text>
+            <Text style={styles.menuArrow}>›</Text>
+          </TouchableOpacity>
         </View>
 
         {/* Actions */}
