@@ -232,7 +232,7 @@ router.get('/diagnostic', (req, res) => {
     res.json({ success: true, diagnostic: results });
   } catch (error) {
     console.error('[Diagnostic] Erreur:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -458,7 +458,7 @@ const createCRUDRoutes = (entity, tableName) => {
       res.json({ success: true, data: items });
     } catch (error) {
       console.error(`[CloudSync] Erreur GET ${entity}:`, error.message);
-      res.status(500).json({ success: false, message: error.message });
+      res.status(500).json({ success: false, error: error.message });
     }
   });
 
@@ -472,12 +472,12 @@ const createCRUDRoutes = (entity, tableName) => {
       `).get(req.params.id, req.restaurantId);
 
       if (!item) {
-        return res.status(404).json({ success: false, message: 'Non trouvé' });
+        return res.status(404).json({ success: false, error: 'Non trouvé' });
       }
 
       res.json({ success: true, data: item });
     } catch (error) {
-      res.status(500).json({ success: false, message: error.message });
+      res.status(500).json({ success: false, error: error.message });
     }
   });
 
@@ -511,7 +511,7 @@ const createCRUDRoutes = (entity, tableName) => {
       res.status(201).json({ success: true, data: { id }, id });
     } catch (error) {
       console.error(`[CloudSync] Erreur POST ${entity}:`, error.message);
-      res.status(500).json({ success: false, message: error.message });
+      res.status(500).json({ success: false, error: error.message });
     }
   });
 
@@ -544,7 +544,7 @@ const createCRUDRoutes = (entity, tableName) => {
       res.json({ success: true });
     } catch (error) {
       console.error(`[CloudSync] Erreur PUT ${entity}/${req.params.id}:`, error.message, 'Data:', JSON.stringify(req.body));
-      res.status(500).json({ success: false, message: error.message });
+      res.status(500).json({ success: false, error: error.message });
     }
   });
 
@@ -564,7 +564,7 @@ const createCRUDRoutes = (entity, tableName) => {
       res.json({ success: true });
     } catch (error) {
       console.error(`[CloudSync] Erreur DELETE ${entity}/${req.params.id}:`, error.message);
-      res.status(500).json({ success: false, message: error.message });
+      res.status(500).json({ success: false, error: error.message });
     }
   });
 
@@ -597,7 +597,7 @@ const createCRUDRoutes = (entity, tableName) => {
       res.json({ success: true });
     } catch (error) {
       console.error(`[CloudSync] Erreur PATCH ${entity}/${req.params.id}:`, error.message, 'Data:', JSON.stringify(req.body));
-      res.status(500).json({ success: false, message: error.message });
+      res.status(500).json({ success: false, error: error.message });
     }
   });
 };
@@ -637,7 +637,7 @@ router.get('/stock/stats', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -652,7 +652,7 @@ router.get('/stock/low-stock', (req, res) => {
     `).all(req.restaurantId);
     res.json({ success: true, data: items });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -668,7 +668,7 @@ router.get('/stock/reorder-suggestions', (req, res) => {
     `).all(req.restaurantId);
     res.json({ success: true, data: items });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -777,7 +777,7 @@ router.get('/stock/cash', (req, res) => {
     }
     res.json({ success: true, data: { balance, totalDeposits, totalExpenses } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -796,7 +796,7 @@ router.get('/stock/food-cost', (req, res) => {
     } catch (e) {}
     res.json({ success: true, data: { totalCost, percentage: 0 } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -816,7 +816,7 @@ router.get('/stock/alerts', (req, res) => {
     }
     res.json({ success: true, data: alerts });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -874,7 +874,7 @@ router.get('/stock/ingredients', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message, data: [] });
+    res.status(500).json({ success: false, error: error.message, data: [] });
   }
 });
 
@@ -918,7 +918,7 @@ router.post('/stock/ingredients', (req, res) => {
     res.status(201).json({ success: true, id, data: { id, category_id, category: categoryName } });
   } catch (error) {
     console.error('[CloudSync] Erreur POST stock/ingredients:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -972,7 +972,7 @@ router.put('/stock/ingredients/:ingredientId', (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error('[CloudSync] Erreur PUT stock/ingredients:', error.message, 'Data:', JSON.stringify(req.body));
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1004,7 +1004,7 @@ router.patch('/stock/ingredients/:ingredientId', (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error('[CloudSync] Erreur PATCH stock/ingredients:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1021,7 +1021,7 @@ router.delete('/stock/ingredients/:ingredientId', (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error('[CloudSync] Erreur DELETE stock/ingredients:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1063,7 +1063,7 @@ router.get('/stock/suppliers', (req, res) => {
 
     res.json({ success: true, data: suppliers });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1120,7 +1120,7 @@ router.get('/stock/purchases', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1196,7 +1196,7 @@ router.get('/stock/outputs', (req, res) => {
     });
   } catch (error) {
     console.error('[Stock Outputs] Error:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1248,7 +1248,7 @@ router.get('/stock/audit', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1275,7 +1275,7 @@ router.get('/stock/audit/stats', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1299,7 +1299,7 @@ router.get('/stock/audit/activity-summary', (req, res) => {
 
     res.json({ success: true, data: summary });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1355,7 +1355,7 @@ router.get('/audit-logs', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1422,7 +1422,7 @@ router.get('/activity-logs', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1444,7 +1444,7 @@ router.get('/stock/ingredients/:id/movements', (req, res) => {
     }
     res.json({ success: true, data: movements });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1462,13 +1462,13 @@ router.get('/restaurant', (req, res) => {
     `).get(restaurantId);
 
     if (!restaurant) {
-      return res.status(404).json({ success: false, message: 'Restaurant non trouvé' });
+      return res.status(404).json({ success: false, error: 'Restaurant non trouvé' });
     }
 
     res.json({ success: true, data: restaurant });
   } catch (error) {
     console.error('[CloudSync] Erreur get restaurant:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1482,7 +1482,7 @@ router.put('/restaurant', (req, res) => {
     // Vérifier que le restaurant existe
     const restaurant = db.prepare('SELECT id FROM restaurants WHERE id = ?').get(restaurantId);
     if (!restaurant) {
-      return res.status(404).json({ success: false, message: 'Restaurant non trouvé' });
+      return res.status(404).json({ success: false, error: 'Restaurant non trouvé' });
     }
 
     // Construire la requête de mise à jour dynamiquement
@@ -1500,7 +1500,7 @@ router.put('/restaurant', (req, res) => {
     if (currency !== undefined) { updates.push('currency = ?'); params.push(currency); }
 
     if (updates.length === 0) {
-      return res.status(400).json({ success: false, message: 'Aucun champ à mettre à jour' });
+      return res.status(400).json({ success: false, error: 'Aucun champ à mettre à jour' });
     }
 
     updates.push('updated_at = datetime(\'now\')');
@@ -1519,7 +1519,7 @@ router.put('/restaurant', (req, res) => {
     res.json({ success: true, data: updatedRestaurant });
   } catch (error) {
     console.error('[CloudSync] Erreur update restaurant:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1928,7 +1928,7 @@ router.patch('/tables/:tableId/status', (req, res) => {
     res.json({ success: true, data: updatedTable });
   } catch (error) {
     console.error('[CloudSync] Erreur tables/status:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1942,12 +1942,12 @@ router.get('/tables/by-name/:tableName', (req, res) => {
     `).get(req.params.tableName, req.restaurantId);
 
     if (!table) {
-      return res.status(404).json({ success: false, message: 'Table non trouvée' });
+      return res.status(404).json({ success: false, error: 'Table non trouvée' });
     }
 
     res.json({ success: true, data: table });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1968,7 +1968,7 @@ router.get('/bill-sessions/open', (req, res) => {
     res.json({ success: true, data: sessions });
   } catch (error) {
     console.error('[CloudSync] Erreur bill-sessions/open:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -1985,7 +1985,7 @@ router.get('/bill-sessions/table/:tableNumber', (req, res) => {
 
     res.json({ success: true, data: session || null });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2049,7 +2049,7 @@ router.get('/connected-devices', (req, res) => {
     res.json({ success: true, data: devices });
   } catch (error) {
     console.error('[CloudSync] Erreur GET connected-devices:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2087,7 +2087,7 @@ router.put('/connected-devices/:deviceId', (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error('[CloudSync] Erreur PUT connected-devices:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2120,7 +2120,7 @@ router.put('/connected-devices/:deviceId/type', (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error('[CloudSync] Erreur PUT connected-devices/type:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2149,7 +2149,7 @@ router.delete('/connected-devices/:deviceId', (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error('[CloudSync] Erreur DELETE connected-devices:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2168,7 +2168,7 @@ router.post('/backups', (req, res) => {
       message: 'Backup cloud créé'
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2178,7 +2178,7 @@ router.get('/backups', (req, res) => {
     // En mode cloud simplifié, retourner une liste vide
     res.json({ success: true, data: [] });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2226,7 +2226,7 @@ router.patch('/auth/profile', async (req, res) => {
     }
 
     if (!tableName) {
-      return res.status(404).json({ success: false, message: 'Utilisateur non trouvé' });
+      return res.status(404).json({ success: false, error: 'Utilisateur non trouvé' });
     }
 
     const updates = [];
@@ -2262,7 +2262,7 @@ router.patch('/auth/profile', async (req, res) => {
     res.json({ success: true, message: 'Profil mis à jour' });
   } catch (error) {
     console.error('[CloudSync] Erreur update profile:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2276,11 +2276,11 @@ router.post('/auth/change-password', async (req, res) => {
     const { currentPassword, newPassword } = req.body;
 
     if (!currentPassword || !newPassword) {
-      return res.status(400).json({ success: false, message: 'Mot de passe actuel et nouveau requis' });
+      return res.status(400).json({ success: false, error: 'Mot de passe actuel et nouveau requis' });
     }
 
     if (newPassword.length < 4) {
-      return res.status(400).json({ success: false, message: 'Le nouveau mot de passe doit contenir au moins 4 caractères' });
+      return res.status(400).json({ success: false, error: 'Le nouveau mot de passe doit contenir au moins 4 caractères' });
     }
 
     let user = null;
@@ -2315,13 +2315,13 @@ router.post('/auth/change-password', async (req, res) => {
 
     if (!user) {
       console.error(`[CloudSync] change-password: Utilisateur non trouvé userId=${userId}, restaurantId=${req.restaurantId}`);
-      return res.status(404).json({ success: false, message: 'Utilisateur non trouvé' });
+      return res.status(404).json({ success: false, error: 'Utilisateur non trouvé' });
     }
 
     // Vérifier l'ancien mot de passe
     const isValid = await bcrypt.compare(currentPassword, user.password_hash);
     if (!isValid) {
-      return res.status(400).json({ success: false, message: 'Mot de passe actuel incorrect' });
+      return res.status(400).json({ success: false, error: 'Mot de passe actuel incorrect' });
     }
 
     // Hasher le nouveau mot de passe
@@ -2338,7 +2338,7 @@ router.post('/auth/change-password', async (req, res) => {
     res.json({ success: true, message: 'Mot de passe mis à jour' });
   } catch (error) {
     console.error('[CloudSync] Erreur change-password:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2366,7 +2366,7 @@ router.get('/orders/active', (req, res) => {
     res.json({ success: true, data: ordersWithItems });
   } catch (error) {
     console.error('[CloudSync] Erreur orders/active:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2400,7 +2400,7 @@ router.get('/orders/filtered', (req, res) => {
     const orders = db.prepare(query).all(...params);
     res.json({ success: true, data: orders });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2423,7 +2423,7 @@ router.get('/payment-methods', (req, res) => {
     }
     res.json({ success: true, data: methods });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2437,11 +2437,11 @@ router.post('/payment-methods', (req, res) => {
     console.log('[CloudSync] POST /payment-methods - restaurantId:', req.restaurantId, 'data:', req.body);
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     if (!name) {
-      return res.status(400).json({ success: false, message: 'Le nom de la méthode de paiement est requis' });
+      return res.status(400).json({ success: false, error: 'Le nom de la méthode de paiement est requis' });
     }
 
     db.prepare(`
@@ -2459,7 +2459,7 @@ router.post('/payment-methods', (req, res) => {
     });
   } catch (error) {
     console.error('[CloudSync] Erreur création payment-method:', error);
-    res.status(500).json({ success: false, message: error.message || 'Erreur création méthode de paiement' });
+    res.status(500).json({ success: false, error: error.message || 'Erreur création méthode de paiement' });
   }
 });
 
@@ -2473,7 +2473,7 @@ router.put('/payment-methods/:id', (req, res) => {
     console.log('[CloudSync] PUT /payment-methods/:id -', id, 'data:', req.body);
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     const updates = [];
@@ -2498,7 +2498,7 @@ router.put('/payment-methods/:id', (req, res) => {
     res.json({ success: true, data: updated });
   } catch (error) {
     console.error('[CloudSync] Erreur PUT payment-methods:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2510,7 +2510,7 @@ router.delete('/payment-methods/:id', (req, res) => {
     console.log('[CloudSync] DELETE /payment-methods/:id -', req.params.id, 'restaurantId:', req.restaurantId);
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     const result = db.prepare(`
@@ -2523,7 +2523,7 @@ router.delete('/payment-methods/:id', (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error('[CloudSync] Erreur DELETE payment-methods:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2554,7 +2554,7 @@ router.patch('/payment-methods/:id', (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error('[CloudSync] Erreur PATCH payment-methods:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2568,7 +2568,7 @@ router.get('/orders/:orderId/payments', (req, res) => {
     `).all(req.params.orderId, req.restaurantId);
     res.json({ success: true, data: payments });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2631,7 +2631,7 @@ router.post('/order-payments', (req, res) => {
     res.status(201).json({ success: true, id });
   } catch (error) {
     console.error('[CloudSync] Erreur create payment:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2690,7 +2690,7 @@ router.patch('/orders/:orderId/status', (req, res) => {
     res.json({ success: true, data: updatedOrder });
   } catch (error) {
     console.error('[CloudSync] Erreur PATCH orders status:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2800,7 +2800,7 @@ router.get('/stock/movements', (req, res) => {
     });
   } catch (error) {
     console.error('[Stock Movements] Error:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2866,7 +2866,7 @@ router.get('/stock/waste', (req, res) => {
     });
   } catch (error) {
     console.error('[CloudSync] GET /stock/waste error:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2887,7 +2887,7 @@ router.get('/stock/waste/stats', (req, res) => {
 
     res.json({ success: true, data: stats || { total: 0, totalCost: 0, pending: 0, approved: 0, rejected: 0 } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2901,12 +2901,12 @@ router.get('/stock/waste/:id', (req, res) => {
     `).get(req.params.id, req.restaurantId);
 
     if (!waste) {
-      return res.status(404).json({ success: false, message: 'Perte non trouvée' });
+      return res.status(404).json({ success: false, error: 'Perte non trouvée' });
     }
 
     res.json({ success: true, data: waste });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -2999,7 +2999,7 @@ router.post('/stock/waste', (req, res) => {
     res.status(201).json({ success: true, id });
   } catch (error) {
     console.error('[CloudSync] Erreur POST stock/waste:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -3016,7 +3016,7 @@ router.post('/stock/waste/:id/approve', (req, res) => {
     `).get(id, req.restaurantId);
 
     if (!waste) {
-      return res.status(404).json({ success: false, message: 'Perte non trouvée' });
+      return res.status(404).json({ success: false, error: 'Perte non trouvée' });
     }
 
     // Mettre à jour le status seulement (le stock a déjà été mis à jour à la création)
@@ -3029,7 +3029,7 @@ router.post('/stock/waste/:id/approve', (req, res) => {
     res.json({ success: true, message: 'Perte approuvée' });
   } catch (error) {
     console.error('[CloudSync] Erreur approve waste:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -3047,7 +3047,7 @@ router.post('/stock/waste/:id/reject', (req, res) => {
     `).get(id, req.restaurantId);
 
     if (!waste) {
-      return res.status(404).json({ success: false, message: 'Perte non trouvée' });
+      return res.status(404).json({ success: false, error: 'Perte non trouvée' });
     }
 
     // Mettre à jour le status avec la raison du rejet
@@ -3069,7 +3069,7 @@ router.post('/stock/waste/:id/reject', (req, res) => {
     res.json({ success: true, message: 'Perte rejetée et stock restauré' });
   } catch (error) {
     console.error('[CloudSync] Erreur reject waste:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -3117,7 +3117,7 @@ router.get('/stock/waste-reasons', (req, res) => {
     res.json({ success: true, data: allReasons });
   } catch (error) {
     console.error('[CloudSync] Erreur waste-reasons:', error);
-    res.status(500).json({ success: false, message: error.message, data: [] });
+    res.status(500).json({ success: false, error: error.message, data: [] });
   }
 });
 
@@ -3127,7 +3127,7 @@ router.post('/stock/waste-reasons', (req, res) => {
     const { name, description, severity } = req.body;
 
     if (!name || !name.trim()) {
-      return res.status(400).json({ success: false, message: 'Le nom est requis' });
+      return res.status(400).json({ success: false, error: 'Le nom est requis' });
     }
 
     // Créer la table si elle n'existe pas
@@ -3160,7 +3160,7 @@ router.post('/stock/waste-reasons', (req, res) => {
     res.status(201).json({ success: true, id, data: newReason });
   } catch (error) {
     console.error('[CloudSync] Erreur POST waste-reasons:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -3341,7 +3341,7 @@ router.get('/stats/dashboard', (req, res) => {
     });
   } catch (error) {
     console.error('[CloudSync] Erreur stats dashboard:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -3417,7 +3417,7 @@ router.get('/stats/filtered', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -3480,7 +3480,7 @@ router.get('/stats/payment-stats', (req, res) => {
     res.json({ success: true, data: paymentStats });
   } catch (error) {
     console.error('[CloudSync] Erreur payment-stats global:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -3551,7 +3551,7 @@ router.get('/stats/order-type-stats', (req, res) => {
     res.json({ success: true, data: typeStats });
   } catch (error) {
     console.error('[CloudSync] Erreur order-type-stats global:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -3588,7 +3588,7 @@ router.get('/stats/daily', (req, res) => {
       date: new Date().toISOString().split('T')[0]
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -3637,7 +3637,7 @@ router.get('/stats/top-items', (req, res) => {
     res.json({ success: true, data: topItems });
   } catch (error) {
     console.error('[CloudSync] Erreur stats/top-items:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -3703,7 +3703,7 @@ router.get('/cash/balance', (req, res) => {
     });
   } catch (error) {
     console.error('[CloudSync] Erreur GET cash/balance:', error.message);
-    res.status(500).json({ success: false, message: error.message, data: { balance: 0 } });
+    res.status(500).json({ success: false, error: error.message, data: { balance: 0 } });
   }
 });
 
@@ -3766,7 +3766,7 @@ router.get('/cash/movements', (req, res) => {
     });
   } catch (error) {
     console.error('[CloudSync] Erreur GET cash/movements:', error.message);
-    res.status(500).json({ success: false, message: error.message, data: [] });
+    res.status(500).json({ success: false, error: error.message, data: [] });
   }
 });
 
@@ -3807,7 +3807,7 @@ router.post('/cash/movements', (req, res) => {
     res.status(201).json({ success: true, id, balance: newBalance });
   } catch (error) {
     console.error('[CloudSync] Erreur create cash movement:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -3838,7 +3838,7 @@ router.get('/cash', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -3869,7 +3869,7 @@ router.post('/cash-sessions', (req, res) => {
     res.status(201).json({ success: true, id, balance: newBalance });
   } catch (error) {
     console.error('[CloudSync] Erreur cash-sessions:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -3899,7 +3899,7 @@ router.post('/cash-adjustments', (req, res) => {
     res.status(201).json({ success: true, id, balance: newBalance });
   } catch (error) {
     console.error('[CloudSync] Erreur POST cash-adjustments:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -3919,7 +3919,7 @@ router.get('/menu-items', (req, res) => {
 
     res.json({ success: true, data: items });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -3940,7 +3940,7 @@ router.get('/users/active', (req, res) => {
 
     res.json({ success: true, data: users });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -3976,7 +3976,7 @@ router.get('/stock/purchases/stats', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4028,7 +4028,7 @@ router.post('/stock/purchases', (req, res) => {
     res.status(201).json({ success: true, id });
   } catch (error) {
     console.error('[CloudSync] Erreur stock/purchases:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4091,7 +4091,7 @@ router.get('/stock/outputs/stats', (req, res) => {
     res.json({ success: true, data: stats });
   } catch (error) {
     console.error('[Stock Outputs Stats] Error:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4105,7 +4105,7 @@ router.post('/stock/outputs', (req, res) => {
   console.log('[Stock Output] Creating output:', { reference, destination, itemsCount: items?.length, restaurantId: req.restaurantId });
 
   if (!items || items.length === 0) {
-    return res.status(400).json({ success: false, message: 'Aucun article fourni' });
+    return res.status(400).json({ success: false, error: 'Aucun article fourni' });
   }
 
   // S'assurer que les tables existent
@@ -4282,7 +4282,7 @@ router.post('/stock/outputs', (req, res) => {
     });
   } catch (error) {
     console.error('[Stock Output] TRANSACTION ERROR:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4328,7 +4328,7 @@ router.get('/stock/notifications', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4342,7 +4342,7 @@ router.get('/stock/notifications/count', (req, res) => {
 
     res.json({ success: true, count: count?.count || 0 });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4357,7 +4357,7 @@ router.post('/stock/notifications/read-all', (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4437,7 +4437,7 @@ router.get('/alerts', (req, res) => {
     });
   } catch (error) {
     console.error('[CloudSync] Erreur GET alerts:', error.message);
-    res.status(500).json({ success: false, message: error.message, data: [] });
+    res.status(500).json({ success: false, error: error.message, data: [] });
   }
 });
 
@@ -4456,7 +4456,7 @@ router.get('/alerts/unread', (req, res) => {
     res.json({ success: true, data: unreadAlerts || [] });
   } catch (error) {
     console.error('[CloudSync] Erreur GET alerts/unread:', error.message);
-    res.status(500).json({ success: false, message: error.message, data: [] });
+    res.status(500).json({ success: false, error: error.message, data: [] });
   }
 });
 
@@ -4475,7 +4475,7 @@ router.post('/alerts', (req, res) => {
     res.status(201).json({ success: true, id });
   } catch (error) {
     console.error('[CloudSync] Erreur POST alerts:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4494,7 +4494,7 @@ router.patch('/alerts/:alertId/read', (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error('[CloudSync] Erreur PATCH alerts/read:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4513,7 +4513,7 @@ router.post('/alerts/:alertId/read', (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error('[CloudSync] Erreur POST alerts/read:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4531,7 +4531,7 @@ const markAllAlertsReadHandler = (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error('[CloudSync] Erreur alerts/read-all:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 };
 router.post('/alerts/read-all', markAllAlertsReadHandler);
@@ -4550,7 +4550,7 @@ router.delete('/alerts/:alertId', (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error('[CloudSync] Erreur DELETE alerts:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4592,7 +4592,7 @@ router.post('/stock/alerts/check', (req, res) => {
 
     res.json({ success: true, data: { new_alerts: newAlerts } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4605,7 +4605,7 @@ router.patch('/stock/alerts/:alertId/resolve', (req, res) => {
     `).run(Date.now(), req.params.alertId, req.restaurantId);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4655,7 +4655,7 @@ router.get('/stock/categories', (req, res) => {
     res.json({ success: true, data: categories });
   } catch (error) {
     console.error('[GET /stock/categories] Error:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4666,7 +4666,7 @@ router.post('/stock/categories', (req, res) => {
     const { name, icon } = req.body;
 
     if (!name || !name.trim()) {
-      return res.status(400).json({ success: false, message: 'Le nom est requis' });
+      return res.status(400).json({ success: false, error: 'Le nom est requis' });
     }
 
     // Créer la table si elle n'existe pas
@@ -4688,7 +4688,7 @@ router.post('/stock/categories', (req, res) => {
     res.status(201).json({ success: true, data: category, id });
   } catch (error) {
     console.error('[POST /stock/categories] Error:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4704,7 +4704,7 @@ router.get('/stock/inventory', (req, res) => {
     const inventory = db.prepare(`SELECT * FROM restaurant_ingredients WHERE restaurant_id = ?`).all(req.restaurantId);
     res.json({ success: true, data: inventory });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4753,7 +4753,7 @@ router.get('/stock/batches', (req, res) => {
     res.json({ success: true, data: batches });
   } catch (error) {
     console.error('[CloudSync] Erreur stock/batches:', error);
-    res.status(500).json({ success: false, message: error.message, data: [] });
+    res.status(500).json({ success: false, error: error.message, data: [] });
   }
 });
 
@@ -4800,7 +4800,7 @@ router.get('/stock/batches/expired', (req, res) => {
     res.json({ success: true, data: batches });
   } catch (error) {
     console.error('[CloudSync] Erreur stock/batches/expired:', error);
-    res.status(500).json({ success: false, message: error.message, data: [] });
+    res.status(500).json({ success: false, error: error.message, data: [] });
   }
 });
 
@@ -4849,7 +4849,7 @@ router.get('/stock/batches/expiring', (req, res) => {
     res.json({ success: true, data: batches });
   } catch (error) {
     console.error('[CloudSync] Erreur stock/batches/expiring:', error);
-    res.status(500).json({ success: false, message: error.message, data: [] });
+    res.status(500).json({ success: false, error: error.message, data: [] });
   }
 });
 
@@ -4895,7 +4895,7 @@ router.get('/stock/purchase-orders', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4943,7 +4943,7 @@ router.get('/stock/valuation', (req, res) => {
     `).get(req.restaurantId);
     res.json({ success: true, data: { total: result?.total || 0 } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -5027,7 +5027,7 @@ router.get('/stock/entries', (req, res) => {
     `).all(req.restaurantId);
     res.json({ success: true, data: entries });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -5047,17 +5047,17 @@ router.post('/stock/entries', (req, res) => {
   // Validation des données d'authentification
   if (!req.restaurantId) {
     console.error('[Stock Entry] ERROR: restaurantId is missing from token');
-    return res.status(401).json({ success: false, message: 'Restaurant non identifié - reconnectez-vous' });
+    return res.status(401).json({ success: false, error: 'Restaurant non identifié - reconnectez-vous' });
   }
 
   if (!req.user || !req.user.userId) {
     console.error('[Stock Entry] ERROR: userId is missing from token');
-    return res.status(401).json({ success: false, message: 'Utilisateur non identifié - reconnectez-vous' });
+    return res.status(401).json({ success: false, error: 'Utilisateur non identifié - reconnectez-vous' });
   }
 
   if (!entries || entries.length === 0) {
     console.log('[Stock Entry] No entries provided');
-    return res.status(400).json({ success: false, message: 'Aucune entrée fournie' });
+    return res.status(400).json({ success: false, error: 'Aucune entrée fournie' });
   }
 
   // Calculer le total
@@ -5379,7 +5379,7 @@ router.get('/stock/ingredients/:id/purchases', (req, res) => {
     } catch (e) {}
     res.json({ success: true, data: purchases });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -5396,7 +5396,7 @@ router.get('/stock/ingredients/:id/outputs', (req, res) => {
     } catch (e) {}
     res.json({ success: true, data: outputs });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -5452,7 +5452,7 @@ router.get('/expenses', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message, data: [] });
+    res.status(500).json({ success: false, error: error.message, data: [] });
   }
 });
 
@@ -5465,7 +5465,7 @@ router.get('/expenses/stats', (req, res) => {
     `).get(req.restaurantId);
     res.json({ success: true, data: stats || { total: 0, totalAmount: 0 } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -5478,11 +5478,11 @@ router.post('/expenses', (req, res) => {
     console.log('[CloudSync] POST /expenses - restaurantId:', req.restaurantId, 'data:', req.body);
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     if (!amount) {
-      return res.status(400).json({ success: false, message: 'Le montant est requis' });
+      return res.status(400).json({ success: false, error: 'Le montant est requis' });
     }
 
     // Essayer d'abord avec toutes les colonnes
@@ -5506,7 +5506,7 @@ router.post('/expenses', (req, res) => {
     res.status(201).json({ success: true, id, data: expense || { id, amount } });
   } catch (error) {
     console.error('[CloudSync] Erreur POST expenses:', error);
-    res.status(500).json({ success: false, message: error.message || 'Erreur création dépense' });
+    res.status(500).json({ success: false, error: error.message || 'Erreur création dépense' });
   }
 });
 
@@ -5520,7 +5520,7 @@ router.post('/tables/reset', (req, res) => {
     db.prepare(`UPDATE restaurant_tables SET status = 'free' WHERE restaurant_id = ?`).run(req.restaurantId);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -5586,7 +5586,7 @@ router.post('/cash/transfer-to-stock', (req, res) => {
     });
   } catch (error) {
     console.error('[Transfer to Stock] Error:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -5643,7 +5643,7 @@ router.post('/stock/cash/movement', (req, res) => {
     res.status(201).json({ success: true, id, balance: newBalance });
   } catch (error) {
     console.error('[Stock Cash Movement] Error:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -5713,7 +5713,7 @@ router.get('/stock/cash/movements', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -5731,7 +5731,7 @@ router.get('/menu/:id/with-modifiers', (req, res) => {
     const item = db.prepare(`SELECT * FROM restaurant_menu_items WHERE id = ? AND restaurant_id = ?`).get(req.params.id, req.restaurantId);
     res.json({ success: true, data: { ...item, modifiers: [] } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -5753,7 +5753,7 @@ router.post('/orders/:orderId/add-items', (req, res) => {
     }
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -5773,7 +5773,7 @@ function cancelOrderHandler(req, res) {
     `).get(orderId, req.restaurantId);
 
     if (!order) {
-      return res.status(404).json({ success: false, message: 'Commande non trouvée' });
+      return res.status(404).json({ success: false, error: 'Commande non trouvée' });
     }
 
     // Vérifier si la commande peut être annulée (pas déjà servie ou annulée)
@@ -5853,7 +5853,7 @@ function cancelOrderHandler(req, res) {
     res.json({ success: true, data: updatedOrder, tableFreed: activeOrdersOnTable.count === 0 });
   } catch (error) {
     console.error('[CloudSync] Erreur annulation commande:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 }
 
@@ -5869,7 +5869,7 @@ router.get('/bill-sessions/:sessionId/payments', (req, res) => {
     `).all(req.params.sessionId, req.restaurantId);
     res.json({ success: true, data: payments });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -5894,7 +5894,7 @@ router.post('/bill-sessions/:sessionId/payments', (req, res) => {
 
     if (!session) {
       console.log(`☁️ [Payment] Session ${sessionId} non trouvée`);
-      return res.status(404).json({ success: false, message: 'Session non trouvée' });
+      return res.status(404).json({ success: false, error: 'Session non trouvée' });
     }
 
     console.log(`☁️ [Payment] Session trouvée: status=${session.status}, total=${session.total_amount}, paid=${session.paid_amount || 0}`);
@@ -5902,7 +5902,7 @@ router.post('/bill-sessions/:sessionId/payments', (req, res) => {
     // Vérifier si la session n'est pas déjà entièrement payée
     if (session.status === 'paid') {
       console.log(`☁️ [Payment] Session ${sessionId} déjà payée`);
-      return res.status(400).json({ success: false, message: 'Cette session est déjà entièrement payée' });
+      return res.status(400).json({ success: false, error: 'Cette session est déjà entièrement payée' });
     }
 
     // Récupérer le nom de la méthode de paiement si non fourni
@@ -6004,7 +6004,7 @@ router.post('/bill-sessions/:sessionId/payments', (req, res) => {
   } catch (error) {
     console.error('[CloudSync] Erreur POST bill-sessions/payments:', error.message);
     console.error('[CloudSync] Stack:', error.stack);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6059,7 +6059,7 @@ router.get('/reservations', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6069,7 +6069,7 @@ router.get('/reservations/:id', (req, res) => {
     const reservation = db.prepare(`SELECT * FROM restaurant_reservations WHERE id = ? AND restaurant_id = ?`).get(req.params.id, req.restaurantId);
     res.json({ success: true, data: reservation });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6088,7 +6088,7 @@ router.post('/reservations', (req, res) => {
     res.status(201).json({ success: true, id, data: { id } });
   } catch (error) {
     console.error('[CloudSync] Erreur POST reservations:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6113,7 +6113,7 @@ router.put('/reservations/:id', (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6132,7 +6132,7 @@ router.patch('/reservations/:id', (req, res) => {
     db.prepare(`UPDATE restaurant_reservations SET ${setClause} WHERE id = ? AND restaurant_id = ?`).run(...values, req.params.id, req.restaurantId);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6142,7 +6142,7 @@ router.delete('/reservations/:id', (req, res) => {
     db.prepare(`DELETE FROM restaurant_reservations WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6193,7 +6193,7 @@ router.get('/takeaway-orders', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6203,7 +6203,7 @@ router.get('/takeaway-orders/:id', (req, res) => {
     const order = db.prepare(`SELECT * FROM restaurant_takeaway_orders WHERE id = ? AND restaurant_id = ?`).get(req.params.id, req.restaurantId);
     res.json({ success: true, data: order });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6222,7 +6222,7 @@ router.post('/takeaway-orders', (req, res) => {
     res.status(201).json({ success: true, id, data: { id } });
   } catch (error) {
     console.error('[CloudSync] Erreur POST takeaway-orders:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6245,7 +6245,7 @@ router.put('/takeaway-orders/:id', (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6255,7 +6255,7 @@ router.delete('/takeaway-orders/:id', (req, res) => {
     db.prepare(`DELETE FROM restaurant_takeaway_orders WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6269,7 +6269,7 @@ router.get('/zones', (req, res) => {
     const zones = db.prepare(`SELECT * FROM restaurant_zones WHERE restaurant_id = ? ORDER BY sort_order ASC`).all(req.restaurantId);
     res.json({ success: true, data: zones });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6279,7 +6279,7 @@ router.get('/zones/:id', (req, res) => {
     const zone = db.prepare(`SELECT * FROM restaurant_zones WHERE id = ? AND restaurant_id = ?`).get(req.params.id, req.restaurantId);
     res.json({ success: true, data: zone });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6292,11 +6292,11 @@ router.post('/zones', (req, res) => {
     console.log('[CloudSync] POST /zones - restaurantId:', req.restaurantId, 'data:', { name, description, color, sort_order });
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     if (!name) {
-      return res.status(400).json({ success: false, message: 'Le nom de la zone est requis' });
+      return res.status(400).json({ success: false, error: 'Le nom de la zone est requis' });
     }
 
     db.prepare(`
@@ -6310,7 +6310,7 @@ router.post('/zones', (req, res) => {
     res.status(201).json({ success: true, id, data: newZone || { id } });
   } catch (error) {
     console.error('[CloudSync] Erreur POST zones:', error);
-    res.status(500).json({ success: false, message: error.message || 'Erreur interne du serveur' });
+    res.status(500).json({ success: false, error: error.message || 'Erreur interne du serveur' });
   }
 });
 
@@ -6322,7 +6322,7 @@ router.put('/zones/:id', (req, res) => {
     console.log('[CloudSync] PUT /zones/:id -', req.params.id, 'data:', req.body);
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     const result = db.prepare(`
@@ -6340,7 +6340,7 @@ router.put('/zones/:id', (req, res) => {
     res.json({ success: true, data: updatedZone });
   } catch (error) {
     console.error('[CloudSync] Erreur PUT zones:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6353,7 +6353,7 @@ router.patch('/zones/:id', (req, res) => {
     console.log('[CloudSync] PATCH /zones/:id -', req.params.id, 'data:', req.body);
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     const result = db.prepare(`
@@ -6371,7 +6371,7 @@ router.patch('/zones/:id', (req, res) => {
     res.json({ success: true, data: updatedZone });
   } catch (error) {
     console.error('[CloudSync] Erreur PATCH zones:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6382,7 +6382,7 @@ router.delete('/zones/:id', (req, res) => {
     console.log('[CloudSync] DELETE /zones/:id -', req.params.id, 'restaurantId:', req.restaurantId);
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     const result = db.prepare(`DELETE FROM restaurant_zones WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
@@ -6392,7 +6392,7 @@ router.delete('/zones/:id', (req, res) => {
     res.json({ success: true, deleted: result.changes > 0 });
   } catch (error) {
     console.error('[CloudSync] Erreur DELETE zones:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6406,7 +6406,7 @@ router.get('/categories', (req, res) => {
     const categories = db.prepare(`SELECT * FROM restaurant_categories WHERE restaurant_id = ? ORDER BY sort_order ASC`).all(req.restaurantId);
     res.json({ success: true, data: categories });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6416,7 +6416,7 @@ router.get('/categories/:id', (req, res) => {
     const category = db.prepare(`SELECT * FROM restaurant_categories WHERE id = ? AND restaurant_id = ?`).get(req.params.id, req.restaurantId);
     res.json({ success: true, data: category });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6429,11 +6429,11 @@ router.post('/categories', (req, res) => {
     console.log('[CloudSync] POST /categories - restaurantId:', req.restaurantId, 'data:', req.body);
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     if (!name) {
-      return res.status(400).json({ success: false, message: 'Le nom de la catégorie est requis' });
+      return res.status(400).json({ success: false, error: 'Le nom de la catégorie est requis' });
     }
 
     // Essayer d'abord avec toutes les colonnes
@@ -6457,7 +6457,7 @@ router.post('/categories', (req, res) => {
     res.status(201).json({ success: true, id, data: category || { id, name } });
   } catch (error) {
     console.error('[CloudSync] Erreur POST categories:', error);
-    res.status(500).json({ success: false, message: error.message || 'Erreur création catégorie' });
+    res.status(500).json({ success: false, error: error.message || 'Erreur création catégorie' });
   }
 });
 
@@ -6469,7 +6469,7 @@ router.put('/categories/:id', (req, res) => {
     console.log('[CloudSync] PUT /categories/:id -', req.params.id, 'data:', req.body);
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     // Essayer avec toutes les colonnes
@@ -6499,7 +6499,7 @@ router.put('/categories/:id', (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6512,7 +6512,7 @@ router.patch('/categories/:id', (req, res) => {
     console.log('[CloudSync] PATCH /categories/:id -', req.params.id, 'data:', req.body);
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     // Essayer avec toutes les colonnes
@@ -6544,7 +6544,7 @@ router.patch('/categories/:id', (req, res) => {
     res.json({ success: true, data: updatedCategory });
   } catch (error) {
     console.error('[CloudSync] Erreur PATCH categories:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6555,7 +6555,7 @@ router.delete('/categories/:id', (req, res) => {
     console.log('[CloudSync] DELETE /categories/:id -', req.params.id, 'restaurantId:', req.restaurantId);
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     const result = db.prepare(`DELETE FROM restaurant_categories WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
@@ -6565,7 +6565,7 @@ router.delete('/categories/:id', (req, res) => {
     res.json({ success: true, deleted: result.changes > 0 });
   } catch (error) {
     console.error('[CloudSync] Erreur DELETE categories:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6579,7 +6579,7 @@ router.get('/menu', (req, res) => {
     const items = db.prepare(`SELECT * FROM restaurant_menu_items WHERE restaurant_id = ? ORDER BY category_id, sort_order`).all(req.restaurantId);
     res.json({ success: true, data: items });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6589,7 +6589,7 @@ router.get('/menu/:id', (req, res) => {
     const item = db.prepare(`SELECT * FROM restaurant_menu_items WHERE id = ? AND restaurant_id = ?`).get(req.params.id, req.restaurantId);
     res.json({ success: true, data: item });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6602,11 +6602,11 @@ router.post('/menu', (req, res) => {
     console.log('[CloudSync] POST /menu - restaurantId:', req.restaurantId, 'data:', req.body);
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     if (!name) {
-      return res.status(400).json({ success: false, message: 'Le nom du plat est requis' });
+      return res.status(400).json({ success: false, error: 'Le nom du plat est requis' });
     }
 
     // Compatibilité: category_id ou category
@@ -6634,7 +6634,7 @@ router.post('/menu', (req, res) => {
     res.status(201).json({ success: true, id, data: menuItem || { id, name } });
   } catch (error) {
     console.error('[CloudSync] Erreur POST menu:', error);
-    res.status(500).json({ success: false, message: error.message || 'Erreur création plat' });
+    res.status(500).json({ success: false, error: error.message || 'Erreur création plat' });
   }
 });
 
@@ -6686,7 +6686,7 @@ router.put('/menu/:id', (req, res) => {
     res.json({ success: true, data: menuItem });
   } catch (error) {
     console.error('[CloudSync] Erreur PUT menu:', error);
-    res.status(500).json({ success: false, message: error.message || 'Erreur mise à jour plat' });
+    res.status(500).json({ success: false, error: error.message || 'Erreur mise à jour plat' });
   }
 });
 
@@ -6739,7 +6739,7 @@ router.patch('/menu/:id', (req, res) => {
     res.json({ success: true, data: menuItem });
   } catch (error) {
     console.error('[CloudSync] Erreur PATCH menu:', error);
-    res.status(500).json({ success: false, message: error.message || 'Erreur mise à jour plat' });
+    res.status(500).json({ success: false, error: error.message || 'Erreur mise à jour plat' });
   }
 });
 
@@ -6749,7 +6749,7 @@ router.delete('/menu/:id', (req, res) => {
     db.prepare(`DELETE FROM restaurant_menu_items WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6816,7 +6816,7 @@ router.get('/orders', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message, data: [] });
+    res.status(500).json({ success: false, error: error.message, data: [] });
   }
 });
 
@@ -6833,7 +6833,7 @@ router.get('/orders/:id', (req, res) => {
 
     res.json({ success: true, data: { ...order, items } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -6954,7 +6954,7 @@ router.post('/orders', (req, res) => {
     res.status(201).json({ success: true, id, data: createdOrder });
   } catch (error) {
     console.error('[CloudSync] Erreur POST orders:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7105,7 +7105,7 @@ router.delete('/orders/:id', (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7119,7 +7119,7 @@ router.get('/tables', (req, res) => {
     const tables = db.prepare(`SELECT * FROM restaurant_tables WHERE restaurant_id = ? ORDER BY zone_id, table_number`).all(req.restaurantId);
     res.json({ success: true, data: tables });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7129,7 +7129,7 @@ router.get('/tables/:id', (req, res) => {
     const table = db.prepare(`SELECT * FROM restaurant_tables WHERE id = ? AND restaurant_id = ?`).get(req.params.id, req.restaurantId);
     res.json({ success: true, data: table });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7142,7 +7142,7 @@ router.post('/tables', (req, res) => {
     console.log('[CloudSync] POST /tables - restaurantId:', req.restaurantId, 'data:', req.body);
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     // Utiliser name ou table_name (compatibilité)
@@ -7169,7 +7169,7 @@ router.post('/tables', (req, res) => {
     res.status(201).json({ success: true, id, data: newTable || { id, name: tableName } });
   } catch (error) {
     console.error('[CloudSync] Erreur POST tables:', error);
-    res.status(500).json({ success: false, message: error.message || 'Erreur création table' });
+    res.status(500).json({ success: false, error: error.message || 'Erreur création table' });
   }
 });
 
@@ -7181,7 +7181,7 @@ router.put('/tables/:id', (req, res) => {
     console.log('[CloudSync] PUT /tables/:id -', req.params.id, 'data:', req.body);
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     // Utiliser name ou table_name (compatibilité)
@@ -7222,7 +7222,7 @@ router.put('/tables/:id', (req, res) => {
     res.json({ success: true, data: updatedTable });
   } catch (error) {
     console.error('[CloudSync] Erreur PUT tables:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7235,7 +7235,7 @@ router.patch('/tables/:id', (req, res) => {
     console.log('[CloudSync] PATCH /tables/:id -', req.params.id, 'data:', req.body);
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     // Utiliser name ou table_name (compatibilité)
@@ -7276,7 +7276,7 @@ router.patch('/tables/:id', (req, res) => {
     res.json({ success: true, data: updatedTable });
   } catch (error) {
     console.error('[CloudSync] Erreur PATCH tables:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7287,7 +7287,7 @@ router.delete('/tables/:id', (req, res) => {
     console.log('[CloudSync] DELETE /tables/:id -', req.params.id, 'restaurantId:', req.restaurantId);
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     const result = db.prepare(`DELETE FROM restaurant_tables WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
@@ -7297,7 +7297,7 @@ router.delete('/tables/:id', (req, res) => {
     res.json({ success: true, deleted: result.changes > 0 });
   } catch (error) {
     console.error('[CloudSync] Erreur DELETE tables:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7348,7 +7348,7 @@ router.get('/bill-sessions', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7364,7 +7364,7 @@ router.get('/bill-sessions/:id', (req, res) => {
 
     if (!session) {
       console.log(`☁️ [CloudSync] Session ${sessionId} non trouvée`);
-      return res.status(404).json({ success: false, message: 'Session non trouvée' });
+      return res.status(404).json({ success: false, error: 'Session non trouvée' });
     }
     console.log(`☁️ [CloudSync] Session trouvée: ${session.table_name}, total: ${session.total_amount}`);
 
@@ -7450,7 +7450,7 @@ router.get('/bill-sessions/:id', (req, res) => {
     });
   } catch (error) {
     console.error('[CloudSync] Erreur GET bill-sessions/:id:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7482,7 +7482,7 @@ router.post('/bill-sessions', (req, res) => {
     res.status(201).json({ success: true, id, data: session });
   } catch (error) {
     console.error('[CloudSync] Erreur POST bill-sessions:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7517,7 +7517,7 @@ router.put('/bill-sessions/:id', (req, res) => {
 
     res.json({ success: true, data: session });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7527,7 +7527,7 @@ router.delete('/bill-sessions/:id', (req, res) => {
     db.prepare(`DELETE FROM restaurant_bill_sessions WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7541,7 +7541,7 @@ router.get('/backups/:id', (req, res) => {
     const backup = db.prepare(`SELECT * FROM restaurant_backups WHERE id = ? AND restaurant_id = ?`).get(req.params.id, req.restaurantId);
     res.json({ success: true, data: backup });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7556,7 +7556,7 @@ router.delete('/backups/:id', (req, res) => {
     db.prepare(`DELETE FROM restaurant_backups WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7570,7 +7570,7 @@ router.get('/expenses/:id', (req, res) => {
     const expense = db.prepare(`SELECT * FROM restaurant_expenses WHERE id = ? AND restaurant_id = ?`).get(req.params.id, req.restaurantId);
     res.json({ success: true, data: expense });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7591,7 +7591,7 @@ router.put('/expenses/:id', (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7617,7 +7617,7 @@ router.patch('/expenses/:id', (req, res) => {
     res.json({ success: true, data: updatedExpense });
   } catch (error) {
     console.error('[CloudSync] Erreur PATCH expenses:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7627,7 +7627,7 @@ router.delete('/expenses/:id', (req, res) => {
     db.prepare(`DELETE FROM restaurant_expenses WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7646,7 +7646,7 @@ router.get('/stock/outputs/:id', (req, res) => {
     `).get(outputId, req.restaurantId);
 
     if (!output) {
-      return res.status(404).json({ success: false, message: 'Sortie non trouvée' });
+      return res.status(404).json({ success: false, error: 'Sortie non trouvée' });
     }
 
     // Récupérer les articles de la sortie
@@ -7675,7 +7675,7 @@ router.get('/stock/outputs/:id', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7694,7 +7694,7 @@ router.put('/stock/outputs/:id', (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7704,7 +7704,7 @@ router.delete('/stock/outputs/:id', (req, res) => {
     db.prepare(`DELETE FROM restaurant_stock_movements WHERE id = ? AND restaurant_id = ? AND type = 'out'`).run(req.params.id, req.restaurantId);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7855,7 +7855,7 @@ router.get('/stock/purchases/:id', (req, res) => {
     }
 
     if (!purchase) {
-      return res.status(404).json({ success: false, message: 'Achat non trouvé' });
+      return res.status(404).json({ success: false, error: 'Achat non trouvé' });
     }
 
     // Mapper le status
@@ -7874,7 +7874,7 @@ router.get('/stock/purchases/:id', (req, res) => {
     });
   } catch (error) {
     console.error('Erreur GET /stock/purchases/:id:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7893,7 +7893,7 @@ router.put('/stock/purchases/:id', (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7910,7 +7910,7 @@ router.delete('/stock/purchases/:id', (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7928,7 +7928,7 @@ router.patch('/stock/purchases/:id/pay', (req, res) => {
     `).get(purchaseId, req.restaurantId);
 
     if (!purchase) {
-      return res.status(404).json({ success: false, message: 'Achat non trouvé' });
+      return res.status(404).json({ success: false, error: 'Achat non trouvé' });
     }
 
     const paymentAmount = amount || purchase.total_amount || 0;
@@ -8006,7 +8006,7 @@ router.patch('/stock/purchases/:id/pay', (req, res) => {
     });
   } catch (error) {
     console.error('[Stock Purchase Pay] Error:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8029,7 +8029,7 @@ router.put('/stock/categories/:id', (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8039,7 +8039,7 @@ router.delete('/stock/categories/:id', (req, res) => {
     db.prepare(`DELETE FROM restaurant_stock_categories WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8076,7 +8076,7 @@ router.patch('/stock/batches/:id/status', (req, res) => {
     `).get(id, req.restaurantId);
 
     if (!batch) {
-      return res.status(404).json({ success: false, message: 'Lot non trouvé' });
+      return res.status(404).json({ success: false, error: 'Lot non trouvé' });
     }
 
     // Si marqué comme expiré, on peut créer un mouvement de stock de type 'waste'
@@ -8116,7 +8116,7 @@ router.patch('/stock/batches/:id/status', (req, res) => {
     res.json({ success: true, message: 'Statut mis à jour' });
   } catch (error) {
     console.error('[CloudSync] Erreur PATCH stock/batches/:id/status:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8227,7 +8227,7 @@ router.post('/stock/suppliers', (req, res) => {
     const { name, contact_name, phone, email, address, payment_terms, delivery_days, lead_time_days, notes } = req.body;
 
     if (!name || !name.trim()) {
-      return res.status(400).json({ success: false, message: 'Le nom du fournisseur est requis' });
+      return res.status(400).json({ success: false, error: 'Le nom du fournisseur est requis' });
     }
 
     db.prepare(`
@@ -8254,7 +8254,7 @@ router.post('/stock/suppliers', (req, res) => {
     res.status(201).json({ success: true, data: supplier, id });
   } catch (error) {
     console.error('[CloudSync] Erreur création fournisseur:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8265,12 +8265,12 @@ router.put('/stock/suppliers/:id', (req, res) => {
     const { name, contact_name, phone, email, address, payment_terms, delivery_days, lead_time_days, notes } = req.body;
 
     if (!name || !name.trim()) {
-      return res.status(400).json({ success: false, message: 'Le nom du fournisseur est requis' });
+      return res.status(400).json({ success: false, error: 'Le nom du fournisseur est requis' });
     }
 
     const existing = db.prepare(`SELECT id FROM restaurant_suppliers WHERE id = ? AND restaurant_id = ?`).get(id, req.restaurantId);
     if (!existing) {
-      return res.status(404).json({ success: false, message: 'Fournisseur non trouvé' });
+      return res.status(404).json({ success: false, error: 'Fournisseur non trouvé' });
     }
 
     db.prepare(`
@@ -8299,7 +8299,7 @@ router.put('/stock/suppliers/:id', (req, res) => {
     res.json({ success: true, data: supplier });
   } catch (error) {
     console.error('[CloudSync] Erreur mise à jour fournisseur:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8310,7 +8310,7 @@ router.delete('/stock/suppliers/:id', (req, res) => {
 
     const existing = db.prepare(`SELECT id FROM restaurant_suppliers WHERE id = ? AND restaurant_id = ?`).get(id, req.restaurantId);
     if (!existing) {
-      return res.status(404).json({ success: false, message: 'Fournisseur non trouvé' });
+      return res.status(404).json({ success: false, error: 'Fournisseur non trouvé' });
     }
 
     // Soft delete - marquer comme inactif
@@ -8321,7 +8321,7 @@ router.delete('/stock/suppliers/:id', (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error('[CloudSync] Erreur suppression fournisseur:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8451,7 +8451,7 @@ router.get('/stock/low-stock', (req, res) => {
     `).all(req.restaurantId);
     res.json({ success: true, data: items });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8468,7 +8468,7 @@ router.get('/stock/food-cost', (req, res) => {
     `).get(req.restaurantId);
     res.json({ success: true, data: { total: totalCost?.total || 0, items: [] } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8488,7 +8488,7 @@ router.get('/expense-categories', (req, res) => {
     const categories = db.prepare(`SELECT * FROM restaurant_expense_categories WHERE restaurant_id = ? ORDER BY name`).all(req.restaurantId);
     res.json({ success: true, data: categories });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8496,10 +8496,10 @@ router.get('/expense-categories/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
     const category = db.prepare(`SELECT * FROM restaurant_expense_categories WHERE id = ? AND restaurant_id = ?`).get(req.params.id, req.restaurantId);
-    if (!category) return res.status(404).json({ success: false, message: 'Catégorie non trouvée' });
+    if (!category) return res.status(404).json({ success: false, error: 'Catégorie non trouvée' });
     res.json({ success: true, data: category });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8513,11 +8513,11 @@ router.post('/expense-categories', (req, res) => {
     console.log('[CloudSync] POST /expense-categories - restaurantId:', req.restaurantId, 'data:', req.body);
 
     if (!req.restaurantId) {
-      return res.status(400).json({ success: false, message: 'restaurantId manquant' });
+      return res.status(400).json({ success: false, error: 'restaurantId manquant' });
     }
 
     if (!name) {
-      return res.status(400).json({ success: false, message: 'Le nom de la catégorie est requis' });
+      return res.status(400).json({ success: false, error: 'Le nom de la catégorie est requis' });
     }
 
     // Essayer d'abord avec toutes les colonnes
@@ -8535,7 +8535,7 @@ router.post('/expense-categories', (req, res) => {
     res.status(201).json({ success: true, data: category || { id, name }, id });
   } catch (error) {
     console.error('[CloudSync] Erreur création expense-category:', error);
-    res.status(500).json({ success: false, message: error.message || 'Erreur création catégorie de dépense' });
+    res.status(500).json({ success: false, error: error.message || 'Erreur création catégorie de dépense' });
   }
 });
 
@@ -8550,7 +8550,7 @@ router.put('/expense-categories/:id', (req, res) => {
     const category = db.prepare(`SELECT * FROM restaurant_expense_categories WHERE id = ?`).get(req.params.id);
     res.json({ success: true, data: category });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8569,7 +8569,7 @@ router.patch('/expense-categories/:id', (req, res) => {
     res.json({ success: true, data: category });
   } catch (error) {
     console.error('[CloudSync] Erreur PATCH expense-categories:', error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8579,7 +8579,7 @@ router.delete('/expense-categories/:id', (req, res) => {
     db.prepare(`DELETE FROM restaurant_expense_categories WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8592,10 +8592,10 @@ router.get('/stock/ingredients/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
     const ingredient = db.prepare(`SELECT * FROM restaurant_ingredients WHERE id = ? AND restaurant_id = ?`).get(req.params.id, req.restaurantId);
-    if (!ingredient) return res.status(404).json({ success: false, message: 'Ingrédient non trouvé' });
+    if (!ingredient) return res.status(404).json({ success: false, error: 'Ingrédient non trouvé' });
     res.json({ success: true, data: ingredient });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8604,10 +8604,10 @@ router.get('/stock/suppliers/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
     const supplier = db.prepare(`SELECT * FROM restaurant_suppliers WHERE id = ? AND restaurant_id = ?`).get(req.params.id, req.restaurantId);
-    if (!supplier) return res.status(404).json({ success: false, message: 'Fournisseur non trouvé' });
+    if (!supplier) return res.status(404).json({ success: false, error: 'Fournisseur non trouvé' });
     res.json({ success: true, data: supplier });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8616,10 +8616,10 @@ router.get('/stock/supplier-returns/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
     const returnItem = db.prepare(`SELECT * FROM restaurant_supplier_returns WHERE id = ? AND restaurant_id = ?`).get(req.params.id, req.restaurantId);
-    if (!returnItem) return res.status(404).json({ success: false, message: 'Retour non trouvé' });
+    if (!returnItem) return res.status(404).json({ success: false, error: 'Retour non trouvé' });
     res.json({ success: true, data: returnItem });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8628,10 +8628,10 @@ router.get('/stock/quality-checks/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
     const check = db.prepare(`SELECT * FROM restaurant_quality_checks WHERE id = ? AND restaurant_id = ?`).get(req.params.id, req.restaurantId);
-    if (!check) return res.status(404).json({ success: false, message: 'Contrôle qualité non trouvé' });
+    if (!check) return res.status(404).json({ success: false, error: 'Contrôle qualité non trouvé' });
     res.json({ success: true, data: check });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8643,10 +8643,10 @@ router.get('/stock/transfers/:id', (req, res) => {
   try {
     const db = req.app.locals.db;
     const transfer = db.prepare(`SELECT * FROM restaurant_transfers WHERE id = ? AND restaurant_id = ?`).get(req.params.id, req.restaurantId);
-    if (!transfer) return res.status(404).json({ success: false, message: 'Transfert non trouvé' });
+    if (!transfer) return res.status(404).json({ success: false, error: 'Transfert non trouvé' });
     res.json({ success: true, data: transfer });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8661,7 +8661,7 @@ router.put('/stock/transfers/:id', (req, res) => {
     const transfer = db.prepare(`SELECT * FROM restaurant_transfers WHERE id = ?`).get(req.params.id);
     res.json({ success: true, data: transfer });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8671,7 +8671,7 @@ router.delete('/stock/transfers/:id', (req, res) => {
     db.prepare(`DELETE FROM restaurant_transfers WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8690,7 +8690,7 @@ router.put('/stock/seasonal/:id', (req, res) => {
     const seasonal = db.prepare(`SELECT * FROM restaurant_seasonal WHERE id = ?`).get(req.params.id);
     res.json({ success: true, data: seasonal });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8700,7 +8700,7 @@ router.delete('/stock/seasonal/:id', (req, res) => {
     db.prepare(`DELETE FROM restaurant_seasonal WHERE id = ? AND restaurant_id = ?`).run(req.params.id, req.restaurantId);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8714,7 +8714,7 @@ router.get('/restaurant/info', (req, res) => {
     const restaurant = db.prepare(`SELECT * FROM restaurants WHERE id = ?`).get(req.restaurantId);
 
     if (!restaurant) {
-      return res.status(404).json({ success: false, message: 'Restaurant non trouvé' });
+      return res.status(404).json({ success: false, error: 'Restaurant non trouvé' });
     }
 
     res.json({
@@ -8731,7 +8731,7 @@ router.get('/restaurant/info', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8811,7 +8811,7 @@ router.get('/stats/staff-performance', (req, res) => {
     res.json({ success: true, data: staffPerformance });
   } catch (error) {
     console.error('[CloudSync] Erreur staff-performance:', error.message);
-    res.status(500).json({ success: false, message: error.message, data: [] });
+    res.status(500).json({ success: false, error: error.message, data: [] });
   }
 });
 
@@ -8905,7 +8905,7 @@ router.get('/stats/staff/:id', (req, res) => {
     });
   } catch (error) {
     console.error('[CloudSync] Erreur stats/staff/:id:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -8962,7 +8962,7 @@ router.get('/stats/finance/report', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -9007,7 +9007,7 @@ router.get('/stats/finance/export-excel', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -9066,7 +9066,7 @@ router.get('/stock/kpis', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -9135,7 +9135,7 @@ router.get('/stock/comparison', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -9154,7 +9154,7 @@ router.get('/stock/batches/ingredient/:ingredientId', (req, res) => {
 
     res.json({ success: true, data: batches });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -9175,7 +9175,7 @@ router.post('/stock/notifications/:id/read', (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -9195,11 +9195,11 @@ router.post('/stock/transfers/:id/execute', (req, res) => {
     `).get(transferId, req.restaurantId);
 
     if (!transfer) {
-      return res.status(404).json({ success: false, message: 'Transfert non trouvé' });
+      return res.status(404).json({ success: false, error: 'Transfert non trouvé' });
     }
 
     if (transfer.status === 'completed') {
-      return res.status(400).json({ success: false, message: 'Transfert déjà exécuté' });
+      return res.status(400).json({ success: false, error: 'Transfert déjà exécuté' });
     }
 
     // Mettre à jour le stock source (diminuer)
@@ -9222,7 +9222,7 @@ router.post('/stock/transfers/:id/execute', (req, res) => {
 
     res.json({ success: true, data: updatedTransfer });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -9256,7 +9256,7 @@ router.put('/bill-sessions/:id/close', (req, res) => {
 
     res.json({ success: true, data: session });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -9272,7 +9272,7 @@ router.put('/bill-sessions/:id/pay', (req, res) => {
     `).get(sessionId, req.restaurantId);
 
     if (!session) {
-      return res.status(404).json({ success: false, message: 'Session non trouvée' });
+      return res.status(404).json({ success: false, error: 'Session non trouvée' });
     }
 
     const amount = paidAmount || session.total_amount;
@@ -9324,7 +9324,7 @@ router.put('/bill-sessions/:id/pay', (req, res) => {
 
     res.json({ success: true, data: updatedSession });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -9351,7 +9351,7 @@ router.put('/menu/:id/availability', (req, res) => {
 
     res.json({ success: true, data: item });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
