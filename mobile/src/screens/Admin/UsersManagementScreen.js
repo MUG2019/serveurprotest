@@ -172,11 +172,13 @@ const UsersManagementScreen = ({ navigation }) => {
       }
     } catch (error) {
       console.error('Erreur:', error);
-      Toast.show({
-        type: 'error',
-        text1: 'Erreur',
-        text2: error.message || 'Impossible de sauvegarder',
-      });
+      // Fermer le modal et afficher l'erreur
+      setShowModal(false);
+      Alert.alert(
+        'Erreur',
+        error.message || 'Impossible de sauvegarder',
+        [{ text: 'OK' }]
+      );
     } finally {
       setSaving(false);
     }
