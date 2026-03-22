@@ -7,7 +7,6 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   RefreshControl,
   ActivityIndicator,
   TouchableOpacity,
@@ -88,7 +87,7 @@ const ReportsScreen = ({ navigation }) => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
       <Header
         title="Rapports"
         leftIcon="arrow-left"
@@ -123,7 +122,7 @@ const ReportsScreen = ({ navigation }) => {
       >
         {renderContent()}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 };
 
