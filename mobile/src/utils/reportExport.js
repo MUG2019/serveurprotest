@@ -22,6 +22,10 @@ const COLORS = {
   danger: '#EF4444',
 };
 
+// Limite de lignes pour PDF (pour éviter fichiers trop volumineux)
+// Les fichiers Excel contiennent toutes les données
+const PDF_MAX_ROWS = 50;
+
 // Formater les nombres en monnaie (devise dynamique)
 const formatCurrency = (amount, currency = 'GNF') => {
   return new Intl.NumberFormat('fr-FR', {
@@ -378,10 +382,10 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
       </div>
       ` : ''}
 
-      <!-- Tous les Produits Vendus -->
+      <!-- Tous les Produits Vendus (limité pour PDF) -->
       ${allProductsSold.length > 0 ? `
       <div class="section page-break">
-        <div class="section-title">TOUS LES PRODUITS VENDUS (${allProductsSold.length})</div>
+        <div class="section-title">PRODUITS VENDUS ${allProductsSold.length > PDF_MAX_ROWS ? `(Top ${PDF_MAX_ROWS} sur ${allProductsSold.length} - Export Excel pour la liste complète)` : `(${allProductsSold.length})`}</div>
         <table>
           <thead>
             <tr>
@@ -393,7 +397,7 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
             </tr>
           </thead>
           <tbody>
-            ${allProductsSold.map(item => `
+            ${allProductsSold.slice(0, PDF_MAX_ROWS).map(item => `
               <tr>
                 <td>${item.sale_date || '-'}</td>
                 <td>${item.name || 'Produit'}</td>
@@ -403,7 +407,7 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
               </tr>
             `).join('')}
             <tr class="total-row">
-              <td colspan="3">TOTAL</td>
+              <td colspan="3">TOTAL (tous les ${allProductsSold.length})</td>
               <td>${allProductsSold.reduce((sum, p) => sum + (p.quantity || 0), 0)}</td>
               <td class="amount">${formatCurrency(allProductsSold.reduce((sum, p) => sum + (p.total || 0), 0))}</td>
             </tr>
@@ -462,10 +466,10 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
       </div>
       ` : ''}
 
-      <!-- Commandes Servies -->
+      <!-- Commandes Servies (limité pour PDF) -->
       ${servedOrders.length > 0 ? `
       <div class="section page-break">
-        <div class="section-title">COMMANDES SERVIES (${servedOrders.length})</div>
+        <div class="section-title">COMMANDES SERVIES ${servedOrders.length > PDF_MAX_ROWS ? `(Top ${PDF_MAX_ROWS} sur ${servedOrders.length} - Export Excel pour la liste complète)` : `(${servedOrders.length})`}</div>
         <table>
           <thead>
             <tr>
@@ -477,7 +481,7 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
             </tr>
           </thead>
           <tbody>
-            ${servedOrders.map(order => `
+            ${servedOrders.slice(0, PDF_MAX_ROWS).map(order => `
               <tr>
                 <td>${formatDateTime(order.created_at)}</td>
                 <td>${order.table_name || '-'}</td>
@@ -495,10 +499,10 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
       </div>
       ` : ''}
 
-      <!-- Commandes Annulées -->
+      <!-- Commandes Annulées (limité pour PDF) -->
       ${cancelledOrders.length > 0 ? `
       <div class="section">
-        <div class="section-title" style="background: ${COLORS.danger};">COMMANDES ANNULÉES (${cancelledOrders.length}) - NON COMPTABILISÉES</div>
+        <div class="section-title" style="background: ${COLORS.danger};">COMMANDES ANNULÉES ${cancelledOrders.length > PDF_MAX_ROWS ? `(Top ${PDF_MAX_ROWS} sur ${cancelledOrders.length})` : `(${cancelledOrders.length})`} - NON COMPTABILISÉES</div>
         <table>
           <thead>
             <tr>
@@ -510,7 +514,7 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
             </tr>
           </thead>
           <tbody>
-            ${cancelledOrders.map(order => `
+            ${cancelledOrders.slice(0, PDF_MAX_ROWS).map(order => `
               <tr>
                 <td>${formatDateTime(order.created_at)}</td>
                 <td>${order.table_name || '-'}</td>
@@ -520,7 +524,7 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
               </tr>
             `).join('')}
             <tr class="total-row" style="background: ${COLORS.danger} !important;">
-              <td colspan="4">TOTAL NON COMPTABILISÉ</td>
+              <td colspan="4">TOTAL NON COMPTABILISÉ (${cancelledOrders.length})</td>
               <td class="amount">${formatCurrency(totalCancelled)}</td>
             </tr>
           </tbody>
@@ -754,10 +758,10 @@ const generateFinancePDFHtml = (data, periodLabel, currency = 'GNF') => {
       </div>
       ` : ''}
 
-      <!-- Liste des Paiements -->
+      <!-- Liste des Paiements (limité pour PDF) -->
       ${paymentsList.length > 0 ? `
       <div class="section">
-        <div class="section-title">DÉTAIL DES PAIEMENTS (${paymentsList.length})</div>
+        <div class="section-title">DÉTAIL DES PAIEMENTS ${paymentsList.length > PDF_MAX_ROWS ? `(Top ${PDF_MAX_ROWS} sur ${paymentsList.length} - Export Excel pour la liste complète)` : `(${paymentsList.length})`}</div>
         <table>
           <thead>
             <tr>
@@ -768,7 +772,7 @@ const generateFinancePDFHtml = (data, periodLabel, currency = 'GNF') => {
             </tr>
           </thead>
           <tbody>
-            ${paymentsList.map(p => `
+            ${paymentsList.slice(0, PDF_MAX_ROWS).map(p => `
               <tr>
                 <td>${formatDateTime(p.created_at)}</td>
                 <td>${p.payment_method || 'Espèces'}</td>
@@ -777,7 +781,7 @@ const generateFinancePDFHtml = (data, periodLabel, currency = 'GNF') => {
               </tr>
             `).join('')}
             <tr class="total-row">
-              <td colspan="3">TOTAL</td>
+              <td colspan="3">TOTAL (${paymentsList.length} paiements)</td>
               <td class="amount">${formatCurrency(paymentsList.reduce((sum, p) => sum + (p.amount || 0), 0))}</td>
             </tr>
           </tbody>
@@ -845,10 +849,10 @@ const generateFinancePDFHtml = (data, periodLabel, currency = 'GNF') => {
       </div>
       ` : ''}
 
-      <!-- Liste des Dépenses -->
+      <!-- Liste des Dépenses (limité pour PDF) -->
       ${expensesList.length > 0 ? `
       <div class="section">
-        <div class="section-title">DÉTAIL DES DÉPENSES (${expensesList.length})</div>
+        <div class="section-title">DÉTAIL DES DÉPENSES ${expensesList.length > PDF_MAX_ROWS ? `(Top ${PDF_MAX_ROWS} sur ${expensesList.length} - Export Excel pour la liste complète)` : `(${expensesList.length})`}</div>
         <table>
           <thead>
             <tr>
@@ -859,7 +863,7 @@ const generateFinancePDFHtml = (data, periodLabel, currency = 'GNF') => {
             </tr>
           </thead>
           <tbody>
-            ${expensesList.map(e => `
+            ${expensesList.slice(0, PDF_MAX_ROWS).map(e => `
               <tr>
                 <td>${formatDateTime(e.created_at)}</td>
                 <td>${e.category || '-'}</td>
@@ -868,7 +872,7 @@ const generateFinancePDFHtml = (data, periodLabel, currency = 'GNF') => {
               </tr>
             `).join('')}
             <tr class="total-row">
-              <td colspan="3">TOTAL</td>
+              <td colspan="3">TOTAL (${expensesList.length} dépenses)</td>
               <td class="amount">${formatCurrency(expensesList.reduce((sum, e) => sum + (e.amount || 0), 0))}</td>
             </tr>
           </tbody>
@@ -876,10 +880,10 @@ const generateFinancePDFHtml = (data, periodLabel, currency = 'GNF') => {
       </div>
       ` : ''}
 
-      <!-- Mouvements de Caisse -->
+      <!-- Mouvements de Caisse (limité pour PDF) -->
       ${cashMovementsList.length > 0 ? `
       <div class="section">
-        <div class="section-title">MOUVEMENTS DE CAISSE (${cashMovementsList.length})</div>
+        <div class="section-title">MOUVEMENTS DE CAISSE ${cashMovementsList.length > PDF_MAX_ROWS ? `(Top ${PDF_MAX_ROWS} sur ${cashMovementsList.length} - Export Excel pour la liste complète)` : `(${cashMovementsList.length})`}</div>
         <table>
           <thead>
             <tr>
@@ -891,7 +895,7 @@ const generateFinancePDFHtml = (data, periodLabel, currency = 'GNF') => {
             </tr>
           </thead>
           <tbody>
-            ${cashMovementsList.map(m => `
+            ${cashMovementsList.slice(0, PDF_MAX_ROWS).map(m => `
               <tr>
                 <td>${formatDateTime(m.created_at)}</td>
                 <td><span class="badge ${m.type === 'deposit' ? 'badge-success' : 'badge-danger'}">${m.type === 'deposit' ? 'Dépôt' : 'Retrait'}</span></td>
@@ -1263,10 +1267,10 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
       </div>
       ` : ''}
 
-      <!-- Inventaire Complet -->
+      <!-- Inventaire (limité pour PDF) -->
       ${inventory.length > 0 ? `
       <div class="section page-break">
-        <div class="section-title">INVENTAIRE COMPLET (${inventory.length} ingrédients)</div>
+        <div class="section-title">INVENTAIRE ${inventory.length > PDF_MAX_ROWS ? `(Top ${PDF_MAX_ROWS} sur ${inventory.length} - Export Excel pour la liste complète)` : `(${inventory.length} ingrédients)`}</div>
         <table>
           <thead>
             <tr>
@@ -1278,7 +1282,7 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
             </tr>
           </thead>
           <tbody>
-            ${inventory.map(item => `
+            ${inventory.slice(0, PDF_MAX_ROWS).map(item => `
               <tr>
                 <td>${item.name || 'Ingrédient'}</td>
                 <td>${item.current_stock ?? 0} ${item.unit || ''}</td>
@@ -1288,7 +1292,7 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
               </tr>
             `).join('')}
             <tr class="total-row">
-              <td colspan="4">VALEUR TOTALE</td>
+              <td colspan="4">VALEUR TOTALE (${inventory.length} ingrédients)</td>
               <td class="amount">${formatCurrency(inventory.reduce((sum, i) => sum + (i.total_value || (i.current_stock * i.cost_per_unit) || 0), 0))}</td>
             </tr>
           </tbody>
@@ -1296,10 +1300,10 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
       </div>
       ` : ''}
 
-      <!-- Achats -->
+      <!-- Achats (limité pour PDF) -->
       ${purchases.length > 0 ? `
       <div class="section">
-        <div class="section-title">ACHATS STOCK (${purchases.length})</div>
+        <div class="section-title">ACHATS STOCK ${purchases.length > PDF_MAX_ROWS ? `(Top ${PDF_MAX_ROWS} sur ${purchases.length})` : `(${purchases.length})`}</div>
         <table>
           <thead>
             <tr>
@@ -1311,7 +1315,7 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
             </tr>
           </thead>
           <tbody>
-            ${purchases.map(p => `
+            ${purchases.slice(0, PDF_MAX_ROWS).map(p => `
               <tr>
                 <td>${formatDateTime(p.created_at)}</td>
                 <td>${p.reference || '-'}</td>
@@ -1321,7 +1325,7 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
               </tr>
             `).join('')}
             <tr class="total-row">
-              <td colspan="4">TOTAL</td>
+              <td colspan="4">TOTAL (${purchases.length} achats)</td>
               <td class="amount">${formatCurrency(purchases.reduce((sum, p) => sum + (p.total_amount || 0), 0))}</td>
             </tr>
           </tbody>
@@ -1329,10 +1333,10 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
       </div>
       ` : ''}
 
-      <!-- Détail Achats -->
+      <!-- Détail Achats (limité pour PDF) -->
       ${purchaseItems.length > 0 ? `
       <div class="section">
-        <div class="section-title">DÉTAIL DES ACHATS (${purchaseItems.length} articles)</div>
+        <div class="section-title">DÉTAIL DES ACHATS ${purchaseItems.length > PDF_MAX_ROWS ? `(Top ${PDF_MAX_ROWS} sur ${purchaseItems.length} - Export Excel pour complet)` : `(${purchaseItems.length} articles)`}</div>
         <table>
           <thead>
             <tr>
@@ -1343,7 +1347,7 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
             </tr>
           </thead>
           <tbody>
-            ${purchaseItems.map(item => `
+            ${purchaseItems.slice(0, PDF_MAX_ROWS).map(item => `
               <tr>
                 <td>${item.ingredient_name || item.name || 'Article'}</td>
                 <td>${item.quantity || 0} ${item.unit || ''}</td>
@@ -1352,7 +1356,7 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
               </tr>
             `).join('')}
             <tr class="total-row">
-              <td colspan="3">TOTAL</td>
+              <td colspan="3">TOTAL (${purchaseItems.length} articles)</td>
               <td class="amount">${formatCurrency(purchaseItems.reduce((sum, i) => sum + (i.total_price || (i.quantity * i.unit_price) || 0), 0))}</td>
             </tr>
           </tbody>
@@ -1360,10 +1364,10 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
       </div>
       ` : ''}
 
-      <!-- Sorties Stock -->
+      <!-- Sorties Stock (limité pour PDF) -->
       ${outputs.length > 0 ? `
       <div class="section page-break">
-        <div class="section-title">SORTIES STOCK (${outputs.length})</div>
+        <div class="section-title">SORTIES STOCK ${outputs.length > PDF_MAX_ROWS ? `(Top ${PDF_MAX_ROWS} sur ${outputs.length})` : `(${outputs.length})`}</div>
         <table>
           <thead>
             <tr>
@@ -1374,7 +1378,7 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
             </tr>
           </thead>
           <tbody>
-            ${outputs.map(o => `
+            ${outputs.slice(0, PDF_MAX_ROWS).map(o => `
               <tr>
                 <td>${formatDateTime(o.created_at)}</td>
                 <td>${o.reference || '-'}</td>
@@ -1387,10 +1391,10 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
       </div>
       ` : ''}
 
-      <!-- Pertes & Gaspillage -->
+      <!-- Pertes & Gaspillage (limité pour PDF) -->
       ${waste.length > 0 ? `
       <div class="section">
-        <div class="section-title" style="background: ${COLORS.danger};">PERTES & GASPILLAGE (${waste.length})</div>
+        <div class="section-title" style="background: ${COLORS.danger};">PERTES & GASPILLAGE ${waste.length > PDF_MAX_ROWS ? `(Top ${PDF_MAX_ROWS} sur ${waste.length})` : `(${waste.length})`}</div>
         <table>
           <thead>
             <tr>
@@ -1402,7 +1406,7 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
             </tr>
           </thead>
           <tbody>
-            ${waste.map(w => `
+            ${waste.slice(0, PDF_MAX_ROWS).map(w => `
               <tr>
                 <td>${formatDateTime(w.created_at)}</td>
                 <td>${w.ingredient_name || w.name || 'Ingrédient'}</td>
