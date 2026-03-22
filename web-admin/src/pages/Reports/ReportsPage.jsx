@@ -5,7 +5,7 @@
 import React, { useState, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCw, AlertCircle } from 'lucide-react';
-import { useRestaurant } from '../../context/RestaurantContext';
+import { useAuth } from '../../context/AuthContext';
 import PageHeader from '../../components/PageHeader';
 import { ReportFilters, ReportTabNavigation } from '../../components/reports';
 import { getFinanceReport, getStaffPerformance, getStockStats } from '../../api/restaurant';
@@ -60,7 +60,7 @@ const calculateDateRange = (period, customStart = null, customEnd = null) => {
 };
 
 const ReportsPage = () => {
-  const { selectedRestaurant } = useRestaurant();
+  const { selectedRestaurant } = useAuth();
   const [selectedTab, setSelectedTab] = useState('sales');
   const [period, setPeriod] = useState('today');
   const [customStartDate, setCustomStartDate] = useState(null);
