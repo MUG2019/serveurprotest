@@ -8940,13 +8940,14 @@ router.get('/stats/finance/report', (req, res) => {
       WHERE restaurant_id = ? AND created_at BETWEEN ? AND ?
     `).get(req.restaurantId, startTs, endTs);
 
-    // Paiements et pourboires
+    // Paiements et pourboires (exclure les commandes annulées)
     const paymentsStats = db.prepare(`
       SELECT
-        COALESCE(SUM(amount), 0) as totalPayments,
-        COALESCE(SUM(tip_amount), 0) as totalTips
-      FROM restaurant_order_payments
-      WHERE restaurant_id = ? AND created_at BETWEEN ? AND ?
+        COALESCE(SUM(p.amount), 0) as totalPayments,
+        COALESCE(SUM(p.tip_amount), 0) as totalTips
+      FROM restaurant_order_payments p
+      JOIN restaurant_orders o ON p.order_id = o.id AND o.restaurant_id = p.restaurant_id
+      WHERE p.restaurant_id = ? AND o.status != 'cancelled' AND p.created_at BETWEEN ? AND ?
     `).get(req.restaurantId, startTs, endTs);
 
     // Solde caisse actuel
@@ -9050,39 +9051,40 @@ router.get('/stats/finance/report', (req, res) => {
       : null;
 
     // ========== PAYMENTS ==========
-    // Paiements par méthode
+    // Paiements par méthode (exclure les commandes annulées)
     const paymentsByMethod = db.prepare(`
       SELECT
-        COALESCE(payment_method_name, 'Espèces') as method,
+        COALESCE(p.payment_method_name, 'Espèces') as method,
         COUNT(*) as count,
-        COALESCE(SUM(amount), 0) as amount
-      FROM restaurant_order_payments
-      WHERE restaurant_id = ? AND created_at BETWEEN ? AND ?
-      GROUP BY payment_method_name
+        COALESCE(SUM(p.amount), 0) as amount
+      FROM restaurant_order_payments p
+      JOIN restaurant_orders o ON p.order_id = o.id AND o.restaurant_id = p.restaurant_id
+      WHERE p.restaurant_id = ? AND o.status != 'cancelled' AND p.created_at BETWEEN ? AND ?
+      GROUP BY p.payment_method_name
       ORDER BY amount DESC
     `).all(req.restaurantId, startTs, endTs);
 
-    // Liste des paiements récents
+    // Liste des paiements récents (exclure les commandes annulées)
     const paymentsList = db.prepare(`
       SELECT
         p.id, p.order_id, p.amount, p.payment_method_name as payment_method, p.tip_amount, p.created_at,
-        o.table_name
+        o.table_name, o.status
       FROM restaurant_order_payments p
-      LEFT JOIN restaurant_orders o ON p.order_id = o.id AND o.restaurant_id = p.restaurant_id
-      WHERE p.restaurant_id = ? AND p.created_at BETWEEN ? AND ?
+      JOIN restaurant_orders o ON p.order_id = o.id AND o.restaurant_id = p.restaurant_id
+      WHERE p.restaurant_id = ? AND o.status != 'cancelled' AND p.created_at BETWEEN ? AND ?
       ORDER BY p.created_at DESC
       LIMIT 50
     `).all(req.restaurantId, startTs, endTs);
 
-    // Pourboires par serveur
+    // Pourboires par serveur (exclure les commandes annulées)
     const tips = db.prepare(`
       SELECT
         COALESCE(o.server_name, 'Inconnu') as server,
         COALESCE(SUM(p.tip_amount), 0) as amount,
         COUNT(*) as count
       FROM restaurant_order_payments p
-      LEFT JOIN restaurant_orders o ON p.order_id = o.id AND o.restaurant_id = p.restaurant_id
-      WHERE p.restaurant_id = ? AND p.tip_amount > 0 AND p.created_at BETWEEN ? AND ?
+      JOIN restaurant_orders o ON p.order_id = o.id AND o.restaurant_id = p.restaurant_id
+      WHERE p.restaurant_id = ? AND o.status != 'cancelled' AND p.tip_amount > 0 AND p.created_at BETWEEN ? AND ?
       GROUP BY o.server_name
       ORDER BY amount DESC
     `).all(req.restaurantId, startTs, endTs);
