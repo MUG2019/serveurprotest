@@ -17,7 +17,7 @@ import { typography } from '../../../theme/typography';
 import { spacing, borderRadius, shadows } from '../../../theme/spacing';
 import Icon from '../../../components/ui/Icon';
 import Header from '../../../components/ui/Header';
-import { ReportFilters } from '../../../components/reports';
+import { ReportFilters, ReportExportButtons } from '../../../components/reports';
 import useReportData from '../../../hooks/useReportData';
 import {
   SalesReportTab,
@@ -106,6 +106,15 @@ const ReportsScreen = ({ navigation }) => {
         customEndDate={customEndDate}
         onCustomDateChange={setCustomDates}
         showTabs={true}
+      />
+
+      <ReportExportButtons
+        selectedTab={selectedTab}
+        salesData={salesData}
+        financeData={financeData}
+        staffData={staffPerformanceData}
+        stockData={stockDataFormatted}
+        period={period}
       />
 
       <ScrollView

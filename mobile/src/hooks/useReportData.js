@@ -82,15 +82,15 @@ const useReportData = (options = {}) => {
 
       // Chargement en parallèle de toutes les données
       const [financeResponse, staffResponse, stockResponse] = await Promise.all([
-        fetchFromServer(`/stats/finance/report?start=${start}&end=${end}`).catch((e) => {
+        fetchFromServer(`/api/stats/finance/report?start=${start}&end=${end}`).catch((e) => {
           console.warn('Finance report error:', e);
           return null;
         }),
-        fetchFromServer(`/stats/staff-performance?start=${start}&end=${end}`).catch((e) => {
+        fetchFromServer(`/api/stats/staff-performance?start=${start}&end=${end}`).catch((e) => {
           console.warn('Staff performance error:', e);
           return [];
         }),
-        fetchFromServer('/stock/stats').catch((e) => {
+        fetchFromServer('/api/stock/stats').catch((e) => {
           console.warn('Stock stats error:', e);
           return null;
         }),

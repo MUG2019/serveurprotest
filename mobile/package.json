@@ -24,6 +24,7 @@
     "expo-audio": "^1.1.1",
     "expo-av": "~16.0.8",
     "expo-device": "~8.0.10",
+    "expo-file-system": "^55.0.11",
     "expo-haptics": "~15.0.8",
     "expo-image-picker": "~17.0.10",
     "expo-print": "~15.0.8",
@@ -41,7 +42,8 @@
     "react-native-toast-message": "^2.2.0",
     "react-native-webview": "13.15.0",
     "socket.io-client": "^4.7.2",
-    "uuid": "^9.0.1"
+    "uuid": "^9.0.1",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@babel/core": "^7.24.0",
