@@ -8921,47 +8921,256 @@ router.get('/stats/finance/report', (req, res) => {
     const startTs = start ? parseInt(start) : Date.now() - 30 * 24 * 60 * 60 * 1000;
     const endTs = end ? parseInt(end) : Date.now();
 
-    // Revenus (commandes payées)
-    const revenue = db.prepare(`
-      SELECT COALESCE(SUM(total_amount), 0) as total
+    // ========== SUMMARY ==========
+    // Revenus et commandes
+    const orderStats = db.prepare(`
+      SELECT
+        COALESCE(SUM(total_amount), 0) as totalRevenue,
+        COUNT(*) as totalOrders,
+        COALESCE(AVG(total_amount), 0) as averageOrder,
+        COUNT(DISTINCT table_name) as tablesServed
       FROM restaurant_orders
       WHERE restaurant_id = ? AND status = 'served' AND created_at BETWEEN ? AND ?
     `).get(req.restaurantId, startTs, endTs);
 
-    // Dépenses
-    const expenses = db.prepare(`
+    // Dépenses totales
+    const expensesTotal = db.prepare(`
       SELECT COALESCE(SUM(amount), 0) as total
       FROM restaurant_expenses
       WHERE restaurant_id = ? AND created_at BETWEEN ? AND ?
     `).get(req.restaurantId, startTs, endTs);
 
-    // Achats stock
-    const purchases = db.prepare(`
-      SELECT COALESCE(SUM(total_amount), 0) as total
-      FROM restaurant_stock_purchases
+    // Paiements et pourboires
+    const paymentsStats = db.prepare(`
+      SELECT
+        COALESCE(SUM(amount), 0) as totalPayments,
+        COALESCE(SUM(tip_amount), 0) as totalTips
+      FROM restaurant_order_payments
       WHERE restaurant_id = ? AND created_at BETWEEN ? AND ?
     `).get(req.restaurantId, startTs, endTs);
 
-    // Par méthode de paiement
-    const paymentBreakdown = db.prepare(`
-      SELECT payment_method, COALESCE(SUM(amount), 0) as total
+    // Solde caisse actuel
+    const cashBalance = db.prepare(`
+      SELECT COALESCE(balance, 0) as balance
+      FROM restaurant_cash_movements
+      WHERE restaurant_id = ?
+      ORDER BY created_at DESC
+      LIMIT 1
+    `).get(req.restaurantId);
+
+    const totalRevenue = orderStats?.totalRevenue || 0;
+    const totalExpenses = expensesTotal?.total || 0;
+    const netProfit = totalRevenue - totalExpenses;
+
+    // ========== REVENUE DETAILS ==========
+    // Ventes par type de commande
+    const salesByType = db.prepare(`
+      SELECT
+        COALESCE(order_type, 'Sur place') as type,
+        COUNT(*) as count,
+        COALESCE(SUM(total_amount), 0) as amount
+      FROM restaurant_orders
+      WHERE restaurant_id = ? AND status = 'served' AND created_at BETWEEN ? AND ?
+      GROUP BY order_type
+    `).all(req.restaurantId, startTs, endTs);
+
+    // Ventes par catégorie
+    const salesByCategory = db.prepare(`
+      SELECT
+        COALESCE(c.name, 'Sans catégorie') as category,
+        COUNT(oi.id) as count,
+        COALESCE(SUM(oi.quantity * oi.price), 0) as amount
+      FROM restaurant_order_items oi
+      JOIN restaurant_orders o ON oi.order_id = o.id AND o.restaurant_id = oi.restaurant_id
+      LEFT JOIN restaurant_menu_items mi ON oi.item_id = mi.id AND mi.restaurant_id = oi.restaurant_id
+      LEFT JOIN restaurant_categories c ON mi.category_id = c.id AND c.restaurant_id = mi.restaurant_id
+      WHERE oi.restaurant_id = ? AND o.status = 'served' AND o.created_at BETWEEN ? AND ?
+      GROUP BY c.name
+      ORDER BY amount DESC
+    `).all(req.restaurantId, startTs, endTs);
+
+    // Liste des commandes récentes
+    const ordersList = db.prepare(`
+      SELECT
+        id, table_name, total_amount, status, server_name, order_type, created_at
+      FROM restaurant_orders
+      WHERE restaurant_id = ? AND created_at BETWEEN ? AND ?
+      ORDER BY created_at DESC
+      LIMIT 50
+    `).all(req.restaurantId, startTs, endTs);
+
+    // ========== TOP PRODUCTS ==========
+    const topProducts = db.prepare(`
+      SELECT
+        oi.name,
+        SUM(oi.quantity) as quantity,
+        COALESCE(SUM(oi.quantity * oi.price), 0) as revenue
+      FROM restaurant_order_items oi
+      JOIN restaurant_orders o ON oi.order_id = o.id AND o.restaurant_id = oi.restaurant_id
+      WHERE oi.restaurant_id = ? AND o.status = 'served' AND o.created_at BETWEEN ? AND ?
+      GROUP BY oi.name
+      ORDER BY quantity DESC
+      LIMIT 10
+    `).all(req.restaurantId, startTs, endTs);
+
+    // ========== ANALYTICS ==========
+    // Ventes par heure
+    const salesByHour = db.prepare(`
+      SELECT
+        CAST(strftime('%H', datetime(created_at/1000, 'unixepoch', 'localtime')) AS INTEGER) as hour,
+        COUNT(*) as orders,
+        COALESCE(SUM(total_amount), 0) as revenue
+      FROM restaurant_orders
+      WHERE restaurant_id = ? AND status = 'served' AND created_at BETWEEN ? AND ?
+      GROUP BY hour
+      ORDER BY hour
+    `).all(req.restaurantId, startTs, endTs);
+
+    // Ventes par jour de la semaine
+    const salesByDayOfWeek = db.prepare(`
+      SELECT
+        CAST(strftime('%w', datetime(created_at/1000, 'unixepoch', 'localtime')) AS INTEGER) as dayOfWeek,
+        COUNT(*) as orders,
+        COALESCE(SUM(total_amount), 0) as revenue
+      FROM restaurant_orders
+      WHERE restaurant_id = ? AND status = 'served' AND created_at BETWEEN ? AND ?
+      GROUP BY dayOfWeek
+      ORDER BY dayOfWeek
+    `).all(req.restaurantId, startTs, endTs);
+
+    // Heure de pointe
+    const peakHour = salesByHour.length > 0
+      ? salesByHour.reduce((max, h) => h.orders > max.orders ? h : max, salesByHour[0])
+      : null;
+
+    // Meilleur jour
+    const dayNames = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+    const bestDay = salesByDayOfWeek.length > 0
+      ? { ...salesByDayOfWeek.reduce((max, d) => d.revenue > max.revenue ? d : max, salesByDayOfWeek[0]), name: dayNames[salesByDayOfWeek.reduce((max, d) => d.revenue > max.revenue ? d : max, salesByDayOfWeek[0])?.dayOfWeek] || '' }
+      : null;
+
+    // ========== PAYMENTS ==========
+    // Paiements par méthode
+    const paymentsByMethod = db.prepare(`
+      SELECT
+        COALESCE(payment_method, 'Espèces') as method,
+        COUNT(*) as count,
+        COALESCE(SUM(amount), 0) as amount
       FROM restaurant_order_payments
       WHERE restaurant_id = ? AND created_at BETWEEN ? AND ?
       GROUP BY payment_method
+      ORDER BY amount DESC
     `).all(req.restaurantId, startTs, endTs);
+
+    // Liste des paiements récents
+    const paymentsList = db.prepare(`
+      SELECT
+        p.id, p.order_id, p.amount, p.payment_method, p.tip_amount, p.created_at,
+        o.table_name
+      FROM restaurant_order_payments p
+      LEFT JOIN restaurant_orders o ON p.order_id = o.id AND o.restaurant_id = p.restaurant_id
+      WHERE p.restaurant_id = ? AND p.created_at BETWEEN ? AND ?
+      ORDER BY p.created_at DESC
+      LIMIT 50
+    `).all(req.restaurantId, startTs, endTs);
+
+    // Pourboires par serveur
+    const tips = db.prepare(`
+      SELECT
+        COALESCE(o.server_name, 'Inconnu') as server,
+        COALESCE(SUM(p.tip_amount), 0) as amount,
+        COUNT(*) as count
+      FROM restaurant_order_payments p
+      LEFT JOIN restaurant_orders o ON p.order_id = o.id AND o.restaurant_id = p.restaurant_id
+      WHERE p.restaurant_id = ? AND p.tip_amount > 0 AND p.created_at BETWEEN ? AND ?
+      GROUP BY o.server_name
+      ORDER BY amount DESC
+    `).all(req.restaurantId, startTs, endTs);
+
+    // ========== EXPENSES ==========
+    // Dépenses par catégorie
+    const expensesByCategory = db.prepare(`
+      SELECT
+        COALESCE(ec.name, 'Sans catégorie') as category,
+        COUNT(*) as count,
+        COALESCE(SUM(e.amount), 0) as amount
+      FROM restaurant_expenses e
+      LEFT JOIN restaurant_expense_categories ec ON e.category_id = ec.id
+      WHERE e.restaurant_id = ? AND e.created_at BETWEEN ? AND ?
+      GROUP BY ec.name
+      ORDER BY amount DESC
+    `).all(req.restaurantId, startTs, endTs);
+
+    // Liste des dépenses récentes
+    const expensesList = db.prepare(`
+      SELECT
+        e.id, e.description, e.amount, e.created_at,
+        COALESCE(ec.name, 'Sans catégorie') as category
+      FROM restaurant_expenses e
+      LEFT JOIN restaurant_expense_categories ec ON e.category_id = ec.id
+      WHERE e.restaurant_id = ? AND e.created_at BETWEEN ? AND ?
+      ORDER BY e.created_at DESC
+      LIMIT 50
+    `).all(req.restaurantId, startTs, endTs);
+
+    // ========== CASH FLOW ==========
+    const cashMovements = db.prepare(`
+      SELECT
+        type,
+        COALESCE(SUM(amount), 0) as total
+      FROM restaurant_cash_movements
+      WHERE restaurant_id = ? AND created_at BETWEEN ? AND ?
+      GROUP BY type
+    `).all(req.restaurantId, startTs, endTs);
+
+    const cashFlow = {
+      deposits: cashMovements.find(m => m.type === 'deposit')?.total || 0,
+      withdrawals: cashMovements.find(m => m.type === 'withdrawal')?.total || 0,
+      expenses: cashMovements.find(m => m.type === 'expense')?.total || 0,
+      sales: cashMovements.find(m => m.type === 'sale')?.total || 0,
+    };
 
     res.json({
       success: true,
       data: {
         period: { start: startTs, end: endTs },
-        revenue: revenue?.total || 0,
-        expenses: expenses?.total || 0,
-        purchases: purchases?.total || 0,
-        profit: (revenue?.total || 0) - (expenses?.total || 0) - (purchases?.total || 0),
-        paymentBreakdown
+        summary: {
+          totalRevenue,
+          totalOrders: orderStats?.totalOrders || 0,
+          averageOrder: orderStats?.averageOrder || 0,
+          tablesServed: orderStats?.tablesServed || 0,
+          totalExpenses,
+          netProfit,
+          cashBalance: cashBalance?.balance || 0,
+          totalPaymentsReceived: paymentsStats?.totalPayments || 0,
+          totalTips: paymentsStats?.totalTips || 0,
+        },
+        revenue: {
+          salesByType,
+          salesByCategory,
+          ordersList,
+        },
+        topProducts,
+        analytics: {
+          salesByHour,
+          salesByDayOfWeek,
+          peakHour,
+          bestDay,
+        },
+        payments: {
+          byMethod: paymentsByMethod,
+          list: paymentsList,
+          tips,
+        },
+        expenses: {
+          byCategory: expensesByCategory,
+          list: expensesList,
+        },
+        cashFlow,
       }
     });
   } catch (error) {
+    console.error('[CloudSync] Erreur stats/finance/report:', error.message);
     res.status(500).json({ success: false, error: error.message });
   }
 });
