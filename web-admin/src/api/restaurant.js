@@ -74,34 +74,43 @@ export const createOrderPayment = (restaurantId, data) =>
 // STATISTIQUES
 // =====================================================
 
-// Utiliser les routes restaurantAdmin (/r/{restaurantId}/...) pour le portail web
-// Ces routes sont plus fiables car le restaurantId est dans l'URL
+// Utiliser les mêmes routes cloudSync que le mobile (/stats/... avec restaurantId en query param)
+// Le middleware cloudAuth accepte les tokens du portail ET permet restaurantId en query pour admin/super_admin
 
-export const getStats = (restaurantId) =>
-  client.get(`/r/${restaurantId}/stats/daily`).then((r) => r.data.data || r.data);
+export const getStats = (restaurantId) => {
+  const params = new URLSearchParams();
+  if (restaurantId) params.append('restaurantId', restaurantId);
+  return client.get(`/stats/daily?${params}`).then((r) => r.data.data || r.data);
+};
 
-export const getDashboard = (restaurantId) =>
-  client.get(`/r/${restaurantId}/stats/dashboard`).then((r) => r.data.data || r.data);
+export const getDashboard = (restaurantId) => {
+  const params = new URLSearchParams();
+  if (restaurantId) params.append('restaurantId', restaurantId);
+  return client.get(`/stats/dashboard?${params}`).then((r) => r.data.data || r.data);
+};
 
 export const getFilteredStats = (restaurantId, start, end) => {
   const params = new URLSearchParams();
+  if (restaurantId) params.append('restaurantId', restaurantId);
   if (start) params.append('start', start);
   if (end) params.append('end', end);
-  return client.get(`/r/${restaurantId}/stats/filtered?${params}`).then((r) => r.data.data || r.data);
+  return client.get(`/stats/filtered?${params}`).then((r) => r.data.data || r.data);
 };
 
 export const getPaymentStats = (restaurantId, start, end) => {
   const params = new URLSearchParams();
+  if (restaurantId) params.append('restaurantId', restaurantId);
   if (start) params.append('start', start);
   if (end) params.append('end', end);
-  return client.get(`/r/${restaurantId}/stats/payment-stats?${params}`).then((r) => r.data.data || r.data);
+  return client.get(`/stats/payment-stats?${params}`).then((r) => r.data.data || r.data);
 };
 
 export const getOrderTypeStats = (restaurantId, start, end) => {
   const params = new URLSearchParams();
+  if (restaurantId) params.append('restaurantId', restaurantId);
   if (start) params.append('start', start);
   if (end) params.append('end', end);
-  return client.get(`/r/${restaurantId}/stats/order-type-stats?${params}`).then((r) => r.data.data || r.data);
+  return client.get(`/stats/order-type-stats?${params}`).then((r) => r.data.data || r.data);
 };
 
 export const getFinanceReport = (restaurantId, start, end) => {
@@ -258,8 +267,11 @@ export const expenseCategoriesAPI = {
 // STOCK - GENERAL
 // =====================================================
 
-export const getStockStats = (restaurantId) =>
-  client.get(`/r/${restaurantId}/stock/stats`).then((r) => r.data.data || r.data || {});
+export const getStockStats = (restaurantId) => {
+  const params = new URLSearchParams();
+  if (restaurantId) params.append('restaurantId', restaurantId);
+  return client.get(`/stock/stats?${params}`).then((r) => r.data.data || r.data || {});
+};
 
 export const getLowStock = (restaurantId) =>
   client.get(`/stock/low-stock`).then((r) => r.data.data || r.data || []);

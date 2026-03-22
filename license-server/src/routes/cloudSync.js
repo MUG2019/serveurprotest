@@ -8938,7 +8938,7 @@ router.get('/stats/finance/report', (req, res) => {
     // Achats stock
     const purchases = db.prepare(`
       SELECT COALESCE(SUM(total_amount), 0) as total
-      FROM restaurant_purchases
+      FROM restaurant_stock_purchases
       WHERE restaurant_id = ? AND created_at BETWEEN ? AND ?
     `).get(req.restaurantId, startTs, endTs);
 
@@ -9043,7 +9043,7 @@ router.get('/stock/kpis', (req, res) => {
 
     const monthlyPurchases = db.prepare(`
       SELECT COALESCE(SUM(total_amount), 0) as total
-      FROM restaurant_purchases
+      FROM restaurant_stock_purchases
       WHERE restaurant_id = ? AND created_at >= ?
     `).get(req.restaurantId, startOfMonth.getTime())?.total || 0;
 
@@ -9091,14 +9091,14 @@ router.get('/stock/comparison', (req, res) => {
     // Achats période actuelle
     const currentPurchases = db.prepare(`
       SELECT COALESCE(SUM(total_amount), 0) as total
-      FROM restaurant_purchases
+      FROM restaurant_stock_purchases
       WHERE restaurant_id = ? AND created_at >= ?
     `).get(req.restaurantId, currentStart)?.total || 0;
 
     // Achats période précédente
     const previousPurchases = db.prepare(`
       SELECT COALESCE(SUM(total_amount), 0) as total
-      FROM restaurant_purchases
+      FROM restaurant_stock_purchases
       WHERE restaurant_id = ? AND created_at BETWEEN ? AND ?
     `).get(req.restaurantId, previousStart, previousEnd)?.total || 0;
 
