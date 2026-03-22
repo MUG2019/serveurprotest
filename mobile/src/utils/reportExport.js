@@ -867,11 +867,14 @@ const generatePDF = async (html, fileName) => {
 
     // Partager le fichier
     if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(uri, {
+      // shareAsync peut ne pas résoudre si l'utilisateur annule sur certains appareils
+      // On considère le succès dès que le fichier est généré
+      Sharing.shareAsync(uri, {
         mimeType: 'application/pdf',
         dialogTitle: `Partager ${fileName}`,
         UTI: 'com.adobe.pdf',
-      });
+      }).catch(() => {}); // Ignorer les erreurs de partage
+
       return { success: true, uri };
     }
     return { success: false, error: 'Partage non disponible' };
@@ -891,10 +894,13 @@ const saveExcelFile = async (workbook, fileName) => {
     });
 
     if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(uri, {
+      // shareAsync peut ne pas résoudre si l'utilisateur annule sur certains appareils
+      // On considère le succès dès que le fichier est généré
+      Sharing.shareAsync(uri, {
         mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         dialogTitle: `Partager ${fileName}`,
-      });
+      }).catch(() => {}); // Ignorer les erreurs de partage
+
       return { success: true, uri };
     }
     return { success: false, error: 'Partage non disponible' };
