@@ -1216,7 +1216,7 @@ router.get('/:restaurantId/orders/:id', (req, res) => {
     if (!order) return res.status(404).json({ success: false, error: 'Non trouvé' });
 
     // Récupérer les items de la commande
-    order.items = db.prepare('SELECT * FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?')
+    order.items = db.prepare('SELECT id, order_id, menu_item_id, name, category, quantity, unit_price, total_price, notes FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?')
       .all(req.params.id, req.params.restaurantId);
 
     // Récupérer les paiements
@@ -1233,7 +1233,7 @@ router.get('/:restaurantId/orders/:id', (req, res) => {
 router.get('/:restaurantId/order-items', (req, res) => {
   try {
     const db = getDatabase();
-    let query = 'SELECT * FROM restaurant_order_items WHERE restaurant_id = ?';
+    let query = 'SELECT id, order_id, menu_item_id, name, category, quantity, unit_price, total_price, notes FROM restaurant_order_items WHERE restaurant_id = ?';
     const params = [req.params.restaurantId];
 
     if (req.query.order_id) {

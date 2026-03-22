@@ -2,7 +2,7 @@
  * useReportData - Hook personnalisé pour gérer les données des rapports
  * Gère le chargement, le filtrage par période, et le rafraîchissement automatique
  */
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { fetchFromServer } from '../utils/api';
 
 // Calcul des dates selon la période sélectionnée
@@ -185,8 +185,8 @@ const useReportData = (options = {}) => {
     };
   }, [autoRefresh, refreshInterval, loadAllData]);
 
-  // Extraction des données pour chaque onglet
-  const salesData = reportData
+  // Extraction des données pour chaque onglet (mémoïsées pour éviter recalculs)
+  const salesData = useMemo(() => reportData
     ? {
         summary: {
           totalRevenue: reportData.summary?.totalRevenue || 0,
@@ -205,9 +205,9 @@ const useReportData = (options = {}) => {
         peakHour: reportData.analytics?.peakHour || null,
         bestDay: reportData.analytics?.bestDay || null,
       }
-    : null;
+    : null, [reportData]);
 
-  const financeData = reportData
+  const financeData = useMemo(() => reportData
     ? {
         summary: {
           totalRevenue: reportData.summary?.totalRevenue || 0,
@@ -226,9 +226,9 @@ const useReportData = (options = {}) => {
         cashMovementsList: reportData.cashMovementsList || [],
         comparison: reportData.analytics?.comparison || null,
       }
-    : null;
+    : null, [reportData]);
 
-  const staffPerformanceData = {
+  const staffPerformanceData = useMemo(() => ({
     staff: staffData,
     summary: {
       totalStaff: staffData.length,
@@ -236,12 +236,13 @@ const useReportData = (options = {}) => {
       totalOrders: staffData.reduce((sum, s) => sum + (s.orders_count || 0), 0),
       totalRevenue: staffData.reduce((sum, s) => sum + (s.total_revenue || 0), 0),
     },
-  };
+  }), [staffData]);
 
-  // Utiliser les données stock du rapport principal si disponibles
-  const stockFromReport = reportData?.stock;
-  const stockDataFormatted = stockFromReport
-    ? {
+  // Utiliser les données stock du rapport principal si disponibles (mémoïsé)
+  const stockDataFormatted = useMemo(() => {
+    const stockFromReport = reportData?.stock;
+    if (stockFromReport) {
+      return {
         summary: stockFromReport.summary || {
           totalIngredients: 0,
           lowStockCount: 0,
@@ -262,9 +263,10 @@ const useReportData = (options = {}) => {
         lowStockItems: (stockFromReport.inventory || []).filter(
           (i) => i.current_stock <= i.min_stock_level
         ),
-      }
-    : stockData
-    ? {
+      };
+    }
+    if (stockData) {
+      return {
         summary: {
           totalIngredients: stockData.totalIngredients || 0,
           lowStockCount: stockData.lowStockCount || 0,
@@ -283,8 +285,10 @@ const useReportData = (options = {}) => {
         waste: [],
         movements: stockData.recentMovements || [],
         lowStockItems: stockData.lowStockItems || [],
-      }
-    : null;
+      };
+    }
+    return null;
+  }, [reportData, stockData]);
 
   return {
     // État

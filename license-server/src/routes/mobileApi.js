@@ -99,7 +99,8 @@ router.get('/sync', (req, res) => {
     if (orderIds.length > 0) {
       const placeholders = orderIds.map(() => '?').join(',');
       orderItems = db.prepare(`
-        SELECT * FROM restaurant_order_items
+        SELECT id, order_id, menu_item_id, name, category, quantity, unit_price, total_price, notes
+        FROM restaurant_order_items
         WHERE restaurant_id = ? AND order_id IN (${placeholders})
       `).all(restaurantId, ...orderIds);
     }
@@ -211,7 +212,7 @@ router.post('/orders', (req, res) => {
     `).get(orderId, restaurantId);
 
     createdOrder.items = db.prepare(`
-      SELECT * FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
+      SELECT id, order_id, menu_item_id, name, category, quantity, unit_price, total_price, notes FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
     `).all(orderId, restaurantId);
 
     const billSession = db.prepare(`
@@ -261,7 +262,7 @@ router.put('/orders/:id/status', (req, res) => {
 
     if (updatedOrder) {
       updatedOrder.items = db.prepare(`
-        SELECT * FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
+        SELECT id, order_id, menu_item_id, name, category, quantity, unit_price, total_price, notes FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
       `).all(orderId, restaurantId);
 
       recordChange(db, restaurantId, 'order', orderId, 'update', { status });
@@ -293,7 +294,7 @@ router.get('/orders/active', (req, res) => {
     // Récupérer les items
     for (const order of orders) {
       order.items = db.prepare(`
-        SELECT * FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
+        SELECT id, order_id, menu_item_id, name, category, quantity, unit_price, total_price, notes FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
       `).all(order.id, restaurantId);
     }
 

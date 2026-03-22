@@ -57,7 +57,7 @@ router.put('/orders/:orderId/ready-for-pickup', cloudAuth, requirePermission('or
     `).get(orderId, restaurantId);
 
     updatedOrder.items = db.prepare(`
-      SELECT * FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
+      SELECT id, order_id, menu_item_id, name, category, quantity, unit_price, total_price, notes FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
     `).all(orderId, restaurantId);
 
     // Enregistrer la notification pour le serveur
@@ -201,7 +201,7 @@ router.put('/orders/:orderId/start-preparation', cloudAuth, requirePermission('o
     `).get(orderId, restaurantId);
 
     updatedOrder.items = db.prepare(`
-      SELECT * FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
+      SELECT id, order_id, menu_item_id, name, category, quantity, unit_price, total_price, notes FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
     `).all(orderId, restaurantId);
 
     // Émettre l'événement socket
@@ -335,7 +335,7 @@ router.put('/orders/:orderId/served', cloudAuth, requirePermission('orders:statu
     `).get(orderId, restaurantId);
 
     updatedOrder.items = db.prepare(`
-      SELECT * FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
+      SELECT id, order_id, menu_item_id, name, category, quantity, unit_price, total_price, notes FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
     `).all(orderId, restaurantId);
 
     // Émettre l'événement socket

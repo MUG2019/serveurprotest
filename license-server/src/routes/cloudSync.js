@@ -2392,7 +2392,7 @@ router.get('/orders/active', (req, res) => {
       let items = [];
       try {
         items = db.prepare(`
-          SELECT * FROM restaurant_order_items WHERE order_id = ?
+          SELECT id, order_id, menu_item_id, name, category, quantity, unit_price, total_price, notes FROM restaurant_order_items WHERE order_id = ?
         `).all(order.id);
       } catch (e) {}
       return { ...order, items };
@@ -2707,7 +2707,7 @@ router.patch('/orders/:orderId/status', (req, res) => {
       // Récupérer les items de la commande
       try {
         updatedOrder.items = db.prepare(`
-          SELECT * FROM restaurant_order_items WHERE order_id = ?
+          SELECT id, order_id, menu_item_id, name, category, quantity, unit_price, total_price, notes FROM restaurant_order_items WHERE order_id = ?
         `).all(orderId);
       } catch (e) {
         updatedOrder.items = [];
@@ -6839,7 +6839,7 @@ router.get('/orders', (req, res) => {
       let items = [];
       try {
         items = db.prepare(`
-          SELECT * FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
+          SELECT id, order_id, menu_item_id, name, category, quantity, unit_price, total_price, notes FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
         `).all(order.id, req.restaurantId);
       } catch (e) {
         // Table peut ne pas exister
@@ -6870,7 +6870,7 @@ router.get('/orders/:id', (req, res) => {
     // Récupérer les items
     let items = [];
     try {
-      items = db.prepare(`SELECT * FROM restaurant_order_items WHERE order_id = ?`).all(req.params.id);
+      items = db.prepare(`SELECT id, order_id, menu_item_id, name, category, quantity, unit_price, total_price, notes FROM restaurant_order_items WHERE order_id = ?`).all(req.params.id);
     } catch (e) {}
 
     res.json({ success: true, data: { ...order, items } });
@@ -7084,7 +7084,7 @@ router.put('/orders/:id', (req, res) => {
     `).get(orderId);
 
     const orderItems = db.prepare(`
-      SELECT * FROM restaurant_order_items WHERE order_id = ?
+      SELECT id, order_id, menu_item_id, name, category, quantity, unit_price, total_price, notes FROM restaurant_order_items WHERE order_id = ?
     `).all(orderId);
 
     updatedOrder.items = orderItems;
@@ -7423,7 +7423,7 @@ router.get('/bill-sessions/:id', (req, res) => {
       let items = [];
       try {
         const rawItems = db.prepare(`
-          SELECT * FROM restaurant_order_items WHERE order_id = ?
+          SELECT id, order_id, menu_item_id, name, category, quantity, unit_price, total_price, notes FROM restaurant_order_items WHERE order_id = ?
         `).all(order.id);
 
         // Calculer total_price et mapper les noms de champs pour le mobile

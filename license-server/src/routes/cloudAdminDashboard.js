@@ -190,7 +190,8 @@ router.get('/active-orders-overview', cloudAuth, requireManager, async (req, res
     let orderItems = [];
     if (orderIds.length > 0) {
       orderItems = db.prepare(`
-        SELECT * FROM restaurant_order_items
+        SELECT id, order_id, menu_item_id, name, category, quantity, unit_price, total_price, notes
+        FROM restaurant_order_items
         WHERE restaurant_id = ? AND order_id IN (${orderIds.map(() => '?').join(',')})
       `).all(restaurantId, ...orderIds);
     }
@@ -430,7 +431,7 @@ router.put('/orders/:orderId/force-status', cloudAuth, requireManager, async (re
 
     // Récupérer les items
     updatedOrder.items = db.prepare(`
-      SELECT * FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
+      SELECT id, order_id, menu_item_id, name, category, quantity, unit_price, total_price, notes FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
     `).all(orderId, restaurantId);
 
     // Émettre l'événement socket à tous les appareils
