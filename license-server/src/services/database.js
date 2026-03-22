@@ -1052,6 +1052,17 @@ function initDatabase() {
       CREATE INDEX IF NOT EXISTS idx_restaurant_ingredient_categories_rid ON restaurant_ingredient_categories(restaurant_id);
       CREATE INDEX IF NOT EXISTS idx_restaurant_stock_cash_movements_rid ON restaurant_stock_cash_movements(restaurant_id);
       CREATE INDEX IF NOT EXISTS idx_restaurant_ingredients_category ON restaurant_ingredients(category_id);
+
+      -- Index composites pour optimiser les requêtes par période
+      CREATE INDEX IF NOT EXISTS idx_restaurant_orders_status_date ON restaurant_orders(restaurant_id, status, created_at);
+      CREATE INDEX IF NOT EXISTS idx_restaurant_expenses_date ON restaurant_expenses(restaurant_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_restaurant_cash_movements_date ON restaurant_cash_movements(restaurant_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_restaurant_stock_movements_date ON restaurant_stock_movements(restaurant_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_restaurant_stock_purchases_date ON restaurant_stock_purchases(restaurant_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_restaurant_stock_outputs_date ON restaurant_stock_outputs(restaurant_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_restaurant_ingredients_stock ON restaurant_ingredients(restaurant_id, current_stock, min_stock_level);
+      CREATE INDEX IF NOT EXISTS idx_restaurant_alerts_unread ON restaurant_alerts(restaurant_id, resolved);
+      CREATE INDEX IF NOT EXISTS idx_restaurant_tables_status ON restaurant_tables(restaurant_id, status);
     `);
   } catch (e) {
     // Index existent déjà

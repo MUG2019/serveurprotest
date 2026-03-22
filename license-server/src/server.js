@@ -9,6 +9,7 @@ require('dotenv').config();
 const express = require('express');
 const http = require('http');
 const cors = require('cors');
+const compression = require('compression');
 const path = require('path');
 const os = require('os');
 const { Server } = require('socket.io');
@@ -136,6 +137,18 @@ const corsOptions = {
 };
 
 // Middleware
+// Compression gzip pour réduire la taille des réponses de 50-70%
+app.use(compression({
+  level: 6, // Niveau de compression optimal (1-9)
+  threshold: 1024, // Compresser uniquement les réponses > 1KB
+  filter: (req, res) => {
+    // Ne pas compresser les réponses pour les requêtes SSE ou WebSocket
+    if (req.headers['accept'] === 'text/event-stream') {
+      return false;
+    }
+    return compression.filter(req, res);
+  }
+}));
 app.use(cors(corsOptions));
 app.use(express.json({ limit: '10mb' })); // Réduit de 50mb à 10mb pour éviter DoS
 

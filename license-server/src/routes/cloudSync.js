@@ -616,10 +616,21 @@ router.get('/stock/stats', (req, res) => {
     let recentMovements = [];
 
     try {
-      totalIngredients = db.prepare('SELECT COUNT(*) as count FROM restaurant_ingredients WHERE restaurant_id = ?').get(restaurantId)?.count || 0;
-      lowStock = db.prepare('SELECT COUNT(*) as count FROM restaurant_ingredients WHERE restaurant_id = ? AND current_stock <= min_stock_level AND current_stock > 0').get(restaurantId)?.count || 0;
-      outOfStock = db.prepare('SELECT COUNT(*) as count FROM restaurant_ingredients WHERE restaurant_id = ? AND current_stock <= 0').get(restaurantId)?.count || 0;
-      totalValue = db.prepare('SELECT COALESCE(SUM(current_stock * cost_per_unit), 0) as total FROM restaurant_ingredients WHERE restaurant_id = ?').get(restaurantId)?.total || 0;
+      // Requête optimisée: 4 requêtes combinées en 1 seule
+      const stockStats = db.prepare(`
+        SELECT
+          COUNT(*) as totalIngredients,
+          SUM(CASE WHEN current_stock <= min_stock_level AND current_stock > 0 THEN 1 ELSE 0 END) as lowStock,
+          SUM(CASE WHEN current_stock <= 0 THEN 1 ELSE 0 END) as outOfStock,
+          COALESCE(SUM(current_stock * cost_per_unit), 0) as totalValue
+        FROM restaurant_ingredients
+        WHERE restaurant_id = ?
+      `).get(restaurantId);
+
+      totalIngredients = stockStats?.totalIngredients || 0;
+      lowStock = stockStats?.lowStock || 0;
+      outOfStock = stockStats?.outOfStock || 0;
+      totalValue = stockStats?.totalValue || 0;
 
       // Liste des ingrédients en stock bas ou rupture
       lowStockItems = db.prepare(`
@@ -3265,23 +3276,23 @@ router.get('/stats/dashboard', (req, res) => {
     // Stats du mois
     const monthStats = getOrderStats(monthStart);
 
-    // Tables
-    let tablesTotal = 0, tablesOccupied = 0;
+    // Requête optimisée: Tables, Users, Menu Items, Alerts en une seule requête
+    let tablesTotal = 0, tablesOccupied = 0, userCount = 0, menuItemCount = 0, unreadAlerts = 0;
     try {
-      tablesTotal = db.prepare('SELECT COUNT(*) as count FROM restaurant_tables WHERE restaurant_id = ?').get(restaurantId)?.count || 0;
-      tablesOccupied = db.prepare("SELECT COUNT(*) as count FROM restaurant_tables WHERE restaurant_id = ? AND status = 'occupied'").get(restaurantId)?.count || 0;
-    } catch (e) {}
+      const dashboardCounts = db.prepare(`
+        SELECT
+          (SELECT COUNT(*) FROM restaurant_tables WHERE restaurant_id = ?) as tablesTotal,
+          (SELECT COUNT(*) FROM restaurant_tables WHERE restaurant_id = ? AND status = 'occupied') as tablesOccupied,
+          (SELECT COUNT(*) FROM restaurant_users WHERE restaurant_id = ?) as userCount,
+          (SELECT COUNT(*) FROM restaurant_menu_items WHERE restaurant_id = ?) as menuItemCount,
+          (SELECT COUNT(*) FROM restaurant_alerts WHERE restaurant_id = ? AND resolved = 0) as unreadAlerts
+      `).get(restaurantId, restaurantId, restaurantId, restaurantId, restaurantId);
 
-    // Utilisateurs
-    let userCount = 0;
-    try {
-      userCount = db.prepare('SELECT COUNT(*) as count FROM restaurant_users WHERE restaurant_id = ?').get(restaurantId)?.count || 0;
-    } catch (e) {}
-
-    // Articles au menu
-    let menuItemCount = 0;
-    try {
-      menuItemCount = db.prepare('SELECT COUNT(*) as count FROM restaurant_menu_items WHERE restaurant_id = ?').get(restaurantId)?.count || 0;
+      tablesTotal = dashboardCounts?.tablesTotal || 0;
+      tablesOccupied = dashboardCounts?.tablesOccupied || 0;
+      userCount = dashboardCounts?.userCount || 0;
+      menuItemCount = dashboardCounts?.menuItemCount || 0;
+      unreadAlerts = dashboardCounts?.unreadAlerts || 0;
     } catch (e) {}
 
     // Solde caisse
@@ -3291,24 +3302,31 @@ router.get('/stats/dashboard', (req, res) => {
       cashBalance = lastMovement?.balance || 0;
     } catch (e) {}
 
-    // Alertes non lues
-    let unreadAlerts = 0;
-    try {
-      unreadAlerts = db.prepare("SELECT COUNT(*) as count FROM restaurant_alerts WHERE restaurant_id = ? AND resolved = 0").get(restaurantId)?.count || 0;
-    } catch (e) {}
-
     // Appareils connectés (lire depuis active_cloud_devices)
     let devicesOnline = 0, devicesTotal = 0;
     try {
-      // D'abord essayer active_cloud_devices
-      devicesTotal = db.prepare('SELECT COUNT(*) as count FROM active_cloud_devices WHERE restaurant_id = ?').get(restaurantId)?.count || 0;
-      devicesOnline = db.prepare('SELECT COUNT(*) as count FROM active_cloud_devices WHERE restaurant_id = ? AND is_online = 1').get(restaurantId)?.count || 0;
+      const deviceCounts = db.prepare(`
+        SELECT
+          COUNT(*) as devicesTotal,
+          SUM(CASE WHEN is_online = 1 THEN 1 ELSE 0 END) as devicesOnline
+        FROM active_cloud_devices
+        WHERE restaurant_id = ?
+      `).get(restaurantId);
+      devicesTotal = deviceCounts?.devicesTotal || 0;
+      devicesOnline = deviceCounts?.devicesOnline || 0;
     } catch (e) {
       // Fallback vers restaurant_connected_devices
       try {
         const fiveMinutesAgo = now - (5 * 60 * 1000);
-        devicesTotal = db.prepare('SELECT COUNT(*) as count FROM restaurant_connected_devices WHERE restaurant_id = ?').get(restaurantId)?.count || 0;
-        devicesOnline = db.prepare('SELECT COUNT(*) as count FROM restaurant_connected_devices WHERE restaurant_id = ? AND last_seen >= ?').get(restaurantId, fiveMinutesAgo)?.count || 0;
+        const deviceCounts = db.prepare(`
+          SELECT
+            COUNT(*) as devicesTotal,
+            SUM(CASE WHEN last_seen >= ? THEN 1 ELSE 0 END) as devicesOnline
+          FROM restaurant_connected_devices
+          WHERE restaurant_id = ?
+        `).get(fiveMinutesAgo, restaurantId);
+        devicesTotal = deviceCounts?.devicesTotal || 0;
+        devicesOnline = deviceCounts?.devicesOnline || 0;
       } catch (e2) {}
     }
 
