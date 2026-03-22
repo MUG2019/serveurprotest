@@ -3,7 +3,7 @@
  * Reutilisable dans tous les ecrans admin
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -23,14 +23,30 @@ const DateRangePickerModal = ({
   visible,
   onClose,
   onApply,
-  initialStartDate = new Date(),
-  initialEndDate = new Date(),
+  initialStartDate,
+  initialEndDate,
   title = 'Selectionner une periode',
 }) => {
-  const [startDate, setStartDate] = useState(initialStartDate);
-  const [endDate, setEndDate] = useState(initialEndDate);
+  // S'assurer que les dates sont toujours valides
+  const getValidDate = (date) => {
+    if (!date) return new Date();
+    const d = date instanceof Date ? date : new Date(date);
+    return isNaN(d.getTime()) ? new Date() : d;
+  };
+
+  const [startDate, setStartDate] = useState(getValidDate(initialStartDate));
+  const [endDate, setEndDate] = useState(getValidDate(initialEndDate));
   const [selectingDate, setSelectingDate] = useState('start');
   const [showNativePicker, setShowNativePicker] = useState(false);
+
+  // Réinitialiser les dates quand le modal s'ouvre
+  useEffect(() => {
+    if (visible) {
+      setStartDate(getValidDate(initialStartDate));
+      setEndDate(getValidDate(initialEndDate));
+      setShowNativePicker(false);
+    }
+  }, [visible, initialStartDate, initialEndDate]);
 
   const formatDateDisplay = (date) => {
     if (!date) return '';

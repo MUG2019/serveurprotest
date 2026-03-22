@@ -142,9 +142,9 @@ const ReportFilters = ({
       <DateRangePickerModal
         visible={showDatePicker}
         onClose={() => setShowDatePicker(false)}
-        onConfirm={handleCustomDateConfirm}
-        initialStartDate={customStartDate}
-        initialEndDate={customEndDate}
+        onApply={handleCustomDateConfirm}
+        initialStartDate={customStartDate ? new Date(customStartDate) : new Date()}
+        initialEndDate={customEndDate ? new Date(customEndDate) : new Date()}
       />
     </View>
   );
