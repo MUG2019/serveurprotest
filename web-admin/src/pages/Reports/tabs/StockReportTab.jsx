@@ -29,14 +29,18 @@ const StockReportTab = ({ data, loading }) => {
 
   // Formatage des alertes stock
   const getStockStatusColor = (item) => {
-    if (item.quantity <= 0) return { bg: 'bg-red-100', text: 'text-red-600' };
-    if (item.quantity <= item.min_quantity) return { bg: 'bg-amber-100', text: 'text-amber-600' };
+    const qty = item.current_stock ?? item.quantity ?? 0;
+    const minQty = item.min_stock ?? item.min_quantity ?? 0;
+    if (qty <= 0) return { bg: 'bg-red-100', text: 'text-red-600' };
+    if (qty <= minQty) return { bg: 'bg-amber-100', text: 'text-amber-600' };
     return { bg: 'bg-emerald-100', text: 'text-emerald-600' };
   };
 
   const getStockStatusLabel = (item) => {
-    if (item.quantity <= 0) return 'Rupture';
-    if (item.quantity <= item.min_quantity) return 'Bas';
+    const qty = item.current_stock ?? item.quantity ?? 0;
+    const minQty = item.min_stock ?? item.min_quantity ?? 0;
+    if (qty <= 0) return 'Rupture';
+    if (qty <= minQty) return 'Bas';
     return 'OK';
   };
 
@@ -138,9 +142,9 @@ const StockReportTab = ({ data, loading }) => {
                   </div>
                   <div className="flex items-baseline gap-1 mr-3">
                     <span className={`text-base font-bold ${statusColors.text}`}>
-                      {item.quantity}
+                      {item.current_stock ?? item.quantity ?? 0}
                     </span>
-                    <span className="text-xs text-gray-400">/ {item.min_quantity}</span>
+                    <span className="text-xs text-gray-400">/ {item.min_stock ?? item.min_quantity ?? 0}</span>
                   </div>
                   <span className={`text-xs font-semibold px-2 py-1 rounded ${statusColors.bg} ${statusColors.text}`}>
                     {getStockStatusLabel(item)}

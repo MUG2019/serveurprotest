@@ -23,14 +23,18 @@ const StockReportTab = ({ data, loading }) => {
 
   // Formatage des alertes stock
   const getStockStatusColor = (item) => {
-    if (item.quantity <= 0) return colors.error;
-    if (item.quantity <= item.min_quantity) return colors.warning;
+    const qty = item.current_stock ?? item.quantity ?? 0;
+    const minQty = item.min_stock ?? item.min_quantity ?? 0;
+    if (qty <= 0) return colors.error;
+    if (qty <= minQty) return colors.warning;
     return colors.success;
   };
 
   const getStockStatusLabel = (item) => {
-    if (item.quantity <= 0) return 'Rupture';
-    if (item.quantity <= item.min_quantity) return 'Bas';
+    const qty = item.current_stock ?? item.quantity ?? 0;
+    const minQty = item.min_stock ?? item.min_quantity ?? 0;
+    if (qty <= 0) return 'Rupture';
+    if (qty <= minQty) return 'Bas';
     return 'OK';
   };
 
@@ -126,9 +130,9 @@ const StockReportTab = ({ data, loading }) => {
                   </View>
                   <View style={styles.alertItemQuantity}>
                     <Text style={[styles.quantityText, { color: getStockStatusColor(item) }]}>
-                      {item.quantity}
+                      {item.current_stock ?? item.quantity ?? 0}
                     </Text>
-                    <Text style={styles.minQuantityText}>/ {item.min_quantity}</Text>
+                    <Text style={styles.minQuantityText}>/ {item.min_stock ?? item.min_quantity ?? 0}</Text>
                   </View>
                   <View style={[styles.statusBadge, { backgroundColor: getStockStatusColor(item) + '20' }]}>
                     <Text style={[styles.statusText, { color: getStockStatusColor(item) }]}>
