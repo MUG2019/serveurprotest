@@ -245,7 +245,7 @@ const AdminDashboardScreen = ({ navigation, onLogout, currentUser }) => {
     { title: 'Appareils', icon: 'smartphone', screen: 'ConnectedDevices' },
     { title: 'Sauvegardes', icon: 'save', screen: 'Backups' },
     { title: 'Logs Audit', icon: 'fileText', screen: 'AuditLogs' },
-    { title: 'Rapports', icon: 'barChart', screen: 'Finance' },
+    { title: 'Rapports', icon: 'barChart', screen: 'Reports' },
   ];
 
   // Menu items pour les statistiques stock (lecture seule pour Admin)
