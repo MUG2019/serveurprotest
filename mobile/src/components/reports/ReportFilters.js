@@ -15,7 +15,7 @@ const PERIOD_FILTERS = [
   { key: 'yesterday', label: 'Hier', icon: 'calendar' },
   { key: 'week', label: '7 jours', icon: 'calendar' },
   { key: 'month', label: '30 jours', icon: 'calendar' },
-  { key: 'custom', label: 'Personnalisé', icon: 'calendar-range' },
+  { key: 'custom', label: 'Personnalisé', icon: 'edit-2' },
 ];
 
 const REPORT_TABS = [
