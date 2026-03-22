@@ -12,7 +12,7 @@ import Icon from '../../../../components/ui/Icon';
 
 const MEDALS = ['🥇', '🥈', '🥉'];
 
-const StaffReportTab = ({ data, loading }) => {
+const StaffReportTab = ({ data, loading, currency = 'GNF' }) => {
   const [selectedStaff, setSelectedStaff] = useState(null);
   const [showModal, setShowModal] = useState(false);
 
@@ -77,6 +77,7 @@ const StaffReportTab = ({ data, loading }) => {
             icon="trending-up"
             iconColor={colors.success}
             format="currency"
+            currency={currency}
           />
         </View>
       </View>
@@ -134,7 +135,7 @@ const StaffReportTab = ({ data, loading }) => {
                   <Text style={styles.revenueAmount}>
                     {Number(member.total_revenue || 0).toLocaleString('fr-FR')}
                   </Text>
-                  <Text style={styles.revenueCurrency}>F</Text>
+                  <Text style={styles.revenueCurrency}>{currency}</Text>
                 </View>
 
                 <Icon name="chevron-right" size={16} color={colors.textTertiary} />
@@ -198,7 +199,7 @@ const StaffReportTab = ({ data, loading }) => {
                     <View style={styles.detailStatCard}>
                       <Icon name="trending-up" size={20} color={colors.success} />
                       <Text style={styles.detailStatValue}>
-                        {Number(selectedStaff.total_revenue || 0).toLocaleString('fr-FR')} F
+                        {Number(selectedStaff.total_revenue || 0).toLocaleString('fr-FR')} {currency}
                       </Text>
                       <Text style={styles.detailStatLabel}>CA Total</Text>
                     </View>
@@ -207,7 +208,7 @@ const StaffReportTab = ({ data, loading }) => {
                       <Text style={styles.detailStatValue}>
                         {selectedStaff.orders_count > 0
                           ? Math.round((selectedStaff.total_revenue || 0) / selectedStaff.orders_count).toLocaleString('fr-FR')
-                          : 0} F
+                          : 0} {currency}
                       </Text>
                       <Text style={styles.detailStatLabel}>Panier Moyen</Text>
                     </View>

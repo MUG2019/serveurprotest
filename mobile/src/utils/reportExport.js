@@ -22,13 +22,13 @@ const COLORS = {
   danger: '#EF4444',
 };
 
-// Formater les nombres en monnaie
-const formatCurrency = (amount) => {
+// Formater les nombres en monnaie (devise dynamique)
+const formatCurrency = (amount, currency = 'GNF') => {
   return new Intl.NumberFormat('fr-FR', {
     style: 'decimal',
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
-  }).format(amount || 0) + ' F';
+  }).format(amount || 0) + ' ' + currency;
 };
 
 // Formater les dates
@@ -207,20 +207,23 @@ const generatePDFStyles = () => `
 // EXPORT VENTES - VERSION COMPLÈTE
 // ============================================
 
-export const exportSalesReport = async (data, period, format = 'pdf') => {
+export const exportSalesReport = async (data, period, format = 'pdf', currency = 'GNF') => {
   const periodLabel = getPeriodLabel(period);
   const now = new Date();
   const fileName = `Rapport_Ventes_${now.toISOString().split('T')[0]}`;
 
   if (format === 'pdf') {
-    const html = generateSalesPDFHtml(data, periodLabel);
+    const html = generateSalesPDFHtml(data, periodLabel, currency);
     return await generatePDF(html, fileName);
   } else {
-    return await generateSalesExcel(data, periodLabel, fileName);
+    return await generateSalesExcel(data, periodLabel, fileName, currency);
   }
 };
 
-const generateSalesPDFHtml = (data, periodLabel) => {
+const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
+  // Formatter local avec la devise
+  const fmt = (amount) => formatCurrency(amount, currency);
+
   const summary = data?.summary || {};
   const salesByType = data?.salesByType || [];
   const salesByCategory = data?.salesByCategory || [];
@@ -645,20 +648,22 @@ const generateSalesExcel = async (data, periodLabel, fileName) => {
 // EXPORT FINANCE - VERSION COMPLÈTE
 // ============================================
 
-export const exportFinanceReport = async (data, period, format = 'pdf') => {
+export const exportFinanceReport = async (data, period, format = 'pdf', currency = 'GNF') => {
   const periodLabel = getPeriodLabel(period);
   const now = new Date();
   const fileName = `Rapport_Finance_${now.toISOString().split('T')[0]}`;
 
   if (format === 'pdf') {
-    const html = generateFinancePDFHtml(data, periodLabel);
+    const html = generateFinancePDFHtml(data, periodLabel, currency);
     return await generatePDF(html, fileName);
   } else {
-    return await generateFinanceExcel(data, periodLabel, fileName);
+    return await generateFinanceExcel(data, periodLabel, fileName, currency);
   }
 };
 
-const generateFinancePDFHtml = (data, periodLabel) => {
+const generateFinancePDFHtml = (data, periodLabel, currency = 'GNF') => {
+  // Formatter local avec la devise
+  const fmt = (amount) => formatCurrency(amount, currency);
   const summary = data?.summary || {};
   const paymentsByMethod = data?.paymentsByMethod || [];
   const paymentsList = data?.paymentsList || [];
@@ -1006,20 +1011,22 @@ const generateFinanceExcel = async (data, periodLabel, fileName) => {
 // EXPORT PERSONNEL - VERSION COMPLÈTE
 // ============================================
 
-export const exportStaffReport = async (data, period, format = 'pdf') => {
+export const exportStaffReport = async (data, period, format = 'pdf', currency = 'GNF') => {
   const periodLabel = getPeriodLabel(period);
   const now = new Date();
   const fileName = `Rapport_Personnel_${now.toISOString().split('T')[0]}`;
 
   if (format === 'pdf') {
-    const html = generateStaffPDFHtml(data, periodLabel);
+    const html = generateStaffPDFHtml(data, periodLabel, currency);
     return await generatePDF(html, fileName);
   } else {
-    return await generateStaffExcel(data, periodLabel, fileName);
+    return await generateStaffExcel(data, periodLabel, fileName, currency);
   }
 };
 
-const generateStaffPDFHtml = (data, periodLabel) => {
+const generateStaffPDFHtml = (data, periodLabel, currency = 'GNF') => {
+  // Formatter local avec la devise
+  const fmt = (amount) => formatCurrency(amount, currency);
   const summary = data?.summary || {};
   const staff = data?.staff || [];
 
@@ -1148,20 +1155,22 @@ const generateStaffExcel = async (data, periodLabel, fileName) => {
 // EXPORT STOCK - VERSION COMPLÈTE
 // ============================================
 
-export const exportStockReport = async (data, period, format = 'pdf') => {
+export const exportStockReport = async (data, period, format = 'pdf', currency = 'GNF') => {
   const periodLabel = getPeriodLabel(period);
   const now = new Date();
   const fileName = `Rapport_Stock_${now.toISOString().split('T')[0]}`;
 
   if (format === 'pdf') {
-    const html = generateStockPDFHtml(data, periodLabel);
+    const html = generateStockPDFHtml(data, periodLabel, currency);
     return await generatePDF(html, fileName);
   } else {
-    return await generateStockExcel(data, periodLabel, fileName);
+    return await generateStockExcel(data, periodLabel, fileName, currency);
   }
 };
 
-const generateStockPDFHtml = (data, periodLabel) => {
+const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
+  // Formatter local avec la devise
+  const fmt = (amount) => formatCurrency(amount, currency);
   const summary = data?.summary || {};
   const stockCash = data?.stockCash;
   const inventory = data?.inventory || [];

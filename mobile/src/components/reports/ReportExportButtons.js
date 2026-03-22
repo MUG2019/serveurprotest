@@ -22,6 +22,7 @@ const ReportExportButtons = ({
   staffData,
   stockData,
   period,
+  currency = 'GNF',
 }) => {
   const [exporting, setExporting] = useState(null); // 'pdf' | 'excel' | null
 
@@ -33,19 +34,19 @@ const ReportExportButtons = ({
 
       switch (selectedTab) {
         case 'sales':
-          result = await exportSalesReport(salesData, period, format);
+          result = await exportSalesReport(salesData, period, format, currency);
           break;
         case 'finance':
-          result = await exportFinanceReport(financeData, period, format);
+          result = await exportFinanceReport(financeData, period, format, currency);
           break;
         case 'staff':
-          result = await exportStaffReport(staffData, period, format);
+          result = await exportStaffReport(staffData, period, format, currency);
           break;
         case 'stock':
-          result = await exportStockReport(stockData, period, format);
+          result = await exportStockReport(stockData, period, format, currency);
           break;
         default:
-          result = await exportSalesReport(salesData, period, format);
+          result = await exportSalesReport(salesData, period, format, currency);
       }
 
       if (result?.success) {

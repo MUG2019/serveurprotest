@@ -17,12 +17,11 @@ const formatDate = (timestamp) => {
   return date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit' });
 };
 
-// Formatter les montants
-const formatCurrency = (amount) => {
-  return Number(amount || 0).toLocaleString('fr-FR') + ' F';
-};
-
-const StockReportTab = ({ data, loading }) => {
+const StockReportTab = ({ data, loading, currency = 'GNF' }) => {
+  // Formatter les montants avec la devise du restaurant
+  const formatCurrency = (amount) => {
+    return Number(amount || 0).toLocaleString('fr-FR') + ' ' + currency;
+  };
   const [expandedSection, setExpandedSection] = useState(null);
 
   if (!data) {
@@ -145,6 +144,7 @@ const StockReportTab = ({ data, loading }) => {
             icon="dollar-sign"
             iconColor={colors.success}
             format="currency"
+            currency={currency}
           />
         </View>
         <View style={[styles.kpiGrid, { marginTop: spacing.md }]}>
@@ -154,6 +154,7 @@ const StockReportTab = ({ data, loading }) => {
             icon="shopping-cart"
             iconColor="#3B82F6"
             format="currency"
+            currency={currency}
           />
           <ReportKPICard
             title="Total Sorties"
@@ -161,6 +162,7 @@ const StockReportTab = ({ data, loading }) => {
             icon="arrow-up-circle"
             iconColor="#F59E0B"
             format="currency"
+            currency={currency}
           />
           <ReportKPICard
             title="Total Pertes"
@@ -168,6 +170,7 @@ const StockReportTab = ({ data, loading }) => {
             icon="trash-2"
             iconColor={colors.error}
             format="currency"
+            currency={currency}
           />
         </View>
       </View>

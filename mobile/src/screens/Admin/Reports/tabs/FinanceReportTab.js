@@ -17,11 +17,10 @@ const formatDate = (timestamp) => {
   return date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 };
 
-const formatCurrency = (amount) => {
-  return Number(amount || 0).toLocaleString('fr-FR') + ' F';
-};
-
-const FinanceReportTab = ({ data, loading }) => {
+const FinanceReportTab = ({ data, loading, currency = 'GNF' }) => {
+  const formatCurrency = (amount) => {
+    return Number(amount || 0).toLocaleString('fr-FR') + ' ' + currency;
+  };
   if (!data) {
     return (
       <View style={styles.loadingContainer}>
@@ -116,6 +115,7 @@ const FinanceReportTab = ({ data, loading }) => {
             icon="trending-up"
             iconColor={colors.success}
             format="currency"
+            currency={currency}
             trend={revenueTrend?.direction}
             trendValue={revenueTrend?.value}
           />
@@ -125,6 +125,7 @@ const FinanceReportTab = ({ data, loading }) => {
             icon="trending-down"
             iconColor={colors.error}
             format="currency"
+            currency={currency}
             trend={expensesTrend?.direction}
             trendValue={expensesTrend?.value}
           />
@@ -134,6 +135,7 @@ const FinanceReportTab = ({ data, loading }) => {
             icon="dollar-sign"
             iconColor={summary.netProfit >= 0 ? colors.success : colors.error}
             format="currency"
+            currency={currency}
           />
           <ReportKPICard
             title="Solde Caisse"
@@ -141,6 +143,7 @@ const FinanceReportTab = ({ data, loading }) => {
             icon="wallet"
             iconColor={colors.info}
             format="currency"
+            currency={currency}
           />
         </View>
       </View>
@@ -154,6 +157,7 @@ const FinanceReportTab = ({ data, loading }) => {
             icon="credit-card"
             iconColor="#8B5CF6"
             format="currency"
+            currency={currency}
             compact={true}
           />
           <ReportKPICard
@@ -162,6 +166,7 @@ const FinanceReportTab = ({ data, loading }) => {
             icon="heart"
             iconColor="#EC4899"
             format="currency"
+            currency={currency}
             compact={true}
           />
         </View>
@@ -219,6 +224,7 @@ const FinanceReportTab = ({ data, loading }) => {
             total: totalPayments,
           }}
           emptyMessage="Aucun paiement pour cette période"
+          currency={currency}
         />
       </View>
 
@@ -264,6 +270,7 @@ const FinanceReportTab = ({ data, loading }) => {
             total: totalExpenses,
           }}
           emptyMessage="Aucune dépense pour cette période"
+          currency={currency}
         />
       </View>
 

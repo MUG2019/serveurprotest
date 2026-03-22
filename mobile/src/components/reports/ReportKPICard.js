@@ -19,12 +19,13 @@ const ReportKPICard = ({
   format = 'number',
   subtitle,
   compact = false,
+  currency = 'GNF',
 }) => {
   const formatValue = (val) => {
     if (val === null || val === undefined) return '-';
     switch (format) {
       case 'currency':
-        return `${Number(val).toLocaleString('fr-FR')} F`;
+        return `${Number(val).toLocaleString('fr-FR')} ${currency}`;
       case 'percent':
         return `${Number(val).toFixed(1)}%`;
       case 'decimal':

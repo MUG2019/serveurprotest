@@ -17,11 +17,10 @@ const formatDate = (timestamp) => {
   return date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 };
 
-const formatCurrency = (amount) => {
-  return Number(amount || 0).toLocaleString('fr-FR') + ' F';
-};
-
-const SalesReportTab = ({ data, loading }) => {
+const SalesReportTab = ({ data, loading, currency = 'GNF' }) => {
+  const formatCurrency = (amount) => {
+    return Number(amount || 0).toLocaleString('fr-FR') + ' ' + currency;
+  };
   if (!data) {
     return (
       <View style={styles.loadingContainer}>
@@ -124,6 +123,7 @@ const SalesReportTab = ({ data, loading }) => {
             icon="trending-up"
             iconColor={colors.success}
             format="currency"
+            currency={currency}
           />
           <ReportKPICard
             title="Commandes"
@@ -138,6 +138,7 @@ const SalesReportTab = ({ data, loading }) => {
             icon="shopping-bag"
             iconColor={colors.accent}
             format="currency"
+            currency={currency}
           />
           <ReportKPICard
             title="Tables Servies"
@@ -200,6 +201,7 @@ const SalesReportTab = ({ data, loading }) => {
             total: totalByType,
           }}
           emptyMessage="Aucune vente pour cette période"
+          currency={currency}
         />
       </View>
 
@@ -220,6 +222,7 @@ const SalesReportTab = ({ data, loading }) => {
             total: totalByCategory,
           }}
           emptyMessage="Aucune catégorie vendue"
+          currency={currency}
         />
       </View>
 
@@ -236,6 +239,7 @@ const SalesReportTab = ({ data, loading }) => {
           data={topProductsFormatted.slice(0, 10)}
           showMedals={true}
           emptyMessage="Aucun produit vendu"
+          currency={currency}
         />
       </View>
 
@@ -280,6 +284,7 @@ const SalesReportTab = ({ data, loading }) => {
             data={salesByHourFormatted}
             emptyMessage="Aucune donnée horaire"
             compact={true}
+            currency={currency}
           />
         </View>
       )}
@@ -297,6 +302,7 @@ const SalesReportTab = ({ data, loading }) => {
             ]}
             data={salesByDayFormatted}
             emptyMessage="Aucune donnée journalière"
+            currency={currency}
           />
         </View>
       )}

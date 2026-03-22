@@ -25,9 +25,11 @@ import {
   StaffReportTab,
   StockReportTab,
 } from './tabs';
+import { useCurrency } from '../../../context/AppContext';
 
 const ReportsScreen = ({ navigation }) => {
   const [selectedTab, setSelectedTab] = useState('sales');
+  const currency = useCurrency();
 
   const {
     loading,
@@ -74,15 +76,15 @@ const ReportsScreen = ({ navigation }) => {
 
     switch (selectedTab) {
       case 'sales':
-        return <SalesReportTab data={salesData} loading={loading} />;
+        return <SalesReportTab data={salesData} loading={loading} currency={currency} />;
       case 'finance':
-        return <FinanceReportTab data={financeData} loading={loading} />;
+        return <FinanceReportTab data={financeData} loading={loading} currency={currency} />;
       case 'staff':
-        return <StaffReportTab data={staffPerformanceData} loading={loading} />;
+        return <StaffReportTab data={staffPerformanceData} loading={loading} currency={currency} />;
       case 'stock':
-        return <StockReportTab data={stockDataFormatted} loading={loading} />;
+        return <StockReportTab data={stockDataFormatted} loading={loading} currency={currency} />;
       default:
-        return <SalesReportTab data={salesData} loading={loading} />;
+        return <SalesReportTab data={salesData} loading={loading} currency={currency} />;
     }
   };
 
@@ -115,6 +117,7 @@ const ReportsScreen = ({ navigation }) => {
         staffData={staffPerformanceData}
         stockData={stockDataFormatted}
         period={period}
+        currency={currency}
       />
 
       <ScrollView

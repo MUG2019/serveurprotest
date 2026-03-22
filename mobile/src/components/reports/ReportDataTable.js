@@ -31,6 +31,7 @@ const ReportDataTable = ({
   showMedals = false,
   maxRows,
   compact = false,
+  currency = 'GNF',
 }) => {
   const displayData = maxRows ? data.slice(0, maxRows) : data;
 
@@ -39,7 +40,7 @@ const ReportDataTable = ({
 
     switch (format) {
       case 'currency':
-        return `${Number(value).toLocaleString('fr-FR')} F`;
+        return `${Number(value).toLocaleString('fr-FR')} ${currency}`;
       case 'percent':
         return `${Number(value).toFixed(1)}%`;
       case 'number':
