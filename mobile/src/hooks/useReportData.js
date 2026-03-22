@@ -97,9 +97,28 @@ const useReportData = (options = {}) => {
       ]);
 
       // Parser les réponses JSON
-      const financeResponse = financeRes?.ok ? await financeRes.json() : null;
-      const staffResponse = staffRes?.ok ? await staffRes.json() : null;
-      const stockResponse = stockRes?.ok ? await stockRes.json() : null;
+      let financeResponse = null;
+      let staffResponse = null;
+      let stockResponse = null;
+
+      if (financeRes) {
+        console.log('[Reports] Finance status:', financeRes.status, financeRes.ok);
+        if (financeRes.ok) {
+          financeResponse = await financeRes.json();
+          console.log('[Reports] Finance response:', JSON.stringify(financeResponse).substring(0, 500));
+        } else {
+          const errorText = await financeRes.text();
+          console.warn('[Reports] Finance error:', errorText);
+        }
+      }
+
+      if (staffRes?.ok) {
+        staffResponse = await staffRes.json();
+      }
+
+      if (stockRes?.ok) {
+        stockResponse = await stockRes.json();
+      }
 
       console.log('[Reports] Finance data:', financeResponse?.data?.summary);
       console.log('[Reports] Staff data:', staffResponse?.data?.length || 0, 'members');
