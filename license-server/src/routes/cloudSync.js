@@ -12,8 +12,8 @@ const JWT_SECRET = process.env.JWT_SECRET || 'cloud-jwt-secret-change-in-product
 // Support pour les tokens du portail web
 const PORTAL_JWT_SECRET = process.env.PORTAL_JWT_SECRET || JWT_SECRET;
 
-// Helper pour la pagination
-function paginate(query, countQuery, db, params, page = 1, limit = 50) {
+// Helper pour la pagination (limite haute par défaut pour récupérer toutes les données)
+function paginate(query, countQuery, db, params, page = 1, limit = 999999) {
   const offset = (page - 1) * limit;
   const total = db.prepare(countQuery).get(...params.slice(0, -2))?.count || 0;
   const data = db.prepare(query + ` LIMIT ? OFFSET ?`).all(...params.slice(0, -2), limit, offset);
@@ -250,7 +250,6 @@ router.get('/sync/changes', async (req, res) => {
       SELECT * FROM cloud_sync_log
       WHERE restaurant_id = ? AND timestamp > ?
       ORDER BY timestamp ASC
-      LIMIT 1000
     `).all(restaurantId, parseInt(since));
 
     // Parser les données JSON
@@ -628,7 +627,6 @@ router.get('/stock/stats', (req, res) => {
         FROM restaurant_ingredients
         WHERE restaurant_id = ? AND current_stock <= min_stock_level
         ORDER BY current_stock ASC
-        LIMIT 20
       `).all(restaurantId);
 
       // Mouvements récents
@@ -639,7 +637,6 @@ router.get('/stock/stats', (req, res) => {
           LEFT JOIN restaurant_ingredients i ON sm.ingredient_id = i.id AND i.restaurant_id = sm.restaurant_id
           WHERE sm.restaurant_id = ?
           ORDER BY sm.created_at DESC
-          LIMIT 10
         `).all(restaurantId);
       } catch (e) {
         recentMovements = [];
@@ -857,7 +854,7 @@ router.get('/stock/offline-queue', (req, res) => {
 router.get('/stock/ingredients', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { limit = 50, page = 1, search, category } = req.query;
+    const { limit = 999999, page = 1, search, category } = req.query;
     const limitNum = parseInt(limit);
     const pageNum = parseInt(page);
     const offset = (pageNum - 1) * limitNum;
@@ -1099,7 +1096,7 @@ router.get('/stock/suppliers', (req, res) => {
 router.get('/stock/purchases', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { page = 1, limit = 50, status, supplier } = req.query;
+    const { page = 1, limit = 999999, status, supplier } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     let whereClause = 'WHERE p.restaurant_id = ?';
@@ -1156,7 +1153,7 @@ router.get('/stock/purchases', (req, res) => {
 router.get('/stock/outputs', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { page = 1, limit = 50, status } = req.query;
+    const { page = 1, limit = 999999, status } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     let whereClause = 'WHERE o.restaurant_id = ?';
@@ -1232,7 +1229,7 @@ router.get('/stock/outputs', (req, res) => {
 router.get('/stock/audit', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { page = 1, limit = 50, action, user_id } = req.query;
+    const { page = 1, limit = 999999, action, user_id } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     let whereClause = 'WHERE restaurant_id = ?';
@@ -1321,7 +1318,6 @@ router.get('/stock/audit/activity-summary', (req, res) => {
         WHERE restaurant_id = ?
         GROUP BY action
         ORDER BY count DESC
-        LIMIT 10
       `).all(restaurantId);
     } catch (e) {}
 
@@ -1339,7 +1335,7 @@ router.get('/stock/audit/activity-summary', (req, res) => {
 router.get('/audit-logs', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { page = 1, limit = 50, action, user_id } = req.query;
+    const { page = 1, limit = 999999, action, user_id } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     let whereClause = 'WHERE restaurant_id = ?';
@@ -1391,7 +1387,7 @@ router.get('/audit-logs', (req, res) => {
 router.get('/activity-logs', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { page = 1, limit = 50, entity, action } = req.query;
+    const { page = 1, limit = 999999, entity, action } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     let logs = [];
@@ -2401,7 +2397,7 @@ router.get('/orders/active', (req, res) => {
 // Commandes filtrées
 router.get('/orders/filtered', (req, res) => {
   try {
-    const { status, start, end, limit = 100 } = req.query;
+    const { status, start, end, limit = 999999 } = req.query;
     const db = req.app.locals.db;
 
     let query = `SELECT * FROM restaurant_orders WHERE restaurant_id = ?`;
@@ -2730,7 +2726,7 @@ router.patch('/orders/:orderId/status', (req, res) => {
 router.get('/stock/movements', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { page = 1, limit = 500, type, ingredient_id } = req.query;
+    const { page = 1, limit = 999999, type, ingredient_id } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     console.log('[Stock Movements] Restaurant ID:', req.restaurantId, 'Filter type:', type);
@@ -2841,7 +2837,7 @@ router.get('/stock/waste', (req, res) => {
   console.log('=== ROUTE /stock/waste CALLED ===');
   try {
     const db = req.app.locals.db;
-    const { page = 1, limit = 50, status } = req.query;
+    const { page = 1, limit = 999999, status } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     console.log('[CloudSync] GET /stock/waste - restaurantId:', req.restaurantId, 'status filter:', status);
@@ -3627,7 +3623,7 @@ router.get('/stats/top-items', (req, res) => {
   try {
     const db = req.app.locals.db;
     const restaurantId = req.restaurantId;
-    const { limit = 10, start, end } = req.query;
+    const { limit = 999999, start, end } = req.query;
 
     let whereClause = 'oi.restaurant_id = ?';
     let params = [restaurantId];
@@ -3741,7 +3737,7 @@ router.get('/cash/balance', (req, res) => {
  */
 router.get('/cash/movements', (req, res) => {
   try {
-    const { limit = 100, page = 1, start, end } = req.query;
+    const { limit = 999999, page = 1, start, end } = req.query;
     const db = req.app.locals.db;
     const restaurantId = req.restaurantId;
 
@@ -4318,7 +4314,7 @@ router.post('/stock/outputs', (req, res) => {
 router.get('/stock/notifications', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { page = 1, limit = 50, is_read } = req.query;
+    const { page = 1, limit = 999999, is_read } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     let whereClause = "WHERE restaurant_id = ? AND type LIKE 'stock%'";
@@ -4397,7 +4393,7 @@ router.post('/stock/notifications/read-all', (req, res) => {
 router.get('/alerts', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { page = 1, limit = 50, type, severity } = req.query;
+    const { page = 1, limit = 999999, type, severity } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     // Vérifier si la table existe
@@ -4885,7 +4881,7 @@ router.get('/stock/batches/expiring', (req, res) => {
 router.get('/stock/purchase-orders', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { page = 1, limit = 50, status } = req.query;
+    const { page = 1, limit = 999999, status } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     let whereClause = 'WHERE restaurant_id = ?';
@@ -5402,7 +5398,7 @@ router.get('/stock/ingredients/:id/purchases', (req, res) => {
       purchases = db.prepare(`
         SELECT * FROM restaurant_stock_movements
         WHERE restaurant_id = ? AND ingredient_id = ? AND type = 'in'
-        ORDER BY created_at DESC LIMIT 20
+        ORDER BY created_at DESC
       `).all(req.restaurantId, req.params.id);
     } catch (e) {}
     res.json({ success: true, data: purchases });
@@ -5419,7 +5415,7 @@ router.get('/stock/ingredients/:id/outputs', (req, res) => {
       outputs = db.prepare(`
         SELECT * FROM restaurant_stock_movements
         WHERE restaurant_id = ? AND ingredient_id = ? AND type = 'out'
-        ORDER BY created_at DESC LIMIT 20
+        ORDER BY created_at DESC
       `).all(req.restaurantId, req.params.id);
     } catch (e) {}
     res.json({ success: true, data: outputs });
@@ -5439,7 +5435,7 @@ router.get('/stock/ingredients/:id/price-history', (req, res) => {
 router.get('/expenses', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { limit = 50, page = 1, category, start, end } = req.query;
+    const { limit = 999999, page = 1, category, start, end } = req.query;
     const limitNum = parseInt(limit);
     const pageNum = parseInt(page);
     const offset = (pageNum - 1) * limitNum;
@@ -5678,7 +5674,7 @@ router.post('/stock/cash/movement', (req, res) => {
 router.get('/stock/cash/movements', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { page = 1, limit = 50 } = req.query;
+    const { page = 1, limit = 999999 } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     // Créer la table stock_cash si nécessaire
@@ -6043,7 +6039,7 @@ router.post('/bill-sessions/:sessionId/payments', (req, res) => {
 router.get('/reservations', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { page = 1, limit = 50, date, status } = req.query;
+    const { page = 1, limit = 999999, date, status } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     let whereClause = 'WHERE restaurant_id = ?';
@@ -6181,7 +6177,7 @@ router.delete('/reservations/:id', (req, res) => {
 router.get('/takeaway-orders', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { page = 1, limit = 50, status } = req.query;
+    const { page = 1, limit = 999999, status } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     let whereClause = 'WHERE restaurant_id = ?';
@@ -6788,7 +6784,7 @@ router.delete('/menu/:id', (req, res) => {
 router.get('/orders', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { status, limit = 50, page = 1, start, end } = req.query;
+    const { status, limit = 999999, page = 1, start, end } = req.query;
     const limitNum = parseInt(limit);
     const pageNum = parseInt(page);
     const offset = (pageNum - 1) * limitNum;
@@ -7336,7 +7332,7 @@ router.delete('/tables/:id', (req, res) => {
 router.get('/bill-sessions', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { page = 1, limit = 50, status } = req.query;
+    const { page = 1, limit = 999999, status } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     let whereClause = 'WHERE restaurant_id = ?';
@@ -8899,7 +8895,6 @@ router.get('/stats/staff/:id', (req, res) => {
         AND created_at BETWEEN ? AND ?
       GROUP BY date(created_at/1000, 'unixepoch')
       ORDER BY date DESC
-      LIMIT 30
     `;
     const daily = db.prepare(dailyQuery).all(req.restaurantId, username, fullName, startTs, endTs);
 
@@ -8916,7 +8911,6 @@ router.get('/stats/staff/:id', (req, res) => {
         AND o.created_at BETWEEN ? AND ?
       GROUP BY oi.name
       ORDER BY total_quantity DESC
-      LIMIT 10
     `;
     const topItems = db.prepare(topItemsQuery).all(req.restaurantId, username, fullName, startTs, endTs);
 
@@ -9059,7 +9053,6 @@ router.get('/stats/finance/report', (req, res) => {
       WHERE oi.restaurant_id = ? AND o.status = 'served' AND o.created_at BETWEEN ? AND ?
       GROUP BY oi.name
       ORDER BY quantity DESC
-      LIMIT 10
     `).all(req.restaurantId, startTs, endTs);
 
     // ========== ANALYTICS ==========
