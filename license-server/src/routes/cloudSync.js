@@ -9053,19 +9053,19 @@ router.get('/stats/finance/report', (req, res) => {
     // Paiements par méthode
     const paymentsByMethod = db.prepare(`
       SELECT
-        COALESCE(payment_method, 'Espèces') as method,
+        COALESCE(payment_method_name, 'Espèces') as method,
         COUNT(*) as count,
         COALESCE(SUM(amount), 0) as amount
       FROM restaurant_order_payments
       WHERE restaurant_id = ? AND created_at BETWEEN ? AND ?
-      GROUP BY payment_method
+      GROUP BY payment_method_name
       ORDER BY amount DESC
     `).all(req.restaurantId, startTs, endTs);
 
     // Liste des paiements récents
     const paymentsList = db.prepare(`
       SELECT
-        p.id, p.order_id, p.amount, p.payment_method, p.tip_amount, p.created_at,
+        p.id, p.order_id, p.amount, p.payment_method_name as payment_method, p.tip_amount, p.created_at,
         o.table_name
       FROM restaurant_order_payments p
       LEFT JOIN restaurant_orders o ON p.order_id = o.id AND o.restaurant_id = p.restaurant_id
@@ -9199,7 +9199,7 @@ router.get('/stats/finance/export-excel', (req, res) => {
     `).all(req.restaurantId, startTs, endTs);
 
     const payments = db.prepare(`
-      SELECT id, order_id, amount, payment_method, created_at
+      SELECT id, order_id, amount, payment_method_name as payment_method, created_at
       FROM restaurant_order_payments
       WHERE restaurant_id = ? AND created_at BETWEEN ? AND ?
       ORDER BY created_at DESC
