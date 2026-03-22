@@ -12,6 +12,9 @@ import {
   Modal,
   Alert,
   StatusBar,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
@@ -234,7 +237,10 @@ const ExpenseCategoriesScreen = ({ navigation }) => {
         transparent
         onRequestClose={() => setShowModal(false)}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <View style={styles.modalContent}>
             <View style={styles.modalHeaderRow}>
               <Text style={styles.modalTitle}>
@@ -249,59 +255,61 @@ const ExpenseCategoriesScreen = ({ navigation }) => {
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.label}>Nom *</Text>
-            <Input
-              value={formData.name}
-              onChangeText={(text) => setFormData({ ...formData, name: text })}
-              placeholder="Ex: Fournitures, Loyer..."
-              style={styles.inputWrapper}
-            />
+            <ScrollView keyboardShouldPersistTaps="handled">
+              <Text style={styles.label}>Nom *</Text>
+              <Input
+                value={formData.name}
+                onChangeText={(text) => setFormData({ ...formData, name: text })}
+                placeholder="Ex: Fournitures, Loyer..."
+                style={styles.inputWrapper}
+              />
 
-            <Text style={styles.label}>Icone</Text>
-            <View style={styles.optionsRow}>
-              {iconOptions.map((icon) => (
-                <TouchableOpacity
-                  key={icon}
-                  style={[styles.iconOption, formData.icon === icon && styles.iconOptionSelected]}
-                  onPress={() => setFormData({ ...formData, icon })}
-                >
-                  <Text style={styles.iconText}>{icon}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+              <Text style={styles.label}>Icone</Text>
+              <View style={styles.optionsRow}>
+                {iconOptions.map((icon) => (
+                  <TouchableOpacity
+                    key={icon}
+                    style={[styles.iconOption, formData.icon === icon && styles.iconOptionSelected]}
+                    onPress={() => setFormData({ ...formData, icon })}
+                  >
+                    <Text style={styles.iconText}>{icon}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
 
-            <Text style={styles.label}>Couleur</Text>
-            <View style={styles.optionsRow}>
-              {colorOptions.map((color) => (
-                <TouchableOpacity
-                  key={color}
-                  style={[
-                    styles.colorOption,
-                    { backgroundColor: color },
-                    formData.color === color && styles.colorOptionSelected,
-                  ]}
-                  onPress={() => setFormData({ ...formData, color })}
+              <Text style={styles.label}>Couleur</Text>
+              <View style={styles.optionsRow}>
+                {colorOptions.map((color) => (
+                  <TouchableOpacity
+                    key={color}
+                    style={[
+                      styles.colorOption,
+                      { backgroundColor: color },
+                      formData.color === color && styles.colorOptionSelected,
+                    ]}
+                    onPress={() => setFormData({ ...formData, color })}
+                  />
+                ))}
+              </View>
+
+              <View style={styles.modalButtons}>
+                <Button
+                  title="Annuler"
+                  variant="outline"
+                  onPress={() => setShowModal(false)}
+                  style={styles.modalButton}
                 />
-              ))}
-            </View>
-
-            <View style={styles.modalButtons}>
-              <Button
-                title="Annuler"
-                variant="outline"
-                onPress={() => setShowModal(false)}
-                style={styles.modalButton}
-              />
-              <Button
-                title={saving ? 'Enregistrement...' : 'Enregistrer'}
-                onPress={handleSave}
-                disabled={saving}
-                loading={saving}
-                style={styles.modalButton}
-              />
-            </View>
+                <Button
+                  title={saving ? 'Enregistrement...' : 'Enregistrer'}
+                  onPress={handleSave}
+                  disabled={saving}
+                  loading={saving}
+                  style={styles.modalButton}
+                />
+              </View>
+            </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

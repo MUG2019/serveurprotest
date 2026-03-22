@@ -13,6 +13,9 @@ import {
   Switch,
   Alert,
   StatusBar,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
@@ -292,7 +295,10 @@ const PaymentMethodsScreen = ({ navigation }) => {
         transparent
         onRequestClose={() => setShowModal(false)}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>
@@ -307,66 +313,68 @@ const PaymentMethodsScreen = ({ navigation }) => {
               </TouchableOpacity>
             </View>
 
-            <Input
-              label="Nom"
-              value={formData.name}
-              onChangeText={(text) => setFormData({ ...formData, name: text })}
-              placeholder="Ex: Especes, Carte bancaire..."
-              leftIcon="payment"
-            />
+            <ScrollView keyboardShouldPersistTaps="handled">
+              <Input
+                label="Nom"
+                value={formData.name}
+                onChangeText={(text) => setFormData({ ...formData, name: text })}
+                placeholder="Ex: Especes, Carte bancaire..."
+                leftIcon="payment"
+              />
 
-            <Text style={styles.label}>Type</Text>
-            <View style={styles.typeSelector}>
-              {['cash', 'card', 'mobile', 'other'].map((type) => (
-                <TouchableOpacity
-                  key={type}
-                  style={[styles.typeButton, formData.type === type && styles.typeButtonActive]}
-                  onPress={() => setFormData({ ...formData, type })}
-                >
-                  <Icon
-                    name={getTypeIcon(type)}
-                    size={18}
-                    color={formData.type === type ? colors.textWhite : colors.textSecondary}
-                    style={styles.typeIcon}
-                  />
-                  <Text style={[styles.typeButtonText, formData.type === type && styles.typeButtonTextActive]}>
-                    {type === 'cash' ? 'Especes' : type === 'card' ? 'Carte' : type === 'mobile' ? 'Mobile' : 'Autre'}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <View style={styles.switchRow}>
-              <View style={styles.switchLabel}>
-                <Icon name="toggle" size={20} color={colors.textSecondary} style={styles.switchIcon} />
-                <Text style={styles.label}>Active</Text>
+              <Text style={styles.label}>Type</Text>
+              <View style={styles.typeSelector}>
+                {['cash', 'card', 'mobile', 'other'].map((type) => (
+                  <TouchableOpacity
+                    key={type}
+                    style={[styles.typeButton, formData.type === type && styles.typeButtonActive]}
+                    onPress={() => setFormData({ ...formData, type })}
+                  >
+                    <Icon
+                      name={getTypeIcon(type)}
+                      size={18}
+                      color={formData.type === type ? colors.textWhite : colors.textSecondary}
+                      style={styles.typeIcon}
+                    />
+                    <Text style={[styles.typeButtonText, formData.type === type && styles.typeButtonTextActive]}>
+                      {type === 'cash' ? 'Especes' : type === 'card' ? 'Carte' : type === 'mobile' ? 'Mobile' : 'Autre'}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
               </View>
-              <Switch
-                value={formData.enabled}
-                onValueChange={(value) => setFormData({ ...formData, enabled: value })}
-                trackColor={{ false: colors.border, true: colors.primaryLight }}
-                thumbColor={formData.enabled ? colors.primary : colors.textLight}
-              />
-            </View>
 
-            <View style={styles.modalButtons}>
-              <Button
-                title="Annuler"
-                variant="ghost"
-                onPress={() => setShowModal(false)}
-                style={styles.modalButton}
-              />
-              <Button
-                title={saving ? 'Enregistrement...' : 'Enregistrer'}
-                icon={saving ? 'refresh' : 'save'}
-                onPress={handleSave}
-                disabled={saving}
-                loading={saving}
-                style={styles.modalButton}
-              />
-            </View>
+              <View style={styles.switchRow}>
+                <View style={styles.switchLabel}>
+                  <Icon name="toggle" size={20} color={colors.textSecondary} style={styles.switchIcon} />
+                  <Text style={styles.label}>Active</Text>
+                </View>
+                <Switch
+                  value={formData.enabled}
+                  onValueChange={(value) => setFormData({ ...formData, enabled: value })}
+                  trackColor={{ false: colors.border, true: colors.primaryLight }}
+                  thumbColor={formData.enabled ? colors.primary : colors.textLight}
+                />
+              </View>
+
+              <View style={styles.modalButtons}>
+                <Button
+                  title="Annuler"
+                  variant="ghost"
+                  onPress={() => setShowModal(false)}
+                  style={styles.modalButton}
+                />
+                <Button
+                  title={saving ? 'Enregistrement...' : 'Enregistrer'}
+                  icon={saving ? 'refresh' : 'save'}
+                  onPress={handleSave}
+                  disabled={saving}
+                  loading={saving}
+                  style={styles.modalButton}
+                />
+              </View>
+            </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

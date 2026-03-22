@@ -15,6 +15,8 @@ import {
   ScrollView,
   StatusBar,
   TextInput,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
@@ -270,7 +272,10 @@ const ZonesManagementScreen = ({ navigation, currentUser }) => {
         transparent
         onRequestClose={() => setShowModal(false)}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <View style={styles.modalContent}>
             <View style={styles.modalHeaderRow}>
               <Text style={styles.modalTitle}>
@@ -285,64 +290,66 @@ const ZonesManagementScreen = ({ navigation, currentUser }) => {
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.label}>Nom de la zone *</Text>
-            <TextInput
-              style={styles.input}
-              value={formData.name}
-              onChangeText={(text) => setFormData({ ...formData, name: text })}
-              placeholder="Ex: Terrasse, Salle principale, VIP..."
-              placeholderTextColor={colors.textLight}
-            />
+            <ScrollView keyboardShouldPersistTaps="handled">
+              <Text style={styles.label}>Nom de la zone *</Text>
+              <TextInput
+                style={styles.input}
+                value={formData.name}
+                onChangeText={(text) => setFormData({ ...formData, name: text })}
+                placeholder="Ex: Terrasse, Salle principale, VIP..."
+                placeholderTextColor={colors.textLight}
+              />
 
-            <Text style={styles.label}>Description</Text>
-            <TextInput
-              style={[styles.input, styles.textArea]}
-              value={formData.description}
-              onChangeText={(text) => setFormData({ ...formData, description: text })}
-              placeholder="Description optionnelle..."
-              placeholderTextColor={colors.textLight}
-              multiline
-              numberOfLines={2}
-            />
+              <Text style={styles.label}>Description</Text>
+              <TextInput
+                style={[styles.input, styles.textArea]}
+                value={formData.description}
+                onChangeText={(text) => setFormData({ ...formData, description: text })}
+                placeholder="Description optionnelle..."
+                placeholderTextColor={colors.textLight}
+                multiline
+                numberOfLines={2}
+              />
 
-            <Text style={styles.label}>Couleur</Text>
-            <View style={styles.colorPicker}>
-              {ZONE_COLORS.map((color) => (
+              <Text style={styles.label}>Couleur</Text>
+              <View style={styles.colorPicker}>
+                {ZONE_COLORS.map((color) => (
+                  <TouchableOpacity
+                    key={color}
+                    style={[
+                      styles.colorOption,
+                      { backgroundColor: color },
+                      formData.color === color && styles.colorOptionSelected,
+                    ]}
+                    onPress={() => setFormData({ ...formData, color })}
+                  >
+                    {formData.color === color && (
+                      <Text style={styles.colorCheckmark}>✓</Text>
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <View style={styles.modalButtons}>
                 <TouchableOpacity
-                  key={color}
-                  style={[
-                    styles.colorOption,
-                    { backgroundColor: color },
-                    formData.color === color && styles.colorOptionSelected,
-                  ]}
-                  onPress={() => setFormData({ ...formData, color })}
+                  style={styles.cancelButton}
+                  onPress={() => setShowModal(false)}
                 >
-                  {formData.color === color && (
-                    <Text style={styles.colorCheckmark}>✓</Text>
-                  )}
+                  <Text style={styles.cancelButtonText}>Annuler</Text>
                 </TouchableOpacity>
-              ))}
-            </View>
-
-            <View style={styles.modalButtons}>
-              <TouchableOpacity
-                style={styles.cancelButton}
-                onPress={() => setShowModal(false)}
-              >
-                <Text style={styles.cancelButtonText}>Annuler</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.saveButton, saving && styles.saveButtonDisabled]}
-                onPress={handleSave}
-                disabled={saving}
-              >
-                <Text style={styles.saveButtonText}>
-                  {saving ? 'Enregistrement...' : 'Enregistrer'}
-                </Text>
-              </TouchableOpacity>
-            </View>
+                <TouchableOpacity
+                  style={[styles.saveButton, saving && styles.saveButtonDisabled]}
+                  onPress={handleSave}
+                  disabled={saving}
+                >
+                  <Text style={styles.saveButtonText}>
+                    {saving ? 'Enregistrement...' : 'Enregistrer'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
