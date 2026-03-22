@@ -81,14 +81,14 @@ const useReportData = (options = {}) => {
       const { start, end } = calculateDateRange(period, customStartDate, customEndDate);
 
       // Chargement en parallèle de toutes les données
-      const [financeResponse, staffResponse, stockResponse] = await Promise.all([
+      const [financeRes, staffRes, stockRes] = await Promise.all([
         fetchFromServer(`/api/stats/finance/report?start=${start}&end=${end}`).catch((e) => {
           console.warn('Finance report error:', e);
           return null;
         }),
         fetchFromServer(`/api/stats/staff-performance?start=${start}&end=${end}`).catch((e) => {
           console.warn('Staff performance error:', e);
-          return [];
+          return null;
         }),
         fetchFromServer('/api/stock/stats').catch((e) => {
           console.warn('Stock stats error:', e);
@@ -96,22 +96,29 @@ const useReportData = (options = {}) => {
         }),
       ]);
 
+      // Parser les réponses JSON
+      const financeResponse = financeRes?.ok ? await financeRes.json() : null;
+      const staffResponse = staffRes?.ok ? await staffRes.json() : null;
+      const stockResponse = stockRes?.ok ? await stockRes.json() : null;
+
+      console.log('[Reports] Finance data:', financeResponse?.data?.summary);
+      console.log('[Reports] Staff data:', staffResponse?.data?.length || 0, 'members');
+      console.log('[Reports] Stock data:', stockResponse?.data?.totalIngredients);
+
       // Traitement des données financières
-      if (financeResponse) {
-        const data = financeResponse.data || financeResponse;
-        setReportData(data);
+      if (financeResponse?.success && financeResponse.data) {
+        setReportData(financeResponse.data);
       }
 
       // Traitement des données personnel
-      if (staffResponse) {
-        const data = staffResponse.data || staffResponse;
-        setStaffData(Array.isArray(data) ? data : []);
+      if (staffResponse?.success) {
+        const staffList = staffResponse.data || [];
+        setStaffData(Array.isArray(staffList) ? staffList : []);
       }
 
       // Traitement des données stock
-      if (stockResponse) {
-        const data = stockResponse.data || stockResponse;
-        setStockData(data);
+      if (stockResponse?.success && stockResponse.data) {
+        setStockData(stockResponse.data);
       }
     } catch (err) {
       console.error('Error loading report data:', err);
