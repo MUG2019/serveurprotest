@@ -613,11 +613,37 @@ router.get('/stock/stats', (req, res) => {
     const restaurantId = req.restaurantId;
 
     let totalIngredients = 0, lowStock = 0, outOfStock = 0, totalValue = 0;
+    let lowStockItems = [];
+    let recentMovements = [];
+
     try {
       totalIngredients = db.prepare('SELECT COUNT(*) as count FROM restaurant_ingredients WHERE restaurant_id = ?').get(restaurantId)?.count || 0;
       lowStock = db.prepare('SELECT COUNT(*) as count FROM restaurant_ingredients WHERE restaurant_id = ? AND current_stock <= min_stock_level AND current_stock > 0').get(restaurantId)?.count || 0;
       outOfStock = db.prepare('SELECT COUNT(*) as count FROM restaurant_ingredients WHERE restaurant_id = ? AND current_stock <= 0').get(restaurantId)?.count || 0;
       totalValue = db.prepare('SELECT COALESCE(SUM(current_stock * cost_per_unit), 0) as total FROM restaurant_ingredients WHERE restaurant_id = ?').get(restaurantId)?.total || 0;
+
+      // Liste des ingrédients en stock bas ou rupture
+      lowStockItems = db.prepare(`
+        SELECT id, name, current_stock, min_stock_level as min_stock, unit, cost_per_unit
+        FROM restaurant_ingredients
+        WHERE restaurant_id = ? AND current_stock <= min_stock_level
+        ORDER BY current_stock ASC
+        LIMIT 20
+      `).all(restaurantId);
+
+      // Mouvements récents
+      try {
+        recentMovements = db.prepare(`
+          SELECT sm.*, i.name as ingredient_name
+          FROM restaurant_stock_movements sm
+          LEFT JOIN restaurant_ingredients i ON sm.ingredient_id = i.id AND i.restaurant_id = sm.restaurant_id
+          WHERE sm.restaurant_id = ?
+          ORDER BY sm.created_at DESC
+          LIMIT 10
+        `).all(restaurantId);
+      } catch (e) {
+        recentMovements = [];
+      }
     } catch (e) {
       console.error('[CloudSync] Erreur stock stats:', e);
     }
@@ -633,7 +659,9 @@ router.get('/stock/stats', (req, res) => {
         outOfStock,
         outOfStockCount: outOfStock,
         totalValue,
-        healthy: totalIngredients - lowStock - outOfStock
+        healthy: totalIngredients - lowStock - outOfStock,
+        lowStockItems,
+        recentMovements
       }
     });
   } catch (error) {
