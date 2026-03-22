@@ -8979,10 +8979,10 @@ router.get('/stats/finance/report', (req, res) => {
       SELECT
         COALESCE(c.name, 'Sans catégorie') as category,
         COUNT(oi.id) as count,
-        COALESCE(SUM(oi.quantity * oi.price), 0) as amount
+        COALESCE(SUM(oi.quantity * oi.unit_price), 0) as amount
       FROM restaurant_order_items oi
       JOIN restaurant_orders o ON oi.order_id = o.id AND o.restaurant_id = oi.restaurant_id
-      LEFT JOIN restaurant_menu_items mi ON oi.item_id = mi.id AND mi.restaurant_id = oi.restaurant_id
+      LEFT JOIN restaurant_menu_items mi ON oi.menu_item_id = mi.id AND mi.restaurant_id = oi.restaurant_id
       LEFT JOIN restaurant_categories c ON mi.category_id = c.id AND c.restaurant_id = mi.restaurant_id
       WHERE oi.restaurant_id = ? AND o.status = 'served' AND o.created_at BETWEEN ? AND ?
       GROUP BY c.name
@@ -9004,7 +9004,7 @@ router.get('/stats/finance/report', (req, res) => {
       SELECT
         oi.name,
         SUM(oi.quantity) as quantity,
-        COALESCE(SUM(oi.quantity * oi.price), 0) as revenue
+        COALESCE(SUM(oi.quantity * oi.unit_price), 0) as revenue
       FROM restaurant_order_items oi
       JOIN restaurant_orders o ON oi.order_id = o.id AND o.restaurant_id = oi.restaurant_id
       WHERE oi.restaurant_id = ? AND o.status = 'served' AND o.created_at BETWEEN ? AND ?
