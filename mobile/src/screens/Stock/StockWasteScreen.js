@@ -48,7 +48,7 @@ const StockWasteScreen = ({ navigation }) => {
   const loadData = async () => {
     try {
       const [wasteRes, ingredientsRes] = await Promise.all([
-        fetchFromServer('/api/stock/waste?limit=50'),
+        fetchFromServer('/api/stock/waste'),
         fetchFromServer('/api/stock/ingredients'),
       ]);
 

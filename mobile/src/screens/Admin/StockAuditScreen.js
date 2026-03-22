@@ -74,7 +74,7 @@ const StockAuditScreen = ({ navigation, onLogout, currentUser }) => {
   const loadData = async () => {
     try {
       const [logsRes, statsRes] = await Promise.all([
-        fetchFromServer('/api/stock/audit?limit=100'),
+        fetchFromServer('/api/stock/audit'),
         fetchFromServer('/api/stock/audit/stats'),
       ]);
 

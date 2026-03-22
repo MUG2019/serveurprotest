@@ -33,7 +33,7 @@ const AuditLogsScreen = ({ navigation }) => {
   const loadLogs = async () => {
     try {
       const endpoint = logType === 'audit' ? '/api/audit-logs' : '/api/activity-logs';
-      const response = await fetchFromServer(`${endpoint}?limit=100`);
+      const response = await fetchFromServer(endpoint);
       const data = await response.json();
 
       if (data.success) {

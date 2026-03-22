@@ -10,7 +10,7 @@ import client from './client';
 // COMMANDES
 // =====================================================
 
-export const getOrders = (restaurantId, { start, end, status, limit = 100, offset = 0 } = {}) => {
+export const getOrders = (restaurantId, { start, end, status, limit = 999999, offset = 0 } = {}) => {
   const params = new URLSearchParams();
   if (start) params.append('start', start);
   if (end) params.append('end', end);
@@ -127,7 +127,7 @@ export const getStaffPerformance = (restaurantId, start, end) => {
   return client.get(`/stats/staff-performance?${params}`).then((r) => r.data.data || r.data);
 };
 
-export const getTopItems = (restaurantId, limit = 10, start, end) => {
+export const getTopItems = (restaurantId, limit = 999999, start, end) => {
   const params = new URLSearchParams();
   params.append('limit', limit);
   if (start) params.append('start', start);
@@ -142,7 +142,7 @@ export const getTopItems = (restaurantId, limit = 10, start, end) => {
 export const getCashBalance = (restaurantId) =>
   client.get(`/cash/balance`).then((r) => r.data.data || r.data);
 
-export const getCashMovements = (restaurantId, limit = 500) => {
+export const getCashMovements = (restaurantId, limit = 999999) => {
   const params = new URLSearchParams();
   if (restaurantId) params.append('restaurantId', restaurantId);
   params.append('limit', limit);
@@ -247,7 +247,7 @@ export const paymentMethodsAPI = {
 // =====================================================
 
 export const expensesAPI = {
-  getAll: (restaurantId, limit = 100) => client.get(`/expenses?limit=${limit}`).then((r) => r.data.data || r.data || []),
+  getAll: (restaurantId, limit = 999999) => client.get(`/expenses?limit=${limit}`).then((r) => r.data.data || r.data || []),
   getById: (restaurantId, id) => client.get(`/expenses/${id}`).then((r) => r.data.data || r.data),
   create: (restaurantId, data) => client.post(`/expenses`, data).then((r) => r.data.data || r.data),
   update: (restaurantId, id, data) => client.put(`/expenses/${id}`, data).then((r) => r.data.data || r.data),
@@ -291,13 +291,13 @@ export const stockAPI = {
 export const getIngredients = (restaurantId) =>
   client.get(`/stock/ingredients`).then((r) => r.data.data || r.data || []);
 
-export const getIngredientMovements = (restaurantId, ingredientId, limit = 50) =>
+export const getIngredientMovements = (restaurantId, ingredientId, limit = 999999) =>
   client.get(`/stock/ingredients/${ingredientId}/movements?limit=${limit}`).then((r) => r.data.data || r.data || []);
 
-export const getIngredientPurchases = (restaurantId, ingredientId, limit = 20) =>
+export const getIngredientPurchases = (restaurantId, ingredientId, limit = 999999) =>
   client.get(`/stock/ingredients/${ingredientId}/purchases?limit=${limit}`).then((r) => r.data.data || r.data || []);
 
-export const getIngredientOutputs = (restaurantId, ingredientId, limit = 20) =>
+export const getIngredientOutputs = (restaurantId, ingredientId, limit = 999999) =>
   client.get(`/stock/ingredients/${ingredientId}/outputs?limit=${limit}`).then((r) => r.data.data || r.data || []);
 
 export const getIngredientPriceHistory = (restaurantId, ingredientId) =>
@@ -307,7 +307,7 @@ export const getIngredientPriceHistory = (restaurantId, ingredientId) =>
 // STOCK - MOUVEMENTS
 // =====================================================
 
-export const getStockMovements = (restaurantId, limit = 500) =>
+export const getStockMovements = (restaurantId, limit = 999999) =>
   client.get(`/stock/movements?limit=${limit}`).then((r) => r.data.data || r.data || []);
 
 // =====================================================
@@ -478,7 +478,7 @@ export const getStockForecast = (restaurantId, ingredientId) =>
 // ALERTES
 // =====================================================
 
-export const getAlerts = (restaurantId, limit = 100) => {
+export const getAlerts = (restaurantId, limit = 999999) => {
   const params = new URLSearchParams();
   if (restaurantId) params.append('restaurantId', restaurantId);
   params.append('limit', limit);

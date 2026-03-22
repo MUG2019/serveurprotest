@@ -281,9 +281,9 @@ const StockStatsScreen = ({ navigation }) => {
       setLoadingDetail(true);
       try {
         const [movementsRes, purchasesRes, outputsRes] = await Promise.all([
-          fetchFromServer(`/api/stock/ingredients/${item.id}/movements?limit=50`),
-          fetchFromServer(`/api/stock/ingredients/${item.id}/purchases?limit=20`),
-          fetchFromServer(`/api/stock/ingredients/${item.id}/outputs?limit=20`),
+          fetchFromServer(`/api/stock/ingredients/${item.id}/movements`),
+          fetchFromServer(`/api/stock/ingredients/${item.id}/purchases`),
+          fetchFromServer(`/api/stock/ingredients/${item.id}/outputs`),
         ]);
         const movData = await movementsRes.json();
         const purchData = await purchasesRes.json();

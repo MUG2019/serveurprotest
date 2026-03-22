@@ -34,7 +34,7 @@ const AlertsScreen = ({ navigation }) => {
   const loadAlerts = async () => {
     try {
       const [alertsRes, unreadRes] = await Promise.all([
-        fetchFromServer(`/api/alerts?limit=100`),
+        fetchFromServer(`/api/alerts`),
         fetchFromServer(`/api/alerts/unread`),
       ]);
 

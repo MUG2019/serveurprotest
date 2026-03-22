@@ -120,7 +120,7 @@ const ExpensesScreen = ({ navigation, currentUser }) => {
   const loadData = async () => {
     try {
       const [expensesRes, categoriesRes, statsRes] = await Promise.all([
-        fetchFromServer(`/api/expenses?limit=100`),
+        fetchFromServer(`/api/expenses`),
         fetchFromServer(`/api/expense-categories`),
         fetchFromServer(`/api/expenses/stats`),
       ]);

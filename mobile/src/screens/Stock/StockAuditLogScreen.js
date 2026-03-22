@@ -66,7 +66,7 @@ const StockAuditLogScreen = ({ navigation, currentUser }) => {
 
   const loadData = async () => {
     try {
-      const params = filter !== 'all' ? `?category=${filter}&limit=100` : '?limit=100';
+      const params = filter !== 'all' ? `?category=${filter}` : '';
       const [logsRes, statsRes, summaryRes] = await Promise.all([
         fetchFromServer(`/api/stock/audit${params}`),
         fetchFromServer('/api/stock/audit/stats'),

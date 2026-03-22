@@ -12,7 +12,7 @@ import { useState, useCallback, useMemo } from 'react';
  * @param {number} options.initialPage - Page initiale (defaut: 1)
  * @returns {Object} Etat et fonctions de pagination
  */
-export function usePagination({ initialLimit = 20, initialPage = 1 } = {}) {
+export function usePagination({ initialLimit = 999999, initialPage = 1 } = {}) {
   const [page, setPage] = useState(initialPage);
   const [limit, setLimit] = useState(initialLimit);
   const [total, setTotal] = useState(0);
@@ -124,7 +124,7 @@ export function usePagination({ initialLimit = 20, initialPage = 1 } = {}) {
  * @param {number} pageSize - Nombre d'elements par page
  * @returns {Object} Donnees paginées et controles
  */
-export function useLocalPagination(data = [], pageSize = 20) {
+export function useLocalPagination(data = [], pageSize = 999999) {
   const [displayCount, setDisplayCount] = useState(pageSize);
 
   // Donnees affichees (incrementales)
