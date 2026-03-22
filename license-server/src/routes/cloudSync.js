@@ -9022,14 +9022,30 @@ router.get('/stats/finance/report', (req, res) => {
       ORDER BY amount DESC
     `).all(req.restaurantId, startTs, endTs);
 
-    // Liste des commandes récentes
+    // Liste COMPLÈTE des commandes (sans limite)
     const ordersList = db.prepare(`
       SELECT
-        id, table_name, total_amount, status, server_name, order_type, created_at
+        id, table_name, total_amount, status, server_name, order_type, customer_name, created_at
       FROM restaurant_orders
       WHERE restaurant_id = ? AND created_at BETWEEN ? AND ?
       ORDER BY created_at DESC
-      LIMIT 50
+    `).all(req.restaurantId, startTs, endTs);
+
+    // Liste COMPLÈTE des produits vendus
+    const allProductsSold = db.prepare(`
+      SELECT
+        oi.name,
+        oi.category,
+        SUM(oi.quantity) as quantity,
+        oi.unit_price,
+        COALESCE(SUM(oi.quantity * oi.unit_price), 0) as total,
+        o.order_type,
+        DATE(datetime(o.created_at/1000, 'unixepoch', 'localtime')) as sale_date
+      FROM restaurant_order_items oi
+      JOIN restaurant_orders o ON oi.order_id = o.id AND o.restaurant_id = oi.restaurant_id
+      WHERE oi.restaurant_id = ? AND o.status = 'served' AND o.created_at BETWEEN ? AND ?
+      GROUP BY oi.name, DATE(datetime(o.created_at/1000, 'unixepoch', 'localtime'))
+      ORDER BY sale_date DESC, total DESC
     `).all(req.restaurantId, startTs, endTs);
 
     // ========== TOP PRODUCTS ==========
@@ -9096,16 +9112,16 @@ router.get('/stats/finance/report', (req, res) => {
       ORDER BY amount DESC
     `).all(req.restaurantId, startTs, endTs);
 
-    // Liste des paiements récents (exclure les commandes annulées)
+    // Liste COMPLÈTE des paiements (exclure les commandes annulées)
     const paymentsList = db.prepare(`
       SELECT
-        p.id, p.order_id, p.amount, p.payment_method_name as payment_method, p.tip_amount, p.created_at,
-        o.table_name, o.status
+        p.id, p.order_id, p.amount, p.payment_method_name as payment_method, p.tip_amount,
+        p.received_amount, p.change_amount, p.created_at,
+        o.table_name, o.status, o.server_name, o.total_amount as order_total
       FROM restaurant_order_payments p
       JOIN restaurant_orders o ON p.order_id = o.id AND o.restaurant_id = p.restaurant_id
       WHERE p.restaurant_id = ? AND o.status != 'cancelled' AND p.created_at BETWEEN ? AND ?
       ORDER BY p.created_at DESC
-      LIMIT 50
     `).all(req.restaurantId, startTs, endTs);
 
     // Pourboires par serveur (exclure les commandes annulées)
@@ -9135,16 +9151,15 @@ router.get('/stats/finance/report', (req, res) => {
       ORDER BY amount DESC
     `).all(req.restaurantId, startTs, endTs);
 
-    // Liste des dépenses récentes
+    // Liste COMPLÈTE des dépenses
     const expensesList = db.prepare(`
       SELECT
-        e.id, e.description, e.amount, e.created_at,
+        e.id, e.description, e.amount, e.receipt_url, e.created_at, e.created_by,
         COALESCE(ec.name, 'Sans catégorie') as category
       FROM restaurant_expenses e
       LEFT JOIN restaurant_expense_categories ec ON e.category_id = ec.id
       WHERE e.restaurant_id = ? AND e.created_at BETWEEN ? AND ?
       ORDER BY e.created_at DESC
-      LIMIT 50
     `).all(req.restaurantId, startTs, endTs);
 
     // ========== CASH FLOW ==========
@@ -9162,6 +9177,137 @@ router.get('/stats/finance/report', (req, res) => {
       withdrawals: cashMovements.find(m => m.type === 'withdrawal')?.total || 0,
       expenses: cashMovements.find(m => m.type === 'expense')?.total || 0,
       sales: cashMovements.find(m => m.type === 'sale')?.total || 0,
+    };
+
+    // Liste COMPLÈTE des mouvements de caisse
+    const cashMovementsList = db.prepare(`
+      SELECT
+        id, type, amount, balance, notes, created_at, created_by
+      FROM restaurant_cash_movements
+      WHERE restaurant_id = ? AND created_at BETWEEN ? AND ?
+      ORDER BY created_at DESC
+    `).all(req.restaurantId, startTs, endTs);
+
+    // ========== STOCK DATA ==========
+    // Inventaire actuel
+    const inventoryList = db.prepare(`
+      SELECT
+        id, name, current_stock, min_stock_level, unit, cost_per_unit, supplier,
+        (current_stock * cost_per_unit) as total_value
+      FROM restaurant_ingredients
+      WHERE restaurant_id = ? AND is_active = 1
+      ORDER BY name ASC
+    `).all(req.restaurantId);
+
+    // Achats stock
+    const stockPurchases = db.prepare(`
+      SELECT
+        p.id, p.reference, p.supplier, p.total_amount, p.status, p.paid_amount,
+        p.payment_method, p.notes, p.created_at, p.created_by
+      FROM restaurant_stock_purchases p
+      WHERE p.restaurant_id = ? AND p.created_at BETWEEN ? AND ?
+      ORDER BY p.created_at DESC
+    `).all(req.restaurantId, startTs, endTs);
+
+    // Détails des achats (items)
+    const stockPurchaseItems = db.prepare(`
+      SELECT
+        pi.id, pi.purchase_id, pi.ingredient_name, pi.quantity, pi.unit,
+        pi.unit_price, pi.total_price, p.supplier, p.created_at
+      FROM restaurant_stock_purchase_items pi
+      JOIN restaurant_stock_purchases p ON pi.purchase_id = p.id AND p.restaurant_id = pi.restaurant_id
+      WHERE pi.restaurant_id = ? AND p.created_at BETWEEN ? AND ?
+      ORDER BY p.created_at DESC
+    `).all(req.restaurantId, startTs, endTs);
+
+    // Sorties stock (vers cuisine)
+    const stockOutputs = db.prepare(`
+      SELECT
+        o.id, o.reference, o.destination, o.recipient_name, o.reason, o.status,
+        o.notes, o.created_at, o.created_by, o.validated_at, o.validated_by
+      FROM restaurant_stock_outputs o
+      WHERE o.restaurant_id = ? AND o.created_at BETWEEN ? AND ?
+      ORDER BY o.created_at DESC
+    `).all(req.restaurantId, startTs, endTs);
+
+    // Détails des sorties (items)
+    const stockOutputItems = db.prepare(`
+      SELECT
+        oi.id, oi.output_id, oi.ingredient_name, oi.quantity, oi.unit,
+        oi.unit_cost, oi.total_cost, o.destination, o.created_at
+      FROM restaurant_stock_output_items oi
+      JOIN restaurant_stock_outputs o ON oi.output_id = o.id AND o.restaurant_id = oi.restaurant_id
+      WHERE oi.restaurant_id = ? AND o.created_at BETWEEN ? AND ?
+      ORDER BY o.created_at DESC
+    `).all(req.restaurantId, startTs, endTs);
+
+    // Pertes et gaspillage
+    const stockWaste = db.prepare(`
+      SELECT
+        id, ingredient_name, quantity, unit, reason, notes,
+        cost_per_unit, total_cost, waste_date, created_at, created_by
+      FROM restaurant_stock_waste
+      WHERE restaurant_id = ? AND created_at BETWEEN ? AND ?
+      ORDER BY created_at DESC
+    `).all(req.restaurantId, startTs, endTs);
+
+    // Mouvements de stock complets
+    const stockMovements = db.prepare(`
+      SELECT
+        sm.id, sm.type, sm.quantity, sm.quantity_before, sm.quantity_after,
+        sm.unit, sm.reason, sm.notes, sm.reference, sm.cost_per_unit, sm.total_cost,
+        sm.created_at, sm.created_by,
+        i.name as ingredient_name
+      FROM restaurant_stock_movements sm
+      LEFT JOIN restaurant_ingredients i ON sm.ingredient_id = i.id AND i.restaurant_id = sm.restaurant_id
+      WHERE sm.restaurant_id = ? AND sm.created_at BETWEEN ? AND ?
+      ORDER BY sm.created_at DESC
+    `).all(req.restaurantId, startTs, endTs);
+
+    // Caisse stock
+    let stockCash = null;
+    try {
+      const stockCashBalance = db.prepare(`
+        SELECT balance_after as balance
+        FROM restaurant_stock_cash_movements
+        WHERE restaurant_id = ?
+        ORDER BY created_at DESC LIMIT 1
+      `).get(req.restaurantId);
+
+      const stockCashStats = db.prepare(`
+        SELECT
+          COALESCE(SUM(CASE WHEN type IN ('in', 'transfer_in') THEN amount ELSE 0 END), 0) as totalDeposits,
+          COALESCE(SUM(CASE WHEN type IN ('out', 'transfer_out') THEN amount ELSE 0 END), 0) as totalExpenses
+        FROM restaurant_stock_cash_movements
+        WHERE restaurant_id = ? AND created_at BETWEEN ? AND ?
+      `).get(req.restaurantId, startTs, endTs);
+
+      const stockCashMovements = db.prepare(`
+        SELECT id, type, amount, balance_before, balance_after, reason, notes, created_at, created_by
+        FROM restaurant_stock_cash_movements
+        WHERE restaurant_id = ? AND created_at BETWEEN ? AND ?
+        ORDER BY created_at DESC
+      `).all(req.restaurantId, startTs, endTs);
+
+      stockCash = {
+        balance: stockCashBalance?.balance || 0,
+        totalDeposits: stockCashStats?.totalDeposits || 0,
+        totalExpenses: stockCashStats?.totalExpenses || 0,
+        movements: stockCashMovements
+      };
+    } catch (e) {
+      stockCash = null;
+    }
+
+    // Résumé stock
+    const stockSummary = {
+      totalIngredients: inventoryList.length,
+      totalValue: inventoryList.reduce((sum, i) => sum + (i.total_value || 0), 0),
+      lowStockCount: inventoryList.filter(i => i.current_stock <= i.min_stock_level && i.current_stock > 0).length,
+      outOfStockCount: inventoryList.filter(i => i.current_stock <= 0).length,
+      totalPurchases: stockPurchases.reduce((sum, p) => sum + (p.total_amount || 0), 0),
+      totalOutputs: stockOutputItems.reduce((sum, o) => sum + (o.total_cost || 0), 0),
+      totalWaste: stockWaste.reduce((sum, w) => sum + (w.total_cost || 0), 0),
     };
 
     res.json({
@@ -9201,6 +9347,20 @@ router.get('/stats/finance/report', (req, res) => {
           list: expensesList,
         },
         cashFlow,
+        cashMovementsList,
+        allProductsSold,
+        // Stock complet
+        stock: {
+          summary: stockSummary,
+          inventory: inventoryList,
+          purchases: stockPurchases,
+          purchaseItems: stockPurchaseItems,
+          outputs: stockOutputs,
+          outputItems: stockOutputItems,
+          waste: stockWaste,
+          movements: stockMovements,
+          stockCash,
+        },
       }
     });
   } catch (error) {

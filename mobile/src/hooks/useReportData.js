@@ -201,6 +201,7 @@ const useReportData = (options = {}) => {
         salesByHour: reportData.analytics?.salesByHour || [],
         salesByDay: reportData.analytics?.salesByDayOfWeek || [],
         ordersList: reportData.revenue?.ordersList || [],
+        allProductsSold: reportData.allProductsSold || [],
         peakHour: reportData.analytics?.peakHour || null,
         bestDay: reportData.analytics?.bestDay || null,
       }
@@ -222,6 +223,7 @@ const useReportData = (options = {}) => {
         expensesByCategory: reportData.expenses?.byCategory || [],
         expensesList: reportData.expenses?.list || [],
         cashFlow: reportData.cashFlow || null,
+        cashMovementsList: reportData.cashMovementsList || [],
         comparison: reportData.analytics?.comparison || null,
       }
     : null;
@@ -236,15 +238,49 @@ const useReportData = (options = {}) => {
     },
   };
 
-  const stockDataFormatted = stockData
+  // Utiliser les données stock du rapport principal si disponibles
+  const stockFromReport = reportData?.stock;
+  const stockDataFormatted = stockFromReport
+    ? {
+        summary: stockFromReport.summary || {
+          totalIngredients: 0,
+          lowStockCount: 0,
+          outOfStockCount: 0,
+          totalValue: 0,
+          totalPurchases: 0,
+          totalOutputs: 0,
+          totalWaste: 0,
+        },
+        stockCash: stockFromReport.stockCash || null,
+        inventory: stockFromReport.inventory || [],
+        purchases: stockFromReport.purchases || [],
+        purchaseItems: stockFromReport.purchaseItems || [],
+        outputs: stockFromReport.outputs || [],
+        outputItems: stockFromReport.outputItems || [],
+        waste: stockFromReport.waste || [],
+        movements: stockFromReport.movements || [],
+        lowStockItems: (stockFromReport.inventory || []).filter(
+          (i) => i.current_stock <= i.min_stock_level
+        ),
+      }
+    : stockData
     ? {
         summary: {
           totalIngredients: stockData.totalIngredients || 0,
           lowStockCount: stockData.lowStockCount || 0,
           outOfStockCount: stockData.outOfStockCount || 0,
           totalValue: stockData.totalValue || 0,
+          totalPurchases: 0,
+          totalOutputs: 0,
+          totalWaste: 0,
         },
-        stockCash: reportData?.stockCash || null,
+        stockCash: null,
+        inventory: [],
+        purchases: [],
+        purchaseItems: [],
+        outputs: [],
+        outputItems: [],
+        waste: [],
         movements: stockData.recentMovements || [],
         lowStockItems: stockData.lowStockItems || [],
       }
