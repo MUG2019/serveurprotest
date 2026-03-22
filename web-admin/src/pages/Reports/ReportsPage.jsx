@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { RefreshCw, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import PageHeader from '../../components/PageHeader';
-import { ReportFilters, ReportTabNavigation } from '../../components/reports';
+import { ReportFilters, ReportTabNavigation, ReportExportButtons } from '../../components/reports';
 import { getFinanceReport, getStaffPerformance, getStockStats } from '../../api/restaurant';
 import {
   SalesReportTab,
@@ -228,7 +228,15 @@ const ReportsPage = () => {
               onCustomDateChange={handleCustomDateChange}
             />
           </div>
-          <div className="flex items-start">
+          <div className="flex items-start gap-2">
+            <ReportExportButtons
+              selectedTab={selectedTab}
+              salesData={salesData}
+              financeData={financeData}
+              staffData={staffPerformanceData}
+              stockData={stockDataFormatted}
+              period={period}
+            />
             <button
               onClick={handleRefresh}
               disabled={isFetching}
