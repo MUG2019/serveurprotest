@@ -8784,22 +8784,26 @@ router.get('/stats/staff-performance', (req, res) => {
 
     // Calculer les performances pour chaque utilisateur
     const staffPerformance = users.map(user => {
-      // Chercher les commandes par username OU full_name (le serveur peut avoir été enregistré avec l'un ou l'autre)
+      // Chercher les commandes par username OU full_name (exclure les annulées)
       const stats = db.prepare(`
         SELECT
-          COUNT(*) as total_orders,
+          COUNT(*) as orders_count,
           COALESCE(SUM(total_amount), 0) as total_revenue,
           COALESCE(AVG(total_amount), 0) as average_order
         FROM restaurant_orders
         WHERE restaurant_id = ?
           AND (server_name = ? OR server_name = ?)
+          AND status = 'served'
           AND created_at BETWEEN ? AND ?
       `).get(req.restaurantId, user.username, user.full_name, startTs, endTs);
 
       return {
         user_id: user.id,
+        username: user.username,
+        full_name: user.full_name,
         name: user.full_name || user.username,
-        total_orders: stats?.total_orders || 0,
+        role: user.role,
+        orders_count: stats?.orders_count || 0,
         total_revenue: stats?.total_revenue || 0,
         average_order: stats?.average_order || 0
       };
