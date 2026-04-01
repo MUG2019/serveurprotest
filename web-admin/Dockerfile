@@ -14,6 +14,9 @@ RUN npm ci
 # Copier le code source
 COPY . .
 
+# Debug: List copied files
+RUN echo "=== Listing src directory ===" && ls -la src/ && echo "=== Listing src/lib ===" && ls -la src/lib/ || echo "lib not found"
+
 # Variables d'environnement pour le build
 ARG VITE_API_URL
 ARG VITE_SOCKET_URL
