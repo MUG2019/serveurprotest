@@ -1,0 +1,104 @@
+version: '3.8'
+
+# ============================================
+# Docker Compose Full - All Services
+# ============================================
+
+services:
+  # ============================================
+  # License Server (API Backend)
+  # ============================================
+  api:
+    build:
+      context: ./license-server
+      dockerfile: Dockerfile
+    container_name: serveurpro-api
+    restart: unless-stopped
+    expose:
+      - "4000"
+    environment:
+      - NODE_ENV=production
+      - PORT=4000
+      - JWT_SECRET=${JWT_SECRET}
+      - PORTAL_JWT_SECRET=${PORTAL_JWT_SECRET}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+      - GITHUB_WEBHOOK_SECRET=${GITHUB_WEBHOOK_SECRET:-}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-*}
+    volumes:
+      - api_data:/app/data
+    networks:
+      - serveurpro-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:4000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  # ============================================
+  # Web Admin Portal
+  # ============================================
+  web-admin:
+    build:
+      context: ./web-admin
+      dockerfile: Dockerfile
+      args:
+        - VITE_API_URL=${VITE_API_URL:-/api}
+        - VITE_SOCKET_URL=${VITE_SOCKET_URL:-}
+    container_name: serveurpro-web-admin
+    restart: unless-stopped
+    expose:
+      - "80"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - serveurpro-network
+
+  # ============================================
+  # Restaurant Server
+  # ============================================
+  restaurant-server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: serveurpro-restaurant
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - HOST=0.0.0.0
+      - JWT_SECRET=${RESTAURANT_JWT_SECRET}
+      - JWT_EXPIRES_IN=24h
+      - LICENSE_SERVER_URL=http://api:4000
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-*}
+    volumes:
+      - restaurant_data:/app/data
+    networks:
+      - serveurpro-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+# ============================================
+# Volumes
+# ============================================
+volumes:
+  api_data:
+    name: serveurpro-api-data
+  restaurant_data:
+    name: serveurpro-restaurant-data
+
+# ============================================
+# Networks
+# ============================================
+networks:
+  serveurpro-network:
+    name: serveurpro-network
+    driver: bridge
