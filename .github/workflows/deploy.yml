@@ -108,32 +108,27 @@ jobs:
                 chown -R serveurpro:serveurpro /home/serveurpro/serveurPro/web-admin/dist
             fi
 
-            # Restart license-server to pick up new portal files
-            echo "=== Restarting license-server ==="
-            cd /home/serveurpro/serveurPro/license-server
-
-            # Install dependencies if needed
-            if [ -f "package.json" ]; then
-                echo "Installing license-server dependencies..."
-                npm ci --production 2>/dev/null || npm install --production 2>/dev/null || true
-            fi
-
-            # Try PM2 first, then systemctl
-            if command -v pm2 &> /dev/null; then
-                echo "Restarting via PM2..."
-                pm2 restart license-server 2>/dev/null || pm2 start src/server.js --name license-server 2>/dev/null || true
-                sleep 5
-                pm2 status
-            else
-                echo "Restarting via systemctl..."
-                systemctl restart license-server 2>/dev/null || true
-            fi
-
-            # Verify license-server is running
-            echo "=== Checking license-server status ==="
-            curl -s http://localhost:3001/health || echo "Warning: license-server health check failed"
-
+            # Rebuild and restart api (license-server) container to pick up new portal files
+            echo "=== Rebuilding api (license-server) container ==="
             cd /home/serveurpro/serveurPro
+
+            # The api container serves /portal from web-admin/dist
+            # We need to rebuild it to include the new portal files
+            docker compose -f docker-compose.full.yml stop api || true
+            docker compose -f docker-compose.full.yml rm -f api || true
+            docker compose -f docker-compose.full.yml build --no-cache api
+            docker compose -f docker-compose.full.yml up -d api
+
+            # Wait for api to be healthy
+            echo "=== Waiting for api container ==="
+            sleep 15
+
+            # Check container status
+            echo "=== Container status ==="
+            docker compose -f docker-compose.full.yml ps
+
+            # Verify api is running (port 4000 inside container)
+            docker exec serveurpro-api wget -q -O- http://localhost:4000/health 2>/dev/null || echo "Warning: api health check failed"
 
             # Update landing page
             echo "=== Updating landing page ==="

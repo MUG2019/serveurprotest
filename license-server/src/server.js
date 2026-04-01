@@ -11,6 +11,7 @@ const http = require('http');
 const cors = require('cors');
 const compression = require('compression');
 const path = require('path');
+const fs = require('fs');
 const os = require('os');
 const { Server } = require('socket.io');
 
@@ -221,9 +222,21 @@ app.use('/api/cloud', cloudCashRoutes);
 app.use('/api/deploy', webhookLimiter, deployRoutes);
 
 // Servir le portail web admin (SPA React)
-app.use('/portal', express.static(path.join(__dirname, '../../web-admin/dist')));
+// Support both Docker (/app/web-admin/dist) and local dev (../../web-admin/dist)
+let portalDistPath = path.join(__dirname, '../web-admin/dist'); // Docker path
+if (!fs.existsSync(portalDistPath)) {
+  portalDistPath = path.join(__dirname, '../../web-admin/dist'); // Local dev path
+}
+console.log('Portal dist path:', portalDistPath, '- exists:', fs.existsSync(portalDistPath));
+
+app.use('/portal', express.static(portalDistPath));
 app.get('/portal/*', (req, res) => {
-  res.sendFile(path.join(__dirname, '../../web-admin/dist/index.html'));
+  const indexPath = path.join(portalDistPath, 'index.html');
+  if (fs.existsSync(indexPath)) {
+    res.sendFile(indexPath);
+  } else {
+    res.status(404).send('Portal not found. Please build web-admin first.');
+  }
 });
 
 // Health check

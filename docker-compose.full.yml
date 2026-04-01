@@ -27,6 +27,7 @@ services:
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-*}
     volumes:
       - api_data:/app/data
+      - ./web-admin/dist:/app/web-admin/dist:ro
     networks:
       - serveurpro-network
     healthcheck:
