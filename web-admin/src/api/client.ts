@@ -1,0 +1,56 @@
+/**
+ * API Client
+ * Axios instance with interceptors for authentication
+ */
+
+import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
+
+// Create axios instance
+const apiClient = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || '/api',
+  timeout: 30000,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+})
+
+// Request interceptor - Add auth token
+apiClient.interceptors.request.use(
+  (config: InternalAxiosRequestConfig) => {
+    const token = localStorage.getItem('auth_token')
+    const licenseKey = localStorage.getItem('license_key')
+    const restaurantId = localStorage.getItem('restaurant_id')
+
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
+
+    if (licenseKey) {
+      config.headers['X-License-Key'] = licenseKey
+    }
+
+    if (restaurantId) {
+      config.headers['X-Restaurant-Id'] = restaurantId
+    }
+
+    return config
+  },
+  (error) => Promise.reject(error)
+)
+
+// Response interceptor - Handle errors
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error: AxiosError) => {
+    if (error.response?.status === 401) {
+      // Clear auth data and redirect to login
+      localStorage.removeItem('auth_token')
+      localStorage.removeItem('user')
+      window.location.href = '/login'
+    }
+
+    return Promise.reject(error)
+  }
+)
+
+export default apiClient
