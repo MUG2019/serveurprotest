@@ -56,6 +56,10 @@ jobs:
             # Backup .env
             cp .env /tmp/.env.backup 2>/dev/null || true
 
+            # Clean web-admin src to remove old JSX files before extracting new TSX files
+            echo "=== Cleaning web-admin src directory ==="
+            rm -rf /home/serveurpro/serveurPro/web-admin/src 2>/dev/null || true
+
             # Extract new files
             tar -xzf /home/serveurpro/deploy.tar.gz -C /home/serveurpro/serveurPro --overwrite
             rm /home/serveurpro/deploy.tar.gz
