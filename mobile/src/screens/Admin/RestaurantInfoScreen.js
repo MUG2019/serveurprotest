@@ -3,7 +3,16 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  StatusBar,
+  TouchableOpacity,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
@@ -135,97 +144,107 @@ const RestaurantInfoScreen = ({ navigation }) => {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <Card style={styles.section}>
-          <Text style={styles.sectionTitle}>Informations générales</Text>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.keyboardAvoidingView}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+      >
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <Card style={styles.section}>
+            <Text style={styles.sectionTitle}>Informations générales</Text>
 
-          <Text style={styles.label}>Nom du restaurant *</Text>
-          <Input
-            value={info.name}
-            onChangeText={(text) => setInfo({ ...info, name: text })}
-            placeholder="Ex: Le Gourmet"
-            placeholderTextColor={colors.textLight}
+            <Text style={styles.label}>Nom du restaurant *</Text>
+            <Input
+              value={info.name}
+              onChangeText={(text) => setInfo({ ...info, name: text })}
+              placeholder="Ex: Le Gourmet"
+              placeholderTextColor={colors.textLight}
+            />
+
+            <Text style={styles.label}>Adresse</Text>
+            <Input
+              value={info.address}
+              onChangeText={(text) => setInfo({ ...info, address: text })}
+              placeholder="Ex: 123 Avenue de la République"
+              placeholderTextColor={colors.textLight}
+              multiline
+              numberOfLines={2}
+            />
+
+            <Text style={styles.label}>Téléphone</Text>
+            <Input
+              value={info.phone}
+              onChangeText={(text) => setInfo({ ...info, phone: text })}
+              placeholder="Ex: +224 620 00 00 00"
+              placeholderTextColor={colors.textLight}
+              keyboardType="phone-pad"
+            />
+
+            <Text style={styles.label}>Email</Text>
+            <Input
+              value={info.email}
+              onChangeText={(text) => setInfo({ ...info, email: text })}
+              placeholder="Ex: contact@restaurant.com"
+              placeholderTextColor={colors.textLight}
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+
+            <Text style={styles.label}>Site web</Text>
+            <Input
+              value={info.website}
+              onChangeText={(text) => setInfo({ ...info, website: text })}
+              placeholder="Ex: www.restaurant.com"
+              placeholderTextColor={colors.textLight}
+              keyboardType="url"
+              autoCapitalize="none"
+            />
+
+            <Text style={styles.label}>Horaires d'ouverture</Text>
+            <Input
+              value={info.opening_hours}
+              onChangeText={(text) => setInfo({ ...info, opening_hours: text })}
+              placeholder="Ex: Lun-Ven: 11h-22h, Sam-Dim: 10h-23h"
+              placeholderTextColor={colors.textLight}
+              multiline
+              numberOfLines={3}
+            />
+          </Card>
+
+          <Card style={styles.section}>
+            <Text style={styles.sectionTitle}>Paramètres financiers</Text>
+
+            <Text style={styles.label}>Taux de TVA (%)</Text>
+            <Input
+              value={info.tax_rate}
+              onChangeText={(text) => setInfo({ ...info, tax_rate: text })}
+              placeholder="Ex: 18"
+              placeholderTextColor={colors.textLight}
+              keyboardType="decimal-pad"
+            />
+
+            <Text style={styles.label}>Devise</Text>
+            <Input
+              value={info.currency}
+              onChangeText={(text) => setInfo({ ...info, currency: text })}
+              placeholder="Ex: GNF"
+              placeholderTextColor={colors.textLight}
+            />
+          </Card>
+
+          <Button
+            title={saving ? 'Enregistrement...' : 'Enregistrer'}
+            icon="save"
+            onPress={handleSave}
+            disabled={saving}
+            style={styles.saveButton}
           />
-
-          <Text style={styles.label}>Adresse</Text>
-          <Input
-            value={info.address}
-            onChangeText={(text) => setInfo({ ...info, address: text })}
-            placeholder="Ex: 123 Avenue de la République"
-            placeholderTextColor={colors.textLight}
-            multiline
-            numberOfLines={2}
-          />
-
-          <Text style={styles.label}>Téléphone</Text>
-          <Input
-            value={info.phone}
-            onChangeText={(text) => setInfo({ ...info, phone: text })}
-            placeholder="Ex: +224 620 00 00 00"
-            placeholderTextColor={colors.textLight}
-            keyboardType="phone-pad"
-          />
-
-          <Text style={styles.label}>Email</Text>
-          <Input
-            value={info.email}
-            onChangeText={(text) => setInfo({ ...info, email: text })}
-            placeholder="Ex: contact@restaurant.com"
-            placeholderTextColor={colors.textLight}
-            keyboardType="email-address"
-            autoCapitalize="none"
-          />
-
-          <Text style={styles.label}>Site web</Text>
-          <Input
-            value={info.website}
-            onChangeText={(text) => setInfo({ ...info, website: text })}
-            placeholder="Ex: www.restaurant.com"
-            placeholderTextColor={colors.textLight}
-            keyboardType="url"
-            autoCapitalize="none"
-          />
-
-          <Text style={styles.label}>Horaires d'ouverture</Text>
-          <Input
-            value={info.opening_hours}
-            onChangeText={(text) => setInfo({ ...info, opening_hours: text })}
-            placeholder="Ex: Lun-Ven: 11h-22h, Sam-Dim: 10h-23h"
-            placeholderTextColor={colors.textLight}
-            multiline
-            numberOfLines={3}
-          />
-        </Card>
-
-        <Card style={styles.section}>
-          <Text style={styles.sectionTitle}>Paramètres financiers</Text>
-
-          <Text style={styles.label}>Taux de TVA (%)</Text>
-          <Input
-            value={info.tax_rate}
-            onChangeText={(text) => setInfo({ ...info, tax_rate: text })}
-            placeholder="Ex: 18"
-            placeholderTextColor={colors.textLight}
-            keyboardType="decimal-pad"
-          />
-
-          <Text style={styles.label}>Devise</Text>
-          <Input
-            value={info.currency}
-            onChangeText={(text) => setInfo({ ...info, currency: text })}
-            placeholder="Ex: GNF"
-            placeholderTextColor={colors.textLight}
-          />
-        </Card>
-
-        <Button
-          title={saving ? 'Enregistrement...' : 'Enregistrer'}
-          icon="save"
-          onPress={handleSave}
-          disabled={saving}
-          style={styles.saveButton}
-        />
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
@@ -234,6 +253,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  keyboardAvoidingView: {
+    flex: 1,
   },
   loadingContainer: {
     flex: 1,

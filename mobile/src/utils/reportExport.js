@@ -4,7 +4,7 @@
  */
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import XLSX from 'xlsx';
 
 // Couleurs du thème
@@ -263,7 +263,7 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
       <!-- KPIs -->
       <div class="kpi-grid">
         <div class="kpi-card">
-          <div class="kpi-value">${formatCurrency(summary.totalRevenue)}</div>
+          <div class="kpi-value">${fmt(summary.totalRevenue)}</div>
           <div class="kpi-label">Chiffre d'Affaires</div>
         </div>
         <div class="kpi-card">
@@ -271,7 +271,7 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
           <div class="kpi-label">Commandes</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-value">${formatCurrency(summary.averageOrder)}</div>
+          <div class="kpi-value">${fmt(summary.averageOrder)}</div>
           <div class="kpi-label">Panier Moyen</div>
         </div>
         <div class="kpi-card">
@@ -283,7 +283,7 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
       <!-- Alerte Commandes Annulées -->
       ${cancelledOrders.length > 0 ? `
       <div class="cancelled-alert">
-        ⚠️ ${cancelledOrders.length} commande(s) annulée(s) - Non comptabilisé: ${formatCurrency(totalCancelled)}
+        ⚠️ ${cancelledOrders.length} commande(s) annulée(s) - Non comptabilisé: ${fmt(totalCancelled)}
       </div>
       ` : ''}
 
@@ -312,13 +312,13 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
               <tr>
                 <td>${item.type === 'dine_in' ? 'Sur place' : item.type === 'takeaway' ? 'À emporter' : item.type === 'delivery' ? 'Livraison' : item.type || 'Sur place'}</td>
                 <td>${item.count || 0}</td>
-                <td class="amount">${formatCurrency(item.amount || item.total)}</td>
+                <td class="amount">${fmt(item.amount || item.total)}</td>
               </tr>
             `).join('')}
             <tr class="total-row">
               <td>TOTAL</td>
               <td>${salesByType.reduce((sum, i) => sum + (i.count || 0), 0)}</td>
-              <td class="amount">${formatCurrency(salesByType.reduce((sum, i) => sum + (i.amount || i.total || 0), 0))}</td>
+              <td class="amount">${fmt(salesByType.reduce((sum, i) => sum + (i.amount || i.total || 0), 0))}</td>
             </tr>
           </tbody>
         </table>
@@ -342,13 +342,13 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
               <tr>
                 <td>${item.category || 'Sans catégorie'}</td>
                 <td>${item.count || 0}</td>
-                <td class="amount">${formatCurrency(item.amount || item.total)}</td>
+                <td class="amount">${fmt(item.amount || item.total)}</td>
               </tr>
             `).join('')}
             <tr class="total-row">
               <td>TOTAL</td>
               <td>${salesByCategory.reduce((sum, i) => sum + (i.count || 0), 0)}</td>
-              <td class="amount">${formatCurrency(salesByCategory.reduce((sum, i) => sum + (i.amount || i.total || 0), 0))}</td>
+              <td class="amount">${fmt(salesByCategory.reduce((sum, i) => sum + (i.amount || i.total || 0), 0))}</td>
             </tr>
           </tbody>
         </table>
@@ -374,7 +374,7 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
                 <td>${index < 3 ? ['🥇', '🥈', '🥉'][index] : index + 1}</td>
                 <td>${item.name || 'Produit'}</td>
                 <td>${item.quantity || item.quantity_sold || 0}</td>
-                <td class="amount">${formatCurrency(item.revenue || item.total_revenue)}</td>
+                <td class="amount">${fmt(item.revenue || item.total_revenue)}</td>
               </tr>
             `).join('')}
           </tbody>
@@ -403,13 +403,13 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
                 <td>${item.name || 'Produit'}</td>
                 <td>${item.category || '-'}</td>
                 <td>${item.quantity || 0}</td>
-                <td class="amount">${formatCurrency(item.total)}</td>
+                <td class="amount">${fmt(item.total)}</td>
               </tr>
             `).join('')}
             <tr class="total-row">
               <td colspan="3">TOTAL (tous les ${allProductsSold.length})</td>
               <td>${allProductsSold.reduce((sum, p) => sum + (p.quantity || 0), 0)}</td>
-              <td class="amount">${formatCurrency(allProductsSold.reduce((sum, p) => sum + (p.total || 0), 0))}</td>
+              <td class="amount">${fmt(allProductsSold.reduce((sum, p) => sum + (p.total || 0), 0))}</td>
             </tr>
           </tbody>
         </table>
@@ -433,7 +433,7 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
               <tr>
                 <td>${String(item.hour).padStart(2, '0')}h</td>
                 <td>${item.orders || item.orders_count || 0}</td>
-                <td class="amount">${formatCurrency(item.revenue || item.total)}</td>
+                <td class="amount">${fmt(item.revenue || item.total)}</td>
               </tr>
             `).join('')}
           </tbody>
@@ -458,7 +458,7 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
               <tr>
                 <td>${item.day_name || dayNames[item.dayOfWeek] || '-'}</td>
                 <td>${item.orders || item.orders_count || 0}</td>
-                <td class="amount">${formatCurrency(item.revenue || item.total)}</td>
+                <td class="amount">${fmt(item.revenue || item.total)}</td>
               </tr>
             `).join('')}
           </tbody>
@@ -487,12 +487,12 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
                 <td>${order.table_name || '-'}</td>
                 <td>${order.server_name || '-'}</td>
                 <td>${order.order_type === 'dine_in' ? 'Sur place' : order.order_type === 'takeaway' ? 'À emporter' : order.order_type === 'delivery' ? 'Livraison' : 'Sur place'}</td>
-                <td class="amount">${formatCurrency(order.total_amount)}</td>
+                <td class="amount">${fmt(order.total_amount)}</td>
               </tr>
             `).join('')}
             <tr class="total-row">
               <td colspan="4">TOTAL (${servedOrders.length} commandes)</td>
-              <td class="amount">${formatCurrency(servedOrders.reduce((sum, o) => sum + (o.total_amount || 0), 0))}</td>
+              <td class="amount">${fmt(servedOrders.reduce((sum, o) => sum + (o.total_amount || 0), 0))}</td>
             </tr>
           </tbody>
         </table>
@@ -520,12 +520,12 @@ const generateSalesPDFHtml = (data, periodLabel, currency = 'GNF') => {
                 <td>${order.table_name || '-'}</td>
                 <td>${order.server_name || '-'}</td>
                 <td>${order.order_type === 'dine_in' ? 'Sur place' : order.order_type === 'takeaway' ? 'À emporter' : order.order_type === 'delivery' ? 'Livraison' : 'Sur place'}</td>
-                <td class="amount">${formatCurrency(order.total_amount)}</td>
+                <td class="amount">${fmt(order.total_amount)}</td>
               </tr>
             `).join('')}
             <tr class="total-row" style="background: ${COLORS.danger} !important;">
               <td colspan="4">TOTAL NON COMPTABILISÉ (${cancelledOrders.length})</td>
-              <td class="amount">${formatCurrency(totalCancelled)}</td>
+              <td class="amount">${fmt(totalCancelled)}</td>
             </tr>
           </tbody>
         </table>
@@ -694,23 +694,23 @@ const generateFinancePDFHtml = (data, periodLabel, currency = 'GNF') => {
       <!-- KPIs -->
       <div class="kpi-grid">
         <div class="kpi-card">
-          <div class="kpi-value amount-positive">${formatCurrency(summary.totalRevenue)}</div>
+          <div class="kpi-value amount-positive">${fmt(summary.totalRevenue)}</div>
           <div class="kpi-label">Revenus</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-value amount-negative">${formatCurrency(summary.totalExpenses)}</div>
+          <div class="kpi-value amount-negative">${fmt(summary.totalExpenses)}</div>
           <div class="kpi-label">Dépenses</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-value" style="color: ${(summary.netProfit || 0) >= 0 ? COLORS.success : COLORS.danger}">${formatCurrency(summary.netProfit)}</div>
+          <div class="kpi-value" style="color: ${(summary.netProfit || 0) >= 0 ? COLORS.success : COLORS.danger}">${fmt(summary.netProfit)}</div>
           <div class="kpi-label">Bénéfice Net</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-value">${formatCurrency(summary.cashBalance)}</div>
+          <div class="kpi-value">${fmt(summary.cashBalance)}</div>
           <div class="kpi-label">Solde Caisse</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-value">${formatCurrency(summary.totalTips)}</div>
+          <div class="kpi-value">${fmt(summary.totalTips)}</div>
           <div class="kpi-label">Pourboires</div>
         </div>
       </div>
@@ -720,10 +720,10 @@ const generateFinancePDFHtml = (data, periodLabel, currency = 'GNF') => {
       <div class="section">
         <div class="section-title">FLUX DE TRÉSORERIE</div>
         <table>
-          <tr><td>Solde Initial</td><td class="amount">${formatCurrency(cashFlow.openingBalance)}</td></tr>
-          <tr><td>Encaissements</td><td class="amount amount-positive">+${formatCurrency(cashFlow.totalIn)}</td></tr>
-          <tr><td>Décaissements</td><td class="amount amount-negative">-${formatCurrency(cashFlow.totalOut)}</td></tr>
-          <tr class="total-row"><td>Solde Final</td><td class="amount">${formatCurrency(cashFlow.closingBalance)}</td></tr>
+          <tr><td>Solde Initial</td><td class="amount">${fmt(cashFlow.openingBalance)}</td></tr>
+          <tr><td>Encaissements</td><td class="amount amount-positive">+${fmt(cashFlow.totalIn)}</td></tr>
+          <tr><td>Décaissements</td><td class="amount amount-negative">-${fmt(cashFlow.totalOut)}</td></tr>
+          <tr class="total-row"><td>Solde Final</td><td class="amount">${fmt(cashFlow.closingBalance)}</td></tr>
         </table>
       </div>
       ` : ''}
@@ -745,13 +745,13 @@ const generateFinancePDFHtml = (data, periodLabel, currency = 'GNF') => {
               <tr>
                 <td>${item.method || 'Espèces'}</td>
                 <td>${item.count || 0}</td>
-                <td class="amount">${formatCurrency(item.amount)}</td>
+                <td class="amount">${fmt(item.amount)}</td>
               </tr>
             `).join('')}
             <tr class="total-row">
               <td>TOTAL</td>
               <td>${paymentsByMethod.reduce((sum, i) => sum + (i.count || 0), 0)}</td>
-              <td class="amount">${formatCurrency(paymentsByMethod.reduce((sum, i) => sum + (i.amount || 0), 0))}</td>
+              <td class="amount">${fmt(paymentsByMethod.reduce((sum, i) => sum + (i.amount || 0), 0))}</td>
             </tr>
           </tbody>
         </table>
@@ -777,12 +777,12 @@ const generateFinancePDFHtml = (data, periodLabel, currency = 'GNF') => {
                 <td>${formatDateTime(p.created_at)}</td>
                 <td>${p.payment_method || 'Espèces'}</td>
                 <td>${p.order_id ? '#' + p.order_id.slice(-6) : '-'}</td>
-                <td class="amount">${formatCurrency(p.amount)}</td>
+                <td class="amount">${fmt(p.amount)}</td>
               </tr>
             `).join('')}
             <tr class="total-row">
               <td colspan="3">TOTAL (${paymentsList.length} paiements)</td>
-              <td class="amount">${formatCurrency(paymentsList.reduce((sum, p) => sum + (p.amount || 0), 0))}</td>
+              <td class="amount">${fmt(paymentsList.reduce((sum, p) => sum + (p.amount || 0), 0))}</td>
             </tr>
           </tbody>
         </table>
@@ -806,13 +806,13 @@ const generateFinancePDFHtml = (data, periodLabel, currency = 'GNF') => {
               <tr>
                 <td>${t.server_name || 'Serveur'}</td>
                 <td>${t.count || 0}</td>
-                <td class="amount">${formatCurrency(t.total_tips)}</td>
+                <td class="amount">${fmt(t.total_tips)}</td>
               </tr>
             `).join('')}
             <tr class="total-row">
               <td>TOTAL</td>
               <td>${tips.reduce((sum, t) => sum + (t.count || 0), 0)}</td>
-              <td class="amount">${formatCurrency(tips.reduce((sum, t) => sum + (t.total_tips || 0), 0))}</td>
+              <td class="amount">${fmt(tips.reduce((sum, t) => sum + (t.total_tips || 0), 0))}</td>
             </tr>
           </tbody>
         </table>
@@ -836,13 +836,13 @@ const generateFinancePDFHtml = (data, periodLabel, currency = 'GNF') => {
               <tr>
                 <td>${item.category || 'Sans catégorie'}</td>
                 <td>${item.count || 0}</td>
-                <td class="amount">${formatCurrency(item.amount)}</td>
+                <td class="amount">${fmt(item.amount)}</td>
               </tr>
             `).join('')}
             <tr class="total-row">
               <td>TOTAL</td>
               <td>${expensesByCategory.reduce((sum, i) => sum + (i.count || 0), 0)}</td>
-              <td class="amount">${formatCurrency(expensesByCategory.reduce((sum, i) => sum + (i.amount || 0), 0))}</td>
+              <td class="amount">${fmt(expensesByCategory.reduce((sum, i) => sum + (i.amount || 0), 0))}</td>
             </tr>
           </tbody>
         </table>
@@ -868,12 +868,12 @@ const generateFinancePDFHtml = (data, periodLabel, currency = 'GNF') => {
                 <td>${formatDateTime(e.created_at)}</td>
                 <td>${e.category || '-'}</td>
                 <td>${e.description || '-'}</td>
-                <td class="amount amount-negative">${formatCurrency(e.amount)}</td>
+                <td class="amount amount-negative">${fmt(e.amount)}</td>
               </tr>
             `).join('')}
             <tr class="total-row">
               <td colspan="3">TOTAL (${expensesList.length} dépenses)</td>
-              <td class="amount">${formatCurrency(expensesList.reduce((sum, e) => sum + (e.amount || 0), 0))}</td>
+              <td class="amount">${fmt(expensesList.reduce((sum, e) => sum + (e.amount || 0), 0))}</td>
             </tr>
           </tbody>
         </table>
@@ -900,8 +900,8 @@ const generateFinancePDFHtml = (data, periodLabel, currency = 'GNF') => {
                 <td>${formatDateTime(m.created_at)}</td>
                 <td><span class="badge ${m.type === 'deposit' ? 'badge-success' : 'badge-danger'}">${m.type === 'deposit' ? 'Dépôt' : 'Retrait'}</span></td>
                 <td>${m.description || '-'}</td>
-                <td class="amount ${m.type === 'deposit' ? 'amount-positive' : 'amount-negative'}">${m.type === 'deposit' ? '+' : '-'}${formatCurrency(Math.abs(m.amount))}</td>
-                <td class="amount">${formatCurrency(m.balance)}</td>
+                <td class="amount ${m.type === 'deposit' ? 'amount-positive' : 'amount-negative'}">${m.type === 'deposit' ? '+' : '-'}${fmt(Math.abs(m.amount))}</td>
+                <td class="amount">${fmt(m.balance)}</td>
               </tr>
             `).join('')}
           </tbody>
@@ -1063,7 +1063,7 @@ const generateStaffPDFHtml = (data, periodLabel, currency = 'GNF') => {
           <div class="kpi-label">Commandes</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-value">${formatCurrency(summary.totalRevenue)}</div>
+          <div class="kpi-value">${fmt(summary.totalRevenue)}</div>
           <div class="kpi-label">CA Généré</div>
         </div>
       </div>
@@ -1090,14 +1090,14 @@ const generateStaffPDFHtml = (data, periodLabel, currency = 'GNF') => {
                 <td><strong>${member.full_name || member.username || 'Employé'}</strong></td>
                 <td><span class="badge badge-success">${member.role || 'Staff'}</span></td>
                 <td>${member.orders_count || 0}</td>
-                <td class="amount">${formatCurrency(member.total_revenue)}</td>
-                <td class="amount">${formatCurrency((member.total_revenue || 0) / Math.max(member.orders_count || 1, 1))}</td>
+                <td class="amount">${fmt(member.total_revenue)}</td>
+                <td class="amount">${fmt((member.total_revenue || 0) / Math.max(member.orders_count || 1, 1))}</td>
               </tr>
             `).join('')}
             <tr class="total-row">
               <td colspan="3">TOTAL ÉQUIPE</td>
               <td>${staff.reduce((sum, m) => sum + (m.orders_count || 0), 0)}</td>
-              <td class="amount">${formatCurrency(staff.reduce((sum, m) => sum + (m.total_revenue || 0), 0))}</td>
+              <td class="amount">${fmt(staff.reduce((sum, m) => sum + (m.total_revenue || 0), 0))}</td>
               <td></td>
             </tr>
           </tbody>
@@ -1215,15 +1215,15 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
           <div class="kpi-label">Ruptures</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-value">${formatCurrency(summary.totalValue)}</div>
+          <div class="kpi-value">${fmt(summary.totalValue)}</div>
           <div class="kpi-label">Valeur Stock</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-value">${formatCurrency(summary.totalPurchases)}</div>
+          <div class="kpi-value">${fmt(summary.totalPurchases)}</div>
           <div class="kpi-label">Total Achats</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-value">${formatCurrency(summary.totalWaste)}</div>
+          <div class="kpi-value">${fmt(summary.totalWaste)}</div>
           <div class="kpi-label">Total Pertes</div>
         </div>
       </div>
@@ -1233,9 +1233,9 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
       <div class="section">
         <div class="section-title">CAISSE STOCK</div>
         <table>
-          <tr><td>Solde Actuel</td><td class="amount">${formatCurrency(stockCash.balance)}</td></tr>
-          <tr><td>Total Dépôts</td><td class="amount amount-positive">+${formatCurrency(stockCash.totalDeposits)}</td></tr>
-          <tr><td>Total Dépenses</td><td class="amount amount-negative">-${formatCurrency(stockCash.totalExpenses)}</td></tr>
+          <tr><td>Solde Actuel</td><td class="amount">${fmt(stockCash.balance)}</td></tr>
+          <tr><td>Total Dépôts</td><td class="amount amount-positive">+${fmt(stockCash.totalDeposits)}</td></tr>
+          <tr><td>Total Dépenses</td><td class="amount amount-negative">-${fmt(stockCash.totalExpenses)}</td></tr>
         </table>
       </div>
       ` : ''}
@@ -1287,13 +1287,13 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
                 <td>${item.name || 'Ingrédient'}</td>
                 <td>${item.current_stock ?? 0} ${item.unit || ''}</td>
                 <td>${item.min_stock_level ?? 0} ${item.unit || ''}</td>
-                <td class="amount">${formatCurrency(item.cost_per_unit)}</td>
-                <td class="amount">${formatCurrency(item.total_value || (item.current_stock * item.cost_per_unit))}</td>
+                <td class="amount">${fmt(item.cost_per_unit)}</td>
+                <td class="amount">${fmt(item.total_value || (item.current_stock * item.cost_per_unit))}</td>
               </tr>
             `).join('')}
             <tr class="total-row">
               <td colspan="4">VALEUR TOTALE (${inventory.length} ingrédients)</td>
-              <td class="amount">${formatCurrency(inventory.reduce((sum, i) => sum + (i.total_value || (i.current_stock * i.cost_per_unit) || 0), 0))}</td>
+              <td class="amount">${fmt(inventory.reduce((sum, i) => sum + (i.total_value || (i.current_stock * i.cost_per_unit) || 0), 0))}</td>
             </tr>
           </tbody>
         </table>
@@ -1321,12 +1321,12 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
                 <td>${p.reference || '-'}</td>
                 <td>${p.supplier || '-'}</td>
                 <td><span class="badge ${p.status === 'validated' ? 'badge-success' : 'badge-warning'}">${p.status || 'pending'}</span></td>
-                <td class="amount">${formatCurrency(p.total_amount)}</td>
+                <td class="amount">${fmt(p.total_amount)}</td>
               </tr>
             `).join('')}
             <tr class="total-row">
               <td colspan="4">TOTAL (${purchases.length} achats)</td>
-              <td class="amount">${formatCurrency(purchases.reduce((sum, p) => sum + (p.total_amount || 0), 0))}</td>
+              <td class="amount">${fmt(purchases.reduce((sum, p) => sum + (p.total_amount || 0), 0))}</td>
             </tr>
           </tbody>
         </table>
@@ -1351,13 +1351,13 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
               <tr>
                 <td>${item.ingredient_name || item.name || 'Article'}</td>
                 <td>${item.quantity || 0} ${item.unit || ''}</td>
-                <td class="amount">${formatCurrency(item.unit_price)}</td>
-                <td class="amount">${formatCurrency(item.total_price || (item.quantity * item.unit_price))}</td>
+                <td class="amount">${fmt(item.unit_price)}</td>
+                <td class="amount">${fmt(item.total_price || (item.quantity * item.unit_price))}</td>
               </tr>
             `).join('')}
             <tr class="total-row">
               <td colspan="3">TOTAL (${purchaseItems.length} articles)</td>
-              <td class="amount">${formatCurrency(purchaseItems.reduce((sum, i) => sum + (i.total_price || (i.quantity * i.unit_price) || 0), 0))}</td>
+              <td class="amount">${fmt(purchaseItems.reduce((sum, i) => sum + (i.total_price || (i.quantity * i.unit_price) || 0), 0))}</td>
             </tr>
           </tbody>
         </table>
@@ -1412,12 +1412,12 @@ const generateStockPDFHtml = (data, periodLabel, currency = 'GNF') => {
                 <td>${w.ingredient_name || w.name || 'Ingrédient'}</td>
                 <td>${Math.abs(w.quantity || 0)} ${w.unit || ''}</td>
                 <td>${w.reason || w.notes || '-'}</td>
-                <td class="amount amount-negative">${formatCurrency(w.total_value || (Math.abs(w.quantity) * (w.cost_per_unit || 0)))}</td>
+                <td class="amount amount-negative">${fmt(w.total_value || (Math.abs(w.quantity) * (w.cost_per_unit || 0)))}</td>
               </tr>
             `).join('')}
             <tr class="total-row" style="background: ${COLORS.danger} !important;">
               <td colspan="4">TOTAL PERTES</td>
-              <td class="amount">${formatCurrency(waste.reduce((sum, w) => sum + (w.total_value || (Math.abs(w.quantity) * (w.cost_per_unit || 0)) || 0), 0))}</td>
+              <td class="amount">${fmt(waste.reduce((sum, w) => sum + (w.total_value || (Math.abs(w.quantity) * (w.cost_per_unit || 0)) || 0), 0))}</td>
             </tr>
           </tbody>
         </table>
