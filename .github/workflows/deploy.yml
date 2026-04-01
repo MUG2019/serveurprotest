@@ -110,7 +110,30 @@ jobs:
 
             # Restart license-server to pick up new portal files
             echo "=== Restarting license-server ==="
-            pm2 restart license-server 2>/dev/null || systemctl restart license-server 2>/dev/null || true
+            cd /home/serveurpro/serveurPro/license-server
+
+            # Install dependencies if needed
+            if [ -f "package.json" ]; then
+                echo "Installing license-server dependencies..."
+                npm ci --production 2>/dev/null || npm install --production 2>/dev/null || true
+            fi
+
+            # Try PM2 first, then systemctl
+            if command -v pm2 &> /dev/null; then
+                echo "Restarting via PM2..."
+                pm2 restart license-server 2>/dev/null || pm2 start src/server.js --name license-server 2>/dev/null || true
+                sleep 5
+                pm2 status
+            else
+                echo "Restarting via systemctl..."
+                systemctl restart license-server 2>/dev/null || true
+            fi
+
+            # Verify license-server is running
+            echo "=== Checking license-server status ==="
+            curl -s http://localhost:3001/health || echo "Warning: license-server health check failed"
+
+            cd /home/serveurpro/serveurPro
 
             # Update landing page
             echo "=== Updating landing page ==="
