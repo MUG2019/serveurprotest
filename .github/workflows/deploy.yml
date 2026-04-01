@@ -75,10 +75,11 @@ jobs:
             docker builder prune -f --filter type=exec.cachemount
             docker builder prune -f --filter until=24h
 
-            echo "=== Rebuilding containers ==="
-            docker compose -f docker-compose.full.yml down
+            echo "=== Rebuilding web-admin container ==="
+            docker compose -f docker-compose.full.yml stop web-admin || true
+            docker compose -f docker-compose.full.yml rm -f web-admin || true
             docker compose -f docker-compose.full.yml build --no-cache --pull web-admin
-            docker compose -f docker-compose.full.yml up -d
+            docker compose -f docker-compose.full.yml up -d web-admin
 
             # Wait for containers to be healthy
             echo "=== Waiting for containers ==="
