@@ -70,10 +70,11 @@ jobs:
             # Fix permissions
             chown -R serveurpro:serveurpro /home/serveurpro/serveurPro
 
-            # Rebuild and restart containers
+            # Rebuild and restart containers (force rebuild web-admin without cache)
             echo "=== Rebuilding containers ==="
             docker compose -f docker-compose.full.yml down
-            docker compose -f docker-compose.full.yml up -d --build
+            docker compose -f docker-compose.full.yml build --no-cache web-admin
+            docker compose -f docker-compose.full.yml up -d
 
             # Wait for containers to be healthy
             echo "=== Waiting for containers ==="
