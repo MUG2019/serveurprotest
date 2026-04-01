@@ -71,9 +71,13 @@ jobs:
             chown -R serveurpro:serveurpro /home/serveurpro/serveurPro
 
             # Rebuild and restart containers (force rebuild web-admin without cache)
+            echo "=== Clearing Docker cache for web-admin ==="
+            docker builder prune -f --filter type=exec.cachemount
+            docker builder prune -f --filter until=24h
+
             echo "=== Rebuilding containers ==="
             docker compose -f docker-compose.full.yml down
-            docker compose -f docker-compose.full.yml build --no-cache web-admin
+            docker compose -f docker-compose.full.yml build --no-cache --pull web-admin
             docker compose -f docker-compose.full.yml up -d
 
             # Wait for containers to be healthy
