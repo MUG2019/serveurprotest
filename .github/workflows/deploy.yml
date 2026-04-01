@@ -85,18 +85,32 @@ jobs:
             echo "=== Waiting for containers ==="
             sleep 30
 
-            # Update web-admin files for nginx
+            # Update web-admin files for both nginx AND license-server
+            echo "=== Extracting web-admin build files ==="
             docker create --name temp-web-admin serveurpro-web-admin 2>/dev/null || true
             docker cp temp-web-admin:/usr/share/nginx/html /var/www/web-admin-new 2>/dev/null || true
             docker rm temp-web-admin 2>/dev/null || true
 
             if [ -d "/var/www/web-admin-new/html" ]; then
+                # Update nginx serving directory
                 rm -rf /var/www/web-admin/html
                 mv /var/www/web-admin-new/html /var/www/web-admin/html
                 mkdir -p /var/www/web-admin/html/portal
                 ln -sf /var/www/web-admin/html/assets /var/www/web-admin/html/portal/assets
                 rm -rf /var/www/web-admin-new
+
+                # IMPORTANT: Copy built files to web-admin/dist for license-server
+                # License-server serves /portal from ../../web-admin/dist
+                echo "=== Copying build to web-admin/dist for license-server ==="
+                rm -rf /home/serveurpro/serveurPro/web-admin/dist
+                mkdir -p /home/serveurpro/serveurPro/web-admin/dist
+                cp -r /var/www/web-admin/html/* /home/serveurpro/serveurPro/web-admin/dist/
+                chown -R serveurpro:serveurpro /home/serveurpro/serveurPro/web-admin/dist
             fi
+
+            # Restart license-server to pick up new portal files
+            echo "=== Restarting license-server ==="
+            pm2 restart license-server 2>/dev/null || systemctl restart license-server 2>/dev/null || true
 
             # Update landing page
             echo "=== Updating landing page ==="
