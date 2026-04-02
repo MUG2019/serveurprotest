@@ -115,7 +115,7 @@ export const useAuthStore = create<AuthStore>()(
       },
 
       checkAuth: async () => {
-        const { token, user } = get()
+        const { token } = get()
 
         // Simply check if token exists locally (like mobile app)
         // No API call to /auth/me since that endpoint doesn't exist
