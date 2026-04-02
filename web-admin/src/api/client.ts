@@ -43,10 +43,13 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError) => {
     if (error.response?.status === 401) {
-      // Clear auth data and redirect to login
+      // Clear auth data and redirect to login (with basename /portal)
       localStorage.removeItem('auth_token')
       localStorage.removeItem('user')
-      window.location.href = '/login'
+      localStorage.removeItem('restaurant_id')
+      localStorage.removeItem('license_key')
+      // Use basename /portal for redirect
+      window.location.href = '/portal/login'
     }
 
     return Promise.reject(error)

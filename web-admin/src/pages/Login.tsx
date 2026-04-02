@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/Input'
 import { useAuthStore } from '@/stores/authStore'
 
 const loginSchema = z.object({
-  username: z.string().min(1, 'Le nom d\'utilisateur est requis'),
+  email: z.string().min(1, 'L\'email est requis').email('Email invalide'),
   password: z.string().min(1, 'Le mot de passe est requis'),
 })
 
@@ -39,7 +39,7 @@ export function Login() {
 
   const onSubmit = async (data: LoginForm) => {
     clearError()
-    const success = await login(data.username, data.password)
+    const success = await login(data.email, data.password)
     if (success) {
       navigate(from, { replace: true })
     }
@@ -58,10 +58,11 @@ export function Login() {
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <Input
-          label="Nom d'utilisateur"
-          placeholder="Entrez votre nom d'utilisateur"
-          error={errors.username?.message}
-          {...register('username')}
+          label="Email"
+          type="email"
+          placeholder="Entrez votre email"
+          error={errors.email?.message}
+          {...register('email')}
         />
 
         <Input

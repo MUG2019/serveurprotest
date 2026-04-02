@@ -20,7 +20,7 @@ interface AuthState {
 }
 
 interface AuthActions {
-  login: (username: string, password: string) => Promise<boolean>
+  login: (email: string, password: string) => Promise<boolean>
   logout: () => Promise<void>
   setUser: (user: User) => void
   setError: (error: string | null) => void
@@ -45,12 +45,12 @@ export const useAuthStore = create<AuthStore>()(
     (set, get) => ({
       ...initialState,
 
-      login: async (username: string, password: string) => {
+      login: async (email: string, password: string) => {
         set({ isLoading: true, error: null })
 
         try {
           const response = await apiClient.post(AUTH.LOGIN, {
-            username,
+            email,
             password,
           })
 
@@ -115,17 +115,18 @@ export const useAuthStore = create<AuthStore>()(
       },
 
       checkAuth: async () => {
-        const { token } = get()
-        if (!token) return false
+        const { token, user } = get()
 
-        try {
-          const response = await apiClient.get(AUTH.ME)
-          set({ user: response.data, isAuthenticated: true })
-          return true
-        } catch {
+        // Simply check if token exists locally (like mobile app)
+        // No API call to /auth/me since that endpoint doesn't exist
+        if (!token) {
           set(initialState)
           return false
         }
+
+        // Token exists, user is authenticated
+        set({ isAuthenticated: true })
+        return true
       },
     }),
     {
