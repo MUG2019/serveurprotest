@@ -38,9 +38,15 @@ apiClient.interceptors.request.use(
   (error) => Promise.reject(error)
 )
 
-// Response interceptor - Handle errors
+// Response interceptor - Handle errors and transform data
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    // Auto-extract data from server response format { success: true, data: [...] }
+    if (response.data && typeof response.data === 'object' && 'data' in response.data) {
+      response.data = response.data.data
+    }
+    return response
+  },
   (error: AxiosError) => {
     if (error.response?.status === 401) {
       // Clear auth data and redirect to login (with basename /portal)
