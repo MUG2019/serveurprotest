@@ -11,10 +11,11 @@ export const AUTH = {
   CHANGE_PASSWORD: '/auth/change-password',
 } as const
 
-// Dashboard & Stats
+// Dashboard & Stats (aligned with mobile: /api/stats)
 export const STATS = {
   DASHBOARD: '/stats/dashboard',
   FILTERED: '/stats/filtered',
+  GENERAL: '/stats',
   PAYMENT_STATS: '/stats/payment-stats',
   ORDER_TYPE_STATS: '/stats/order-type-stats',
   DAILY_REVENUE: '/stats/daily-revenue',
@@ -30,12 +31,12 @@ export const ORDERS = {
   HISTORY: '/orders/history',
 } as const
 
-// Menu
+// Menu (aligned with mobile: /api/menu)
 export const MENU = {
-  ITEMS: '/menu-items',
-  BY_ID: (id: number) => `/menu-items/${id}`,
-  BY_CATEGORY: (categoryId: number) => `/menu-items?categoryId=${categoryId}`,
-  TOGGLE_AVAILABILITY: (id: number) => `/menu-items/${id}/toggle-availability`,
+  ITEMS: '/menu',
+  BY_ID: (id: number) => `/menu/${id}`,
+  BY_CATEGORY: (categoryId: number) => `/menu?categoryId=${categoryId}`,
+  TOGGLE_AVAILABILITY: (id: number) => `/menu/${id}/availability`,
 } as const
 
 // Categories
@@ -121,8 +122,9 @@ export const BACKUPS = {
   DOWNLOAD: (id: string) => `/backups/${id}/download`,
 } as const
 
-// Stock
+// Stock (aligned with mobile: /api/stock)
 export const STOCK = {
+  LIST: '/stock',
   STATS: '/stock/stats',
   AUDIT: '/stock/audit',
   INGREDIENTS: '/stock/ingredients',
