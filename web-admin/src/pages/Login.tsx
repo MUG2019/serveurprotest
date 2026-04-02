@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/Input'
 import { useAuthStore } from '@/stores/authStore'
 
 const loginSchema = z.object({
-  email: z.string().min(1, 'L\'email est requis').email('Email invalide'),
+  email: z.string().min(1, 'L\'identifiant est requis'),
   password: z.string().min(1, 'Le mot de passe est requis'),
 })
 
@@ -58,9 +58,9 @@ export function Login() {
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <Input
-          label="Email"
-          type="email"
-          placeholder="Entrez votre email"
+          label="Identifiant"
+          type="text"
+          placeholder="Entrez votre identifiant"
           error={errors.email?.message}
           {...register('email')}
         />
