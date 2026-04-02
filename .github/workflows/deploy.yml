@@ -135,7 +135,12 @@ jobs:
             mkdir -p /var/www/landing
             cp -r /home/serveurpro/serveurPro/landing-page/* /var/www/landing/ 2>/dev/null || true
 
-            systemctl reload nginx
+            # Update Nginx configuration
+            echo "=== Updating Nginx configuration ==="
+            cp /home/serveurpro/serveurPro/deploy/nginx/conf.d/default.conf /etc/nginx/conf.d/ 2>/dev/null || true
+
+            # Test nginx config before reload
+            nginx -t && systemctl reload nginx
 
             echo "=== Deployment completed successfully! ==="
             docker ps
