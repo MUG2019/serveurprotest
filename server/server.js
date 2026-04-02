@@ -61,6 +61,8 @@ const io = new Server(server, socketConfig.getSocketOptions());
 
 // Initialisation de la base de données
 const db = new DatabaseService(DB_PATH);
+db.initializeTables();
+logger.info('Base de données initialisée');
 
 // Initialisation du service de révocation de tokens (persistant)
 const { initTokenRevocation } = require('./src/middleware/auth');
