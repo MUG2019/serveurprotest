@@ -253,14 +253,93 @@ export interface Backup {
 
 // ===== Dashboard Types =====
 export interface DashboardStats {
-  todaySales: number
-  todayOrders: number
-  averageTicket: number
-  occupancyRate: number
-  topItems: { name: string; quantity: number; revenue: number }[]
-  hourlyRevenue: { hour: number; revenue: number }[]
-  ordersByType: { type: OrderType; count: number; revenue: number }[]
-  paymentStats: { method: string; count: number; amount: number }[]
+  // Basic stats
+  todaySales?: number
+  todayOrders?: number
+  averageTicket?: number
+  occupancyRate?: number
+  pendingOrders?: number
+
+  // Filtered stats structure (from /api/stats/filtered)
+  sales?: {
+    total_sales?: number
+    total_orders?: number
+    average_order?: number
+    served_orders?: number
+    served_revenue?: number
+    active_orders?: number
+    cancelled_orders?: number
+  }
+
+  // Period summaries (from /api/stats/dashboard)
+  today?: {
+    revenue?: number
+    orders?: number
+    served_orders?: number
+    served_revenue?: number
+    active_orders?: number
+    cancelled_orders?: number
+    average_order?: number
+  }
+  week?: {
+    revenue?: number
+    orders?: number
+    served_orders?: number
+    served_revenue?: number
+  }
+  month?: {
+    revenue?: number
+    orders?: number
+    served_orders?: number
+    served_revenue?: number
+  }
+
+  // Week/Month sales (alternative format)
+  weekSales?: number
+  weekOrders?: number
+  monthSales?: number
+  monthOrders?: number
+
+  // Cash balance
+  cash?: {
+    balance?: number
+  }
+
+  // Tables
+  tables?: {
+    total?: number
+    occupied?: number
+    free?: number
+  }
+
+  // Devices
+  devices?: {
+    total?: number
+    online?: number
+  }
+
+  // Alerts
+  alerts?: {
+    unread?: number
+  }
+
+  // Charts data
+  topItems?: { name: string; quantity: number; revenue: number }[]
+  hourlyRevenue?: { hour: number; revenue: number }[]
+  ordersByType?: { type: OrderType; count: number; revenue?: number }[]
+  paymentStats?: { method: string; count: number; amount: number }[]
+
+  // Daily data for charts
+  daily?: { date: string; revenue: number; orders: number }[]
+
+  // Expenses
+  expenses?: {
+    items?: { category: string; amount: number }[]
+    total?: number
+  }
+
+  // Profit
+  profit?: number
 }
 
 // ===== Report Types =====

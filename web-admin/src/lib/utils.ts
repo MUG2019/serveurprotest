@@ -159,6 +159,20 @@ export function getMonthBounds(date: Date = new Date()): { start: number; end: n
 }
 
 /**
+ * Get start and end of year timestamps (last 365 days)
+ */
+export function getYearBounds(date: Date = new Date()): { start: number; end: number } {
+  const end = new Date(date)
+  end.setHours(23, 59, 59, 999)
+
+  const start = new Date(date)
+  start.setFullYear(start.getFullYear() - 1)
+  start.setHours(0, 0, 0, 0)
+
+  return { start: start.getTime(), end: end.getTime() }
+}
+
+/**
  * Calculate percentage change
  */
 export function percentageChange(current: number, previous: number): number {
