@@ -270,7 +270,18 @@ class SocketService {
     this.socket.on('sync_data', async (data) => {
       console.log('🔄 Synchronisation complète reçue - menuItems:', data?.menuItems?.length || 0, ', categories:', data?.categories?.length || 0);
       try {
-        // En mode cloud, ne pas utiliser la base locale
+        // Mettre à jour le cache mémoire immédiatement (pour chargement instantané)
+        if (data.menuItems) {
+          DatabaseService._menuCache = data.menuItems;
+          DatabaseService._cacheTimestamp = Date.now();
+          console.log('💾 Cache menu mis à jour:', data.menuItems.length, 'items');
+        }
+        if (data.categories) {
+          DatabaseService._categoriesCache = data.categories;
+          console.log('💾 Cache catégories mis à jour:', data.categories.length, 'items');
+        }
+
+        // En mode local, synchroniser aussi la base SQLite
         if (!ConnectionManager.isCloudMode()) {
           await DatabaseService.syncFromServer(data);
           console.log('✅ syncFromServer terminé');
@@ -327,6 +338,8 @@ class SocketService {
     this.socket.on('menu_updated', async (item) => {
       console.log('🍽️ Menu mis à jour:', item.id);
       try {
+        // Invalider le cache pour forcer un rechargement
+        DatabaseService.invalidateCache();
         if (!ConnectionManager.isCloudMode()) {
           await DatabaseService.updateMenuItem(item.id, item);
         }
@@ -340,6 +353,8 @@ class SocketService {
     this.socket.on('menu_item_created', async (item) => {
       console.log('🍽️ Article de menu créé:', item.id);
       try {
+        // Invalider le cache pour forcer un rechargement
+        DatabaseService.invalidateCache();
         if (!ConnectionManager.isCloudMode()) {
           await DatabaseService.createMenuItem(item);
         }
@@ -353,6 +368,8 @@ class SocketService {
     this.socket.on('menu_item_deleted', async ({ itemId }) => {
       console.log('🗑️ Article de menu supprimé:', itemId);
       try {
+        // Invalider le cache pour forcer un rechargement
+        DatabaseService.invalidateCache();
         if (!ConnectionManager.isCloudMode()) {
           await DatabaseService.deleteMenuItem(itemId);
         }

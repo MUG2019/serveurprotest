@@ -16,6 +16,29 @@ class DatabaseService {
     this.initialized = false;
     this.syncQueueManager = new SyncQueueManager(3, 2000);
     this.conflictLog = []; // Historique des conflits pour debug
+
+    // Cache mémoire pour chargement instantané
+    this._menuCache = null;
+    this._categoriesCache = null;
+    this._cacheTimestamp = 0;
+    this._cacheMaxAge = 5 * 60 * 1000; // 5 minutes
+  }
+
+  /**
+   * Invalide le cache mémoire
+   */
+  invalidateCache() {
+    this._menuCache = null;
+    this._categoriesCache = null;
+    this._cacheTimestamp = 0;
+  }
+
+  /**
+   * Vérifie si le cache est valide
+   */
+  isCacheValid() {
+    return this._menuCache !== null &&
+           (Date.now() - this._cacheTimestamp) < this._cacheMaxAge;
   }
 
   /**
@@ -469,25 +492,39 @@ class DatabaseService {
    */
   async getAllMenuItems() {
     try {
+      // Retourner le cache si valide (chargement instantané)
+      if (this.isCacheValid() && this._menuCache) {
+        console.log('📋 getAllMenuItems - Depuis cache (' + this._menuCache.length + ' items)');
+        return this._menuCache;
+      }
+
       // En mode cloud, utiliser l'API
       if (this.isCloudMode()) {
-        console.log('📋 getAllMenuItems - Mode cloud');
+        console.log('📋 getAllMenuItems - Mode cloud (fetch)');
         const response = await fetchFromServer('/api/menu');
         const data = await response.json();
         if (data.success) {
-          console.log('📋 getAllMenuItems (cloud) - Nombre d\'articles:', data.data?.length || 0);
-          return data.data || [];
+          const items = data.data || [];
+          // Mettre en cache
+          this._menuCache = items;
+          this._cacheTimestamp = Date.now();
+          console.log('📋 getAllMenuItems (cloud) - Nombre d\'articles:', items.length);
+          return items;
         }
-        return [];
+        return this._menuCache || [];
       }
 
       // Mode local
       const items = await this.db.getAllAsync('SELECT * FROM menu_items ORDER BY category, sort_order, name');
+      // Mettre en cache
+      this._menuCache = items || [];
+      this._cacheTimestamp = Date.now();
       console.log('📋 getAllMenuItems - Nombre d\'articles:', items?.length || 0);
       return items || [];
     } catch (error) {
       console.error('❌ Erreur getAllMenuItems:', error.message);
-      return [];
+      // Retourner le cache en cas d'erreur
+      return this._menuCache || [];
     }
   }
 
@@ -552,21 +589,31 @@ class DatabaseService {
    */
   async getAllCategories() {
     try {
+      // Retourner le cache si valide
+      if (this.isCacheValid() && this._categoriesCache) {
+        console.log('📋 getAllCategories - Depuis cache (' + this._categoriesCache.length + ' items)');
+        return this._categoriesCache;
+      }
+
       // En mode cloud, utiliser l'API
       if (this.isCloudMode()) {
-        console.log('📋 getAllCategories - Mode cloud');
+        console.log('📋 getAllCategories - Mode cloud (fetch)');
         const response = await fetchFromServer('/api/categories');
         const data = await response.json();
         if (data.success) {
-          return data.data || [];
+          const cats = data.data || [];
+          this._categoriesCache = cats;
+          return cats;
         }
-        return [];
+        return this._categoriesCache || [];
       }
 
-      return await this.db.getAllAsync('SELECT * FROM categories ORDER BY sort_order, name');
+      const cats = await this.db.getAllAsync('SELECT * FROM categories ORDER BY sort_order, name');
+      this._categoriesCache = cats || [];
+      return cats || [];
     } catch (error) {
       console.error('❌ Erreur getAllCategories:', error.message);
-      return [];
+      return this._categoriesCache || [];
     }
   }
 
