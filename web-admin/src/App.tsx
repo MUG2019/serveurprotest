@@ -9,6 +9,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClient } from '@/lib/queryClient'
 import { socketManager } from '@/lib/socket'
 import { useAuthStore } from '@/stores/authStore'
+import { useRestaurantStore } from '@/stores/restaurantStore'
 import {
   MainLayout,
   AuthLayout,
@@ -55,16 +56,19 @@ function SuspenseWrapper({ children }: { children: React.ReactNode }) {
 
 function AppContent() {
   const { isAuthenticated, checkAuth } = useAuthStore()
+  const { fetchRestaurantInfo } = useRestaurantStore()
 
   // Check auth on mount
   useEffect(() => {
     checkAuth()
   }, [checkAuth])
 
-  // Connect to socket when authenticated
+  // Connect to socket and fetch restaurant info when authenticated
   useEffect(() => {
     if (isAuthenticated) {
       socketManager.connect()
+      // Fetch restaurant info to get currency and other settings
+      fetchRestaurantInfo()
     } else {
       socketManager.disconnect()
     }
@@ -72,7 +76,7 @@ function AppContent() {
     return () => {
       socketManager.disconnect()
     }
-  }, [isAuthenticated])
+  }, [isAuthenticated, fetchRestaurantInfo])
 
   return (
     <Routes>

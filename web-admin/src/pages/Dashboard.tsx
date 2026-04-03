@@ -3,7 +3,7 @@
  * Main admin dashboard with KPIs and charts - matching mobile dashboard
  */
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import {
@@ -62,7 +62,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { formatCurrency, getDayBounds, getWeekBounds, getMonthBounds, getYearBounds } from '@/lib/utils'
-import { useUIStore } from '@/stores/uiStore'
+import { useRestaurantStore } from '@/stores/restaurantStore'
 import apiClient from '@/api/client'
 import { STATS, STOCK, ALERTS, DEVICES } from '@/api/endpoints'
 import type { DashboardStats } from '@/types'
@@ -110,13 +110,21 @@ interface DeviceStats {
 }
 
 export function Dashboard() {
-  const { currency } = useUIStore()
+  const { info: restaurantInfo, fetchRestaurantInfo } = useRestaurantStore()
+  const currency = restaurantInfo?.currency || 'GNF'
   const navigate = useNavigate()
   const [dateFilter, setDateFilter] = useState<DateFilter>('today')
   const [showDatePicker, setShowDatePicker] = useState(false)
   const [customDateRange, setCustomDateRange] = useState<{ start: Date; end: Date } | null>(null)
   const [tempStartDate, setTempStartDate] = useState('')
   const [tempEndDate, setTempEndDate] = useState('')
+
+  // Fetch restaurant info if not available
+  useEffect(() => {
+    if (!restaurantInfo) {
+      fetchRestaurantInfo()
+    }
+  }, [restaurantInfo, fetchRestaurantInfo])
 
   const dateRange = useMemo(() => {
     const now = new Date()
@@ -323,7 +331,7 @@ export function Dashboard() {
     >
       <PageHeader
         title="Tableau de bord"
-        description="Vue d'ensemble de votre activite"
+        description={restaurantInfo?.name || "Vue d'ensemble de votre activite"}
       />
 
       {/* Date Filters */}
