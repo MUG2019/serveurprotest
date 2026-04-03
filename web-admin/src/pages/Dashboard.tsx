@@ -8,7 +8,6 @@ import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import {
   DollarSign,
-  ShoppingCart,
   TrendingUp,
   Clock,
   CheckCircle,
@@ -39,7 +38,6 @@ import {
   Upload,
   RefreshCw,
   Trash2,
-  X,
 } from 'lucide-react'
 import {
   AreaChart,
