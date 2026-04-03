@@ -353,6 +353,11 @@ const MenuScreen = ({ route, navigation, onLogout, currentUser }) => {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.categoriesContainer}
         style={styles.categoriesList}
+        removeClippedSubviews={false}
+        initialNumToRender={20}
+        maxToRenderPerBatch={20}
+        windowSize={21}
+        extraData={selectedCategory}
       />
 
       {/* Liste des articles */}
