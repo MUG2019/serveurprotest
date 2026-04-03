@@ -398,7 +398,7 @@ const MenuScreen = ({ route, navigation, onLogout, currentUser }) => {
         onRequestClose={() => setShowItemModal(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[styles.modalContent, { paddingBottom: spacing.xl + insets.bottom }]}>
             {selectedItem && (
               <>
                 <View style={styles.modalHeader}>
@@ -586,9 +586,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: isSmallScreen ? spacing.md : spacing.lg,
     paddingVertical: isSmallScreen ? spacing.xs : spacing.sm,
     borderRadius: borderRadius.round,
-    backgroundColor: colors.background,
+    backgroundColor: colors.surface,
     borderWidth: 1.5,
-    borderColor: colors.border,
+    borderColor: colors.borderDark,
     marginRight: spacing.sm,
   },
   categoryButtonActive: {

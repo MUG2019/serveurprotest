@@ -473,8 +473,21 @@ class SocketService {
         order: updatedOrder
       });
 
-      // Broadcast à tous les clients du restaurant
+      // Broadcast à tous les clients du restaurant pour sync générale
       this.emitToRestaurant('order_updated', updatedOrder, socket.restaurantId);
+
+      // Si la commande passe à "ready", notifier uniquement le serveur qui l'a créée
+      if (status === 'ready' && updatedOrder.device_id) {
+        const targetDevice = this.connectedDevices.get(updatedOrder.device_id);
+        if (targetDevice && targetDevice.socket) {
+          targetDevice.socket.emit('order_ready_notification', {
+            order: updatedOrder,
+            message: `Commande prête pour ${updatedOrder.table_name || 'Table ' + updatedOrder.table_number}`,
+            timestamp: Date.now()
+          });
+          console.log(`🔔 Notification ciblée envoyée au serveur ${updatedOrder.server_name || updatedOrder.device_id}`);
+        }
+      }
 
       console.log(`✅ Commande ${orderId} mise à jour vers ${status}`);
 

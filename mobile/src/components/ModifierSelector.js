@@ -13,7 +13,7 @@ import {
   ScrollView,
   TextInput,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import colors from '../theme/colors';
 import typography from '../theme/typography';
 import { formatPrice } from '../utils/helpers';
@@ -27,6 +27,7 @@ const ModifierSelector = ({
   onConfirm,
   onCancel,
 }) => {
+  const insets = useSafeAreaInsets();
   const [quantity, setQuantity] = useState(1);
   const [selectedModifiers, setSelectedModifiers] = useState({});
   const [notes, setNotes] = useState('');
@@ -259,7 +260,7 @@ const ModifierSelector = ({
           </ScrollView>
 
           {/* Footer avec quantité et bouton d'ajout */}
-          <View style={styles.footer}>
+          <View style={[styles.footer, { paddingBottom: (isSmallScreen ? 10 : 16) + insets.bottom }]}>
             <View style={styles.quantityContainer}>
               <TouchableOpacity
                 style={styles.quantityButton}

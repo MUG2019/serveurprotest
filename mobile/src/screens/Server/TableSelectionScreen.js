@@ -85,6 +85,7 @@ const TableSelectionScreen = ({ navigation, onLogout, currentUser }) => {
       SocketService.off('bill_session_paid', handleBillSessionPaid);
       SocketService.off('order_updated', handleOrderStatusChanged);
       SocketService.off('order_created', handleOrderStatusChanged);
+      SocketService.off('order_ready_notification', handleOrderReadyNotification);
       SoundService.cleanup();
     };
   }, []);
@@ -165,21 +166,14 @@ const TableSelectionScreen = ({ navigation, onLogout, currentUser }) => {
 
   const handleOrderStatusChanged = (order) => {
     if (order.status === 'ready') {
-      // Ajouter aux commandes prêtes si pas déjà présente
+      // Ajouter aux commandes prêtes si pas déjà présente (pour la liste/badge)
       setReadyOrders(prev => {
         if (prev.find(o => o.id === order.id)) {
           return prev.map(o => o.id === order.id ? order : o);
         }
         return [...prev, order];
       });
-
-      // Notification toast
-      Toast.show({
-        type: 'success',
-        text1: '✅ Commande prête !',
-        text2: `Table ${order.table_name || order.table_number}`,
-        visibilityTime: 5000,
-      });
+      // Note: La notification toast est envoyée uniquement au serveur concerné via order_ready_notification
     } else if (order.status === 'served') {
       // Retirer des commandes prêtes
       setReadyOrders(prev => prev.filter(o => o.id !== order.id));
@@ -187,6 +181,18 @@ const TableSelectionScreen = ({ navigation, onLogout, currentUser }) => {
       // Pour tout autre statut, s'assurer qu'elle n'est pas dans les prêtes
       setReadyOrders(prev => prev.filter(o => o.id !== order.id));
     }
+  };
+
+  // Handler pour les notifications ciblées (uniquement pour le serveur qui a créé la commande)
+  const handleOrderReadyNotification = (data) => {
+    const { order, message } = data;
+    // Notification toast uniquement pour ce serveur
+    Toast.show({
+      type: 'success',
+      text1: '✅ Commande prête !',
+      text2: message || `Table ${order.table_name || order.table_number}`,
+      visibilityTime: 5000,
+    });
   };
 
   const setupListeners = () => {
@@ -202,6 +208,7 @@ const TableSelectionScreen = ({ navigation, onLogout, currentUser }) => {
     SocketService.on('bill_session_paid', handleBillSessionPaid);
     SocketService.on('order_updated', handleOrderStatusChanged);
     SocketService.on('order_created', handleOrderStatusChanged);
+    SocketService.on('order_ready_notification', handleOrderReadyNotification);
   };
 
   const handleConnected = () => {
