@@ -50,19 +50,20 @@ const generalLimiter = rateLimit({
 });
 
 /**
- * Rate limiter strict pour le login - Protection anti-brute force
+ * Rate limiter pour le login - Protection anti-brute force
+ * Permet plusieurs utilisateurs du même restaurant (même IP) de se connecter
  */
 const loginLimiter = rateLimit({
   ...commonConfig,
   windowMs: 15 * 60 * 1000,
-  max: 5,
+  max: 30,
   message: {
     success: false,
     error: 'Trop de tentatives de connexion. Veuillez réessayer dans 15 minutes.',
     code: 'LOGIN_RATE_LIMIT',
     retryAfter: 900
   },
-  skipSuccessfulRequests: false,
+  skipSuccessfulRequests: true,
   handler: (req, res, next, options) => {
     const clientId = getClientIdentifier(req);
 
