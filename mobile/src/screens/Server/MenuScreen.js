@@ -12,6 +12,7 @@ import {
   TouchableOpacity,
   Modal,
   StatusBar,
+  ScrollView,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
@@ -345,20 +346,31 @@ const MenuScreen = ({ route, navigation, onLogout, currentUser }) => {
       </View>
 
       {/* Catégories avec "Tous" en premier */}
-      <FlatList
-        data={allCategories}
-        renderItem={renderCategory}
-        keyExtractor={item => item.id}
+      <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.categoriesContainer}
         style={styles.categoriesList}
-        removeClippedSubviews={false}
-        initialNumToRender={20}
-        maxToRenderPerBatch={20}
-        windowSize={21}
-        extraData={selectedCategory}
-      />
+      >
+        {allCategories.map((item) => (
+          <TouchableOpacity
+            key={item.id}
+            style={[
+              styles.categoryButton,
+              selectedCategory === item.name && styles.categoryButtonActive
+            ]}
+            onPress={() => setSelectedCategory(item.name)}
+            activeOpacity={0.7}
+          >
+            <Text style={[
+              styles.categoryText,
+              selectedCategory === item.name && styles.categoryTextActive
+            ]}>
+              {item.name}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
 
       {/* Liste des articles */}
       <FlatList
@@ -604,9 +616,9 @@ const styles = StyleSheet.create({
     borderColor: colors.accent,
   },
   categoryText: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.textPrimary,
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#1E293B',
     fontWeight: '600',
     textAlign: 'center',
   },
