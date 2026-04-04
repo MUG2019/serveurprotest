@@ -56,12 +56,12 @@ function SuspenseWrapper({ children }: { children: React.ReactNode }) {
 
 function AppContent() {
   const { isAuthenticated, checkAuth } = useAuthStore()
-  const { fetchRestaurantInfo } = useRestaurantStore()
+  const fetchRestaurantInfo = useRestaurantStore((state) => state.fetchRestaurantInfo)
 
   // Check auth on mount
   useEffect(() => {
     checkAuth()
-  }, [checkAuth])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Connect to socket and fetch restaurant info when authenticated
   useEffect(() => {
@@ -76,7 +76,7 @@ function AppContent() {
     return () => {
       socketManager.disconnect()
     }
-  }, [isAuthenticated, fetchRestaurantInfo])
+  }, [isAuthenticated]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Routes>

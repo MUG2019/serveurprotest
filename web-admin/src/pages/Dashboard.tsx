@@ -106,7 +106,7 @@ interface DeviceStats {
 }
 
 export function Dashboard() {
-  const { info: restaurantInfo, fetchRestaurantInfo } = useRestaurantStore()
+  const restaurantInfo = useRestaurantStore((state) => state.info)
   const currency = restaurantInfo?.currency || 'GNF'
   const navigate = useNavigate()
   const [dateFilter, setDateFilter] = useState<DateFilter>('today')
@@ -114,13 +114,6 @@ export function Dashboard() {
   const [customDateRange, setCustomDateRange] = useState<{ start: Date; end: Date } | null>(null)
   const [tempStartDate, setTempStartDate] = useState('')
   const [tempEndDate, setTempEndDate] = useState('')
-
-  // Fetch restaurant info if not available
-  useEffect(() => {
-    if (!restaurantInfo) {
-      fetchRestaurantInfo()
-    }
-  }, [restaurantInfo, fetchRestaurantInfo])
 
   const dateRange = useMemo(() => {
     const now = new Date()
