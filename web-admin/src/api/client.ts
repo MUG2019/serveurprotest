@@ -42,8 +42,13 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => {
     // Auto-extract data from server response format { success: true, data: [...] }
-    if (response.data && typeof response.data === 'object' && 'data' in response.data) {
-      response.data = response.data.data
+    // Handle both { data: ... } and { success: true, data: ... } formats
+    if (response.data && typeof response.data === 'object') {
+      if ('success' in response.data && 'data' in response.data) {
+        response.data = response.data.data
+      } else if ('data' in response.data && !('success' in response.data)) {
+        response.data = response.data.data
+      }
     }
     return response
   },

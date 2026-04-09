@@ -29,7 +29,7 @@ type UIStore = UIState & UIActions
 const initialState: UIState = {
   sidebarCollapsed: false,
   sidebarMobileOpen: false,
-  currency: 'XOF',
+  currency: 'GNF', // Default currency, will be overridden by restaurant settings
   locale: 'fr-FR',
   theme: 'light',
 }

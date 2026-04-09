@@ -13,18 +13,24 @@ export function cn(...inputs: ClassValue[]) {
  */
 export function formatCurrency(
   amount: number,
-  currency: string = 'XOF',
+  currency: string = 'GNF',
   locale: string = 'fr-FR'
 ): string {
-  // XOF doesn't have decimal places
-  const decimals = currency === 'XOF' ? 0 : 2
+  // African currencies (XOF, XAF, GNF) don't have decimal places
+  const noDecimalCurrencies = ['XOF', 'XAF', 'GNF', 'CFA']
+  const decimals = noDecimalCurrencies.includes(currency) ? 0 : 2
 
-  return new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  }).format(amount)
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    }).format(amount)
+  } catch {
+    // Fallback for unsupported currency codes
+    return `${new Intl.NumberFormat(locale).format(amount)} ${currency}`
+  }
 }
 
 /**

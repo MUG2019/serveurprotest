@@ -10,6 +10,7 @@ import { queryClient } from '@/lib/queryClient'
 import { socketManager } from '@/lib/socket'
 import { useAuthStore } from '@/stores/authStore'
 import { useRestaurantStore } from '@/stores/restaurantStore'
+import { useUIStore } from '@/stores/uiStore'
 import {
   MainLayout,
   AuthLayout,
@@ -68,7 +69,12 @@ function AppContent() {
     if (isAuthenticated) {
       socketManager.connect()
       // Fetch restaurant info to get currency and other settings
-      fetchRestaurantInfo()
+      fetchRestaurantInfo().then((info) => {
+        // Sync currency from restaurant to UI store
+        if (info?.currency) {
+          useUIStore.getState().setCurrency(info.currency)
+        }
+      })
     } else {
       socketManager.disconnect()
     }
