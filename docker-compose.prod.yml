@@ -34,6 +34,7 @@ services:
       - ALLOWED_ORIGINS=https://${DOMAIN:?DOMAIN est requis}
     volumes:
       - api_data:/app/data
+      - api_uploads:/app/uploads
     networks:
       - serveurpro-network
     healthcheck:
@@ -99,7 +100,7 @@ services:
       - "443:443"
     volumes:
       - ./deploy/nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
-      - ./deploy/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./deploy/nginx/conf.d:/etc/nginx/conf.d
       - certbot_www:/var/www/certbot:ro
       - certbot_certs:/etc/letsencrypt:ro
     depends_on:
@@ -202,6 +203,8 @@ services:
 volumes:
   api_data:
     name: serveurpro-api-data
+  api_uploads:
+    name: serveurpro-api-uploads
   restaurant_data:
     name: serveurpro-restaurant-data
   certbot_www:
