@@ -102,7 +102,7 @@ services:
       - ./deploy/nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
       - ./deploy/nginx/conf.d:/etc/nginx/conf.d
       - certbot_www:/var/www/certbot:ro
-      - certbot_certs:/etc/letsencrypt:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
     depends_on:
       - api
       - web-admin
@@ -141,7 +141,7 @@ services:
     container_name: serveurpro-certbot
     volumes:
       - certbot_www:/var/www/certbot
-      - certbot_certs:/etc/letsencrypt
+      - /etc/letsencrypt:/etc/letsencrypt
     # Renouvellement automatique toutes les 12 heures
     entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
     depends_on:
@@ -209,8 +209,6 @@ volumes:
     name: serveurpro-restaurant-data
   certbot_www:
     name: serveurpro-certbot-www
-  certbot_certs:
-    name: serveurpro-certbot-certs
 
 # ============================================
 # Réseau interne isolé
