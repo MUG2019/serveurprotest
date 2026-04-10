@@ -65,8 +65,8 @@ apiClient.interceptors.response.use(
         // Clear Zustand persisted state
         localStorage.removeItem('auth-storage')
         localStorage.removeItem('restaurant-storage')
-        // Use basename /portal for redirect
-        window.location.href = '/portal/login'
+        // Redirect to login
+        window.location.href = '/login'
       }
     }
 

@@ -259,7 +259,7 @@ function AppContent() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter basename="/portal">
+      <BrowserRouter>
         <AppContent />
       </BrowserRouter>
     </QueryClientProvider>
