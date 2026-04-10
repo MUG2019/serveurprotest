@@ -66,13 +66,12 @@ export const USERS = {
   TOGGLE_ACTIVE: (id: number) => `/users/${id}/toggle-active`,
 } as const
 
-// Cash Management
+// Cash Management (aligned with server routes)
 export const CASH = {
   BALANCE: '/cash/balance',
   MOVEMENTS: '/cash/movements',
-  DEPOSIT: '/cash/deposit',
-  WITHDRAWAL: '/cash/withdrawal',
   CLOSE_DAY: '/cash/close-day',
+  TRANSFER_TO_STOCK: '/cash/transfer-to-stock',
 } as const
 
 // Expenses
@@ -91,20 +90,20 @@ export const PAYMENT_METHODS = {
   TOGGLE_ACTIVE: (id: number) => `/payment-methods/${id}/toggle-active`,
 } as const
 
-// Devices
+// Devices (aligned with mobile: /api/cloud-admin/connected-devices)
 export const DEVICES = {
-  LIST: '/devices',
-  BY_ID: (id: string) => `/devices/${id}`,
-  UPDATE_TYPE: (id: string) => `/devices/${id}/type`,
+  LIST: '/connected-devices',
+  BY_ID: (id: string) => `/connected-devices/${id}`,
+  UPDATE_TYPE: (id: string) => `/connected-devices/${id}/type`,
 } as const
 
-// Alerts
+// Alerts (aligned with server routes)
 export const ALERTS = {
   LIST: '/alerts',
   BY_ID: (id: number) => `/alerts/${id}`,
   MARK_READ: (id: number) => `/alerts/${id}/read`,
   MARK_ALL_READ: '/alerts/read-all',
-  UNREAD_COUNT: '/alerts/unread-count',
+  UNREAD_COUNT: '/alerts/unread',
 } as const
 
 // Audit Logs
@@ -122,13 +121,17 @@ export const BACKUPS = {
   DOWNLOAD: (id: string) => `/backups/${id}/download`,
 } as const
 
-// Stock (aligned with mobile: /api/stock)
+// Stock (aligned with server routes)
 export const STOCK = {
   LIST: '/stock',
   STATS: '/stock/stats',
   AUDIT: '/stock/audit',
   INGREDIENTS: '/stock/ingredients',
   SUPPLIERS: '/stock/suppliers',
+  MOVEMENTS: '/stock/movements',
+  WASTE: '/stock/waste',
+  PURCHASES: '/stock/purchases',
+  ALERTS: '/stock/alerts',
 } as const
 
 // Reports

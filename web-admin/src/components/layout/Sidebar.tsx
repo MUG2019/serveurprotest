@@ -28,6 +28,7 @@ import {
   MapPin,
   FolderOpen,
   X,
+  Award,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/stores/uiStore'
@@ -102,6 +103,7 @@ const navigation: NavGroup[] = [
     title: 'Rapports',
     items: [
       { path: '/reports', label: 'Rapports', icon: BarChart3 },
+      { path: '/staff-performance', label: 'Performance Équipe', icon: Award },
     ],
   },
   {

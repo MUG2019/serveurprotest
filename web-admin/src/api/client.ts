@@ -54,13 +54,20 @@ apiClient.interceptors.response.use(
   },
   (error: AxiosError) => {
     if (error.response?.status === 401) {
-      // Clear auth data and redirect to login (with basename /portal)
-      localStorage.removeItem('auth_token')
-      localStorage.removeItem('user')
-      localStorage.removeItem('restaurant_id')
-      localStorage.removeItem('license_key')
-      // Use basename /portal for redirect
-      window.location.href = '/portal/login'
+      // Don't redirect for auth endpoints (login, etc.)
+      const url = error.config?.url || ''
+      if (!url.includes('/auth/')) {
+        // Clear auth data from localStorage
+        localStorage.removeItem('auth_token')
+        localStorage.removeItem('user')
+        localStorage.removeItem('restaurant_id')
+        localStorage.removeItem('license_key')
+        // Clear Zustand persisted state
+        localStorage.removeItem('auth-storage')
+        localStorage.removeItem('restaurant-storage')
+        // Use basename /portal for redirect
+        window.location.href = '/portal/login'
+      }
     }
 
     return Promise.reject(error)

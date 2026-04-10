@@ -1,6 +1,6 @@
 /**
  * Cash Management Page
- * Manage cash register operations
+ * Manage cash register operations with stock transfer
  */
 
 import { useState } from 'react'
@@ -13,6 +13,8 @@ import {
   Plus,
   Minus,
   History,
+  Package,
+  ArrowRight,
 } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -36,12 +38,19 @@ const movementSchema = z.object({
   description: z.string().optional(),
 })
 
+const transferSchema = z.object({
+  amount: z.number().positive('Le montant doit être positif'),
+  reason: z.string().min(1, 'Le motif est requis'),
+})
+
 type MovementForm = z.infer<typeof movementSchema>
+type TransferForm = z.infer<typeof transferSchema>
 
 export function Cash() {
   const { currency } = useUIStore()
   const queryClient = useQueryClient()
   const [movementType, setMovementType] = useState<'deposit' | 'withdrawal' | null>(null)
+  const [showTransferModal, setShowTransferModal] = useState(false)
 
   // Fetch balance
   const { data: balance } = useQuery({
@@ -61,41 +70,79 @@ export function Cash() {
     },
   })
 
-  // Form
+  // Movement form
   const {
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors },
+    register: registerMovement,
+    handleSubmit: handleSubmitMovement,
+    reset: resetMovement,
+    formState: { errors: movementErrors },
   } = useForm<MovementForm>({
     resolver: zodResolver(movementSchema),
   })
 
-  // Create movement mutation
+  // Transfer form
+  const {
+    register: registerTransfer,
+    handleSubmit: handleSubmitTransfer,
+    reset: resetTransfer,
+    formState: { errors: transferErrors },
+  } = useForm<TransferForm>({
+    resolver: zodResolver(transferSchema),
+  })
+
+  // Create movement mutation (POST to /cash/movements with type)
   const movementMutation = useMutation({
     mutationFn: async (data: MovementForm) => {
-      const endpoint = movementType === 'deposit' ? CASH.DEPOSIT : CASH.WITHDRAWAL
-      return apiClient.post(endpoint, data)
+      return apiClient.post(CASH.MOVEMENTS, {
+        ...data,
+        type: movementType,
+      })
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['cash-balance'] })
       queryClient.invalidateQueries({ queryKey: ['cash-movements'] })
-      closeForm()
+      closeMovementForm()
     },
   })
 
-  const openForm = (type: 'deposit' | 'withdrawal') => {
+  // Transfer to stock mutation
+  const transferMutation = useMutation({
+    mutationFn: async (data: TransferForm) => {
+      return apiClient.post(CASH.TRANSFER_TO_STOCK, data)
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['cash-balance'] })
+      queryClient.invalidateQueries({ queryKey: ['cash-movements'] })
+      closeTransferModal()
+    },
+  })
+
+  const openMovementForm = (type: 'deposit' | 'withdrawal') => {
     setMovementType(type)
-    reset()
+    resetMovement()
   }
 
-  const closeForm = () => {
+  const closeMovementForm = () => {
     setMovementType(null)
-    reset()
+    resetMovement()
   }
 
-  const onSubmit = (data: MovementForm) => {
+  const openTransferModal = () => {
+    setShowTransferModal(true)
+    resetTransfer()
+  }
+
+  const closeTransferModal = () => {
+    setShowTransferModal(false)
+    resetTransfer()
+  }
+
+  const onSubmitMovement = (data: MovementForm) => {
     movementMutation.mutate(data)
+  }
+
+  const onSubmitTransfer = (data: TransferForm) => {
+    transferMutation.mutate(data)
   }
 
   const columns: Column<CashMovement>[] = [
@@ -103,17 +150,19 @@ export function Cash() {
       key: 'type',
       header: 'Type',
       render: (movement) => {
-        const variants: Record<string, 'success' | 'error' | 'info' | 'default'> = {
+        const variants: Record<string, 'success' | 'error' | 'info' | 'warning' | 'default'> = {
           deposit: 'success',
           withdrawal: 'error',
           sale: 'info',
           adjustment: 'default',
+          stock_transfer: 'warning',
         }
         const labels: Record<string, string> = {
           deposit: 'Dépôt',
           withdrawal: 'Retrait',
           sale: 'Vente',
           adjustment: 'Ajustement',
+          stock_transfer: 'Transfert Stock',
         }
         return (
           <Badge variant={variants[movement.type] || 'default'}>
@@ -198,20 +247,31 @@ export function Cash() {
           <CardTitle>Opérations</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <Button
               variant="primary"
               leftIcon={<Plus className="h-4 w-4" />}
-              onClick={() => openForm('deposit')}
+              onClick={() => openMovementForm('deposit')}
             >
               Dépôt
             </Button>
             <Button
               variant="outline"
               leftIcon={<Minus className="h-4 w-4" />}
-              onClick={() => openForm('withdrawal')}
+              onClick={() => openMovementForm('withdrawal')}
             >
               Retrait
+            </Button>
+            <Button
+              variant="outline"
+              leftIcon={<Package className="h-4 w-4" />}
+              onClick={openTransferModal}
+              className="border-amber-300 text-amber-700 hover:bg-amber-50"
+            >
+              <span className="flex items-center gap-2">
+                Transférer vers Stock
+                <ArrowRight className="h-4 w-4" />
+              </span>
             </Button>
           </div>
         </CardContent>
@@ -238,24 +298,24 @@ export function Cash() {
       {/* Movement Form Modal */}
       <Modal
         isOpen={!!movementType}
-        onClose={closeForm}
+        onClose={closeMovementForm}
         title={movementType === 'deposit' ? 'Dépôt en caisse' : 'Retrait de caisse'}
       >
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={handleSubmitMovement(onSubmitMovement)} className="space-y-4">
           <Input
             label="Montant"
             type="number"
             placeholder="0"
-            error={errors.amount?.message}
-            {...register('amount', { valueAsNumber: true })}
+            error={movementErrors.amount?.message}
+            {...registerMovement('amount', { valueAsNumber: true })}
           />
           <Input
             label="Description (optionnel)"
             placeholder="Motif du mouvement"
-            {...register('description')}
+            {...registerMovement('description')}
           />
           <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="outline" onClick={closeForm}>
+            <Button type="button" variant="outline" onClick={closeMovementForm}>
               Annuler
             </Button>
             <Button
@@ -264,6 +324,64 @@ export function Cash() {
               isLoading={movementMutation.isPending}
             >
               {movementType === 'deposit' ? 'Déposer' : 'Retirer'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Transfer to Stock Modal */}
+      <Modal
+        isOpen={showTransferModal}
+        onClose={closeTransferModal}
+        title="Transférer vers Stock"
+      >
+        <form onSubmit={handleSubmitTransfer(onSubmitTransfer)} className="space-y-4">
+          <div className="p-4 bg-amber-50 rounded-lg border border-amber-200 mb-4">
+            <div className="flex items-start gap-3">
+              <Package className="h-5 w-5 text-amber-600 mt-0.5" />
+              <div>
+                <p className="text-sm font-medium text-amber-800">
+                  Transfert de fonds vers le stock
+                </p>
+                <p className="text-xs text-amber-700 mt-1">
+                  Ce montant sera retiré de la caisse et alloué aux achats de stock.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <Input
+            label="Montant à transférer"
+            type="number"
+            placeholder="0"
+            error={transferErrors.amount?.message}
+            leftIcon={<Wallet className="h-4 w-4" />}
+            {...registerTransfer('amount', { valueAsNumber: true })}
+          />
+          <Input
+            label="Motif du transfert"
+            placeholder="Ex: Achat ingrédients, Réapprovisionnement..."
+            error={transferErrors.reason?.message}
+            {...registerTransfer('reason')}
+          />
+
+          {balance?.currentBalance && (
+            <p className="text-sm text-slate-500">
+              Solde disponible: <strong>{formatCurrency(balance.currentBalance, currency)}</strong>
+            </p>
+          )}
+
+          <div className="flex justify-end gap-3 pt-4">
+            <Button type="button" variant="outline" onClick={closeTransferModal}>
+              Annuler
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              isLoading={transferMutation.isPending}
+              leftIcon={<ArrowRight className="h-4 w-4" />}
+            >
+              Transférer
             </Button>
           </div>
         </form>

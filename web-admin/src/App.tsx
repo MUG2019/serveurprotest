@@ -37,6 +37,7 @@ const AuditLogs = lazy(() => import('@/pages/AuditLogs'))
 const Backups = lazy(() => import('@/pages/Backups'))
 const StockStats = lazy(() => import('@/pages/StockStats'))
 const StockAudit = lazy(() => import('@/pages/StockAudit'))
+const StaffPerformance = lazy(() => import('@/pages/StaffPerformance'))
 const RestaurantInfo = lazy(() => import('@/pages/RestaurantInfo'))
 const Profile = lazy(() => import('@/pages/Profile'))
 const ChangePassword = lazy(() => import('@/pages/ChangePassword'))
@@ -214,6 +215,14 @@ function AppContent() {
           }
         />
         <Route path="/reports" element={<Reports />} />
+        <Route
+          path="/staff-performance"
+          element={
+            <SuspenseWrapper>
+              <StaffPerformance />
+            </SuspenseWrapper>
+          }
+        />
         <Route path="/settings" element={<Settings />} />
         <Route
           path="/restaurant-info"
