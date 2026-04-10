@@ -11,15 +11,15 @@ export const AUTH = {
   CHANGE_PASSWORD: '/auth/change-password',
 } as const
 
-// Dashboard & Stats (aligned with mobile: /api/stats)
+// Dashboard & Stats (cloudSync routes)
 export const STATS = {
   DASHBOARD: '/stats/dashboard',
   FILTERED: '/stats/filtered',
-  GENERAL: '/stats',
   PAYMENT_STATS: '/stats/payment-stats',
   ORDER_TYPE_STATS: '/stats/order-type-stats',
-  DAILY_REVENUE: '/stats/daily-revenue',
+  DAILY_REVENUE: '/stats/daily',
   TOP_ITEMS: '/stats/top-items',
+  STAFF_PERFORMANCE: '/stats/staff-performance',
 } as const
 
 // Orders
@@ -66,11 +66,10 @@ export const USERS = {
   TOGGLE_ACTIVE: (id: number) => `/users/${id}/toggle-active`,
 } as const
 
-// Cash Management (aligned with server routes)
+// Cash Management (cloudSync routes)
 export const CASH = {
   BALANCE: '/cash/balance',
   MOVEMENTS: '/cash/movements',
-  CLOSE_DAY: '/cash/close-day',
   TRANSFER_TO_STOCK: '/cash/transfer-to-stock',
 } as const
 
@@ -97,7 +96,7 @@ export const DEVICES = {
   UPDATE_TYPE: (id: string) => `/connected-devices/${id}/type`,
 } as const
 
-// Alerts (aligned with server routes)
+// Alerts (cloudSync routes)
 export const ALERTS = {
   LIST: '/alerts',
   BY_ID: (id: number) => `/alerts/${id}`,
@@ -121,17 +120,16 @@ export const BACKUPS = {
   DOWNLOAD: (id: string) => `/backups/${id}/download`,
 } as const
 
-// Stock (aligned with server routes)
+// Stock (cloudSync routes)
 export const STOCK = {
-  LIST: '/stock',
   STATS: '/stock/stats',
-  AUDIT: '/stock/audit',
   INGREDIENTS: '/stock/ingredients',
   SUPPLIERS: '/stock/suppliers',
-  MOVEMENTS: '/stock/movements',
-  WASTE: '/stock/waste',
   PURCHASES: '/stock/purchases',
+  OUTPUTS: '/stock/outputs',
   ALERTS: '/stock/alerts',
+  AUDIT: '/stock/audit',
+  LOW_STOCK: '/stock/low-stock',
 } as const
 
 // Reports
