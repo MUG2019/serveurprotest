@@ -5,8 +5,8 @@
 
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import axios from 'axios'
 import type { User } from '@/types'
-import apiClient from '@/api/client'
 import { AUTH } from '@/api/endpoints'
 
 interface AuthState {
@@ -49,7 +49,8 @@ export const useAuthStore = create<AuthStore>()(
         set({ isLoading: true, error: null })
 
         try {
-          const response = await apiClient.post(AUTH.LOGIN, {
+          // Use axios directly for auth routes (not under /api)
+          const response = await axios.post(AUTH.LOGIN, {
             email,
             password,
           })
@@ -89,7 +90,12 @@ export const useAuthStore = create<AuthStore>()(
 
       logout: async () => {
         try {
-          await apiClient.post(AUTH.LOGOUT)
+          const token = localStorage.getItem('auth_token')
+          if (token) {
+            await axios.post(AUTH.LOGOUT, {}, {
+              headers: { Authorization: `Bearer ${token}` }
+            })
+          }
         } catch {
           // Continue with local logout even if API call fails
         }
