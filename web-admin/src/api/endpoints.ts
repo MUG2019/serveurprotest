@@ -27,8 +27,8 @@ export const ORDERS = {
   LIST: '/orders',
   BY_ID: (id: string) => `/orders/${id}`,
   BY_STATUS: (status: string) => `/orders?status=${status}`,
-  TODAY: '/orders/today',
-  HISTORY: '/orders/history',
+  ACTIVE: '/orders/active',
+  FILTERED: '/orders/filtered',
 } as const
 
 // Menu (aligned with mobile: /api/menu)

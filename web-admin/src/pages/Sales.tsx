@@ -133,15 +133,6 @@ export function Sales() {
   // Calculate date range
   const { start, end } = useMemo(() => getDateRange(dateRange), [dateRange])
 
-  // Fetch filtered stats
-  const { data: statsData } = useQuery({
-    queryKey: ['sales-stats', dateRange, start, end],
-    queryFn: async () => {
-      const response = await apiClient.get(`${STATS.FILTERED}?start=${start}&end=${end}`)
-      return response.data
-    },
-  })
-
   // Fetch payment stats
   const { data: paymentStats } = useQuery({
     queryKey: ['payment-stats', dateRange, start, end],
@@ -169,38 +160,71 @@ export function Sales() {
     },
   })
 
-  // Fetch orders
+  // Fetch orders (like mobile: get all served orders then filter locally)
   const { data: ordersData, isLoading } = useQuery({
-    queryKey: ['orders', page, search, statusFilter, start, end],
+    queryKey: ['orders', statusFilter],
     queryFn: async () => {
-      const params = new URLSearchParams({
-        page: page.toString(),
-        pageSize: pageSize.toString(),
-        start: start.toString(),
-        end: end.toString(),
-      })
-      if (search) params.append('search', search)
-      if (statusFilter) params.append('status', statusFilter)
-
-      const response = await apiClient.get(`${ORDERS.HISTORY}?${params}`)
+      const status = statusFilter || 'served'
+      const response = await apiClient.get(`${ORDERS.LIST}?status=${status}`)
       return response.data
     },
   })
 
-  // Calculate summary stats
+  // Filter orders by date range and search (like mobile)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const filteredOrders = useMemo((): any[] => {
+    if (!ordersData) return []
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let filtered: any[] = Array.isArray(ordersData) ? ordersData : (ordersData.data || [])
+
+    // Filter by date range
+    filtered = filtered.filter((o) => {
+      const createdAt = o.createdAt || o.created_at
+      return createdAt >= start && createdAt <= end
+    })
+
+    // Filter by search
+    if (search) {
+      const searchLower = search.toLowerCase()
+      filtered = filtered.filter((o) =>
+        o.id?.toLowerCase().includes(searchLower) ||
+        o.tableName?.toLowerCase().includes(searchLower) ||
+        o.table_name?.toLowerCase().includes(searchLower)
+      )
+    }
+
+    // Sort by date descending
+    return filtered.sort((a, b) => {
+      const aDate = a.createdAt || a.created_at || 0
+      const bDate = b.createdAt || b.created_at || 0
+      return bDate - aDate
+    })
+  }, [ordersData, start, end, search])
+
+  // Paginate orders
+  const paginatedOrders = useMemo(() => {
+    const startIndex = (page - 1) * pageSize
+    return filteredOrders.slice(startIndex, startIndex + pageSize)
+  }, [filteredOrders, page, pageSize])
+
+  const totalPages = Math.ceil(filteredOrders.length / pageSize)
+
+  // Calculate summary stats from filtered orders (like mobile)
   const summary = useMemo(() => {
-    const stats = statsData || {}
-    const totalRevenue = stats.served_revenue || stats.revenue || 0
-    const totalOrders = stats.served_orders || stats.orders || 0
+    const totalRevenue = filteredOrders.reduce((sum: number, o) => {
+      return sum + (o.total || o.total_amount || 0)
+    }, 0)
+    const totalOrders = filteredOrders.length
     const avgTicket = totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0
+    const cancelledOrders = filteredOrders.filter((o) => o.status === 'cancelled').length
 
     return {
       totalRevenue,
       totalOrders,
       avgTicket,
-      cancelledOrders: stats.cancelled_orders || 0,
+      cancelledOrders,
     }
-  }, [statsData])
+  }, [filteredOrders])
 
   // Calculate total from payment stats
   const totalPayments = useMemo(() => {
@@ -214,29 +238,31 @@ export function Sales() {
     return orderTypeStats.reduce((sum, stat) => sum + stat.total, 0)
   }, [orderTypeStats])
 
-  const columns: Column<Order>[] = [
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const columns: Column<any>[] = [
     {
       key: 'id',
       header: 'ID',
       width: '100px',
       render: (order) => (
-        <span className="font-mono text-sm">{order.id.slice(0, 8)}</span>
+        <span className="font-mono text-sm">{order.id?.slice(0, 8)}</span>
       ),
     },
     {
       key: 'tableName',
       header: 'Table',
-      render: (order) => order.tableName || '-',
+      render: (order) => order.tableName || order.table_name || '-',
     },
     {
       key: 'orderType',
       header: 'Type',
       render: (order) => {
-        const Icon = orderTypeIcons[order.orderType] || ChefHat
+        const orderType = order.orderType || order.order_type || 'dine_in'
+        const Icon = orderTypeIcons[orderType] || ChefHat
         return (
           <div className="flex items-center gap-2">
             <Icon className="h-4 w-4 text-slate-400" />
-            <span>{orderTypeLabels[order.orderType] || order.orderType}</span>
+            <span>{orderTypeLabels[orderType] || orderType}</span>
           </div>
         )
       },
@@ -251,7 +277,7 @@ export function Sales() {
       header: 'Total',
       render: (order) => (
         <span className="font-semibold text-green-600">
-          {formatCurrency(order.total, currency)}
+          {formatCurrency(order.total || order.total_amount || 0, currency)}
         </span>
       ),
     },
@@ -264,7 +290,7 @@ export function Sales() {
       key: 'createdAt',
       header: 'Date',
       sortable: true,
-      render: (order) => formatDateTime(order.createdAt),
+      render: (order) => formatDateTime(order.createdAt || order.created_at),
     },
   ]
 
@@ -533,7 +559,7 @@ export function Sales() {
         {/* Table */}
         <DataTable<Order>
           columns={columns}
-          data={ordersData?.data || ordersData || []}
+          data={paginatedOrders}
           keyExtractor={(order) => order.id}
           isLoading={isLoading}
           emptyTitle="Aucune commande"
@@ -553,12 +579,12 @@ export function Sales() {
         />
 
         {/* Pagination */}
-        {ordersData && (ordersData.totalPages > 1 || ordersData.total > pageSize) && (
+        {totalPages > 1 && (
           <div className="p-4 border-t border-slate-200 dark:border-slate-700">
             <Pagination
               currentPage={page}
-              totalPages={ordersData.totalPages || 1}
-              totalItems={ordersData.total || 0}
+              totalPages={totalPages}
+              totalItems={filteredOrders.length}
               pageSize={pageSize}
               onPageChange={setPage}
             />
