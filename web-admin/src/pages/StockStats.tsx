@@ -91,53 +91,112 @@ export function StockStats() {
   })
 
   // Fetch stock stats
-  const { data: statsData, isLoading: loadingStats } = useQuery<StockStats>({
+  const { data: statsData, isLoading: loadingStats } = useQuery({
     queryKey: ['stock-stats'],
-    queryFn: async () => {
+    queryFn: async (): Promise<StockStats> => {
       const response = await apiClient.get(STOCK.STATS)
-      return response.data
+      const data = response.data || {}
+      // Normalize snake_case from API to camelCase
+      return {
+        totalItems: data.total_items || data.totalItems || 0,
+        totalValue: data.total_value || data.totalValue || 0,
+        lowStockItems: data.low_stock_items || data.lowStockItems || 0,
+        outOfStockItems: data.out_of_stock_items || data.outOfStockItems || 0,
+        ingredients: (data.ingredients || []).map((i: any) => ({
+          id: i.id,
+          name: i.name,
+          currentStock: i.current_stock ?? i.currentStock ?? 0,
+          minimumStock: i.minimum_stock ?? i.minimumStock ?? 0,
+          unit: i.unit,
+          costPerUnit: i.cost_per_unit ?? i.costPerUnit ?? 0,
+          supplier: i.supplier,
+        })),
+      }
     },
   })
 
   // Fetch stock movements
-  const { data: movements, isLoading: loadingMovements } = useQuery<StockMovement[]>({
+  const { data: movements, isLoading: loadingMovements } = useQuery({
     queryKey: ['stock-movements', startDate, endDate],
-    queryFn: async () => {
+    queryFn: async (): Promise<any[]> => {
       const response = await apiClient.get(STOCK.MOVEMENTS, {
         params: { start: new Date(startDate).getTime(), end: new Date(endDate).getTime() },
       })
-      return response.data?.data || response.data || []
+      const data = response.data?.data || response.data || []
+      // Normalize snake_case from API to camelCase
+      return (Array.isArray(data) ? data : []).map((m: any) => ({
+        id: m.id,
+        type: m.type || m.movement_type,
+        quantity: m.quantity,
+        unitCost: m.unit_cost ?? m.unitCost,
+        createdBy: m.created_by || m.createdBy || m.user_name || m.userName || '-',
+        createdAt: m.created_at || m.createdAt,
+        ingredient: m.ingredient || { name: m.ingredient_name || m.ingredientName || '-' },
+      }))
     },
   })
 
   // Fetch stock waste (pertes)
-  const { data: losses, isLoading: loadingLosses } = useQuery<StockLoss[]>({
+  const { data: losses, isLoading: loadingLosses } = useQuery({
     queryKey: ['stock-waste', startDate, endDate],
-    queryFn: async () => {
+    queryFn: async (): Promise<any[]> => {
       const response = await apiClient.get(STOCK.WASTE, {
         params: { start: new Date(startDate).getTime(), end: new Date(endDate).getTime() },
       })
-      return response.data?.data || response.data || []
+      const data = response.data?.data || response.data || []
+      // Normalize snake_case from API to camelCase
+      return (Array.isArray(data) ? data : []).map((l: any) => ({
+        id: l.id,
+        ingredientName: l.ingredient_name || l.ingredientName,
+        quantity: l.quantity,
+        unit: l.unit,
+        reason: l.reason || l.waste_reason,
+        value: l.value || l.total_value || 0,
+        createdBy: l.created_by || l.createdBy || l.user_name || '-',
+        createdAt: l.created_at || l.createdAt,
+      }))
     },
   })
 
   // Fetch stock purchases
-  const { data: purchases, isLoading: loadingPurchases } = useQuery<StockPurchase[]>({
+  const { data: purchases, isLoading: loadingPurchases } = useQuery({
     queryKey: ['stock-purchases', startDate, endDate],
-    queryFn: async () => {
+    queryFn: async (): Promise<any[]> => {
       const response = await apiClient.get(STOCK.PURCHASES, {
         params: { start: new Date(startDate).getTime(), end: new Date(endDate).getTime() },
       })
-      return response.data?.data || response.data || []
+      const data = response.data?.data || response.data || []
+      // Normalize snake_case from API to camelCase
+      return (Array.isArray(data) ? data : []).map((p: any) => ({
+        id: p.id,
+        supplierName: p.supplier_name || p.supplierName || '-',
+        ingredientName: p.ingredient_name || p.ingredientName,
+        quantity: p.quantity,
+        unit: p.unit,
+        unitCost: p.unit_cost ?? p.unitCost ?? 0,
+        totalCost: p.total_cost ?? p.totalCost ?? p.total ?? 0,
+        createdBy: p.created_by || p.createdBy || p.user_name || '-',
+        createdAt: p.created_at || p.createdAt,
+      }))
     },
   })
 
   // Fetch stock alerts
-  const { data: alerts, isLoading: loadingAlerts } = useQuery<StockAlert[]>({
+  const { data: alerts, isLoading: loadingAlerts } = useQuery({
     queryKey: ['stock-alerts'],
-    queryFn: async () => {
+    queryFn: async (): Promise<any[]> => {
       const response = await apiClient.get(STOCK.ALERTS)
-      return response.data?.data || response.data || []
+      const data = response.data?.data || response.data || []
+      // Normalize snake_case from API to camelCase
+      return (Array.isArray(data) ? data : []).map((a: any) => ({
+        id: a.id,
+        type: a.type || a.alert_type || 'low_stock',
+        ingredientName: a.ingredient_name || a.ingredientName,
+        currentStock: a.current_stock ?? a.currentStock ?? 0,
+        minimumStock: a.minimum_stock ?? a.minimumStock ?? 0,
+        unit: a.unit,
+        createdAt: a.created_at || a.createdAt,
+      }))
     },
   })
 

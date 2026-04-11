@@ -120,30 +120,33 @@ export const BACKUPS = {
   DOWNLOAD: (id: string) => `/backups/${id}/download`,
 } as const
 
-// Stock (cloudSync routes)
+// Stock (cloudSync routes - aligned with mobile)
 export const STOCK = {
   STATS: '/stock/stats',
+  CASH: '/stock/cash',
   INGREDIENTS: '/stock/ingredients',
   SUPPLIERS: '/stock/suppliers',
   PURCHASES: '/stock/purchases',
+  PURCHASES_STATS: '/stock/purchases/stats',
   OUTPUTS: '/stock/outputs',
+  OUTPUTS_STATS: '/stock/outputs/stats',
   ALERTS: '/stock/alerts',
   AUDIT: '/stock/audit',
+  AUDIT_STATS: '/stock/audit/stats',
   LOW_STOCK: '/stock/low-stock',
   MOVEMENTS: '/stock/movements',
   WASTE: '/stock/waste',
   WASTE_STATS: '/stock/waste/stats',
   WASTE_REASONS: '/stock/waste-reasons',
+  NOTIFICATIONS: '/stock/notifications',
 } as const
 
-// Reports
+// Reports (using stats routes)
 export const REPORTS = {
-  SALES: '/reports/sales',
-  FINANCE: '/reports/finance',
-  STOCK: '/reports/stock',
-  STAFF: '/reports/staff',
-  EXPORT_PDF: '/reports/export/pdf',
-  EXPORT_EXCEL: '/reports/export/excel',
+  SALES: '/stats/filtered',
+  FINANCE: '/stats/finance/report',
+  FINANCE_EXCEL: '/stats/finance/export-excel',
+  STAFF: '/stats/staff-performance',
 } as const
 
 // Settings

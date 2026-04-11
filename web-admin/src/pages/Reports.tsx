@@ -85,21 +85,54 @@ export function Reports() {
     [startDate, endDate]
   )
 
-  // Fetch report data
+  // Fetch report data (aligned with mobile - uses /api/stats/finance/report)
   const { data } = useQuery<ReportData>({
     queryKey: ['reports', dateRange],
     queryFn: async () => {
-      const [salesRes, financeRes, stockRes, staffRes] = await Promise.all([
-        apiClient.get(REPORTS.SALES, { params: dateRange }),
-        apiClient.get(REPORTS.FINANCE, { params: dateRange }),
-        apiClient.get(REPORTS.STOCK, { params: dateRange }),
-        apiClient.get(REPORTS.STAFF, { params: dateRange }),
-      ])
+      // Finance report contains all the data like mobile
+      const financeRes = await apiClient.get(REPORTS.FINANCE, { params: dateRange })
+      const reportData = financeRes.data || {}
+
+      // Map the finance report data to our expected format
+      // Handle both snake_case from API and camelCase
       return {
-        sales: salesRes.data,
-        finance: financeRes.data,
-        stock: stockRes.data,
-        staff: staffRes.data,
+        sales: {
+          totalRevenue: reportData.total_revenue || reportData.totalRevenue || 0,
+          totalOrders: reportData.total_orders || reportData.totalOrders || 0,
+          averageTicket: reportData.average_ticket || reportData.averageTicket || 0,
+          dailyData: (reportData.daily_data || reportData.dailyData || []).map((d: any) => ({
+            date: d.date,
+            revenue: d.revenue || d.total || 0,
+            orders: d.orders || d.count || 0,
+          })),
+        },
+        finance: {
+          revenue: reportData.total_revenue || reportData.totalRevenue || 0,
+          expenses: reportData.total_expenses || reportData.totalExpenses || 0,
+          profit: reportData.net_profit || reportData.netProfit || reportData.profit || 0,
+          profitMargin: reportData.profit_margin || reportData.profitMargin || 0,
+          expensesByCategory: (reportData.expenses_by_category || reportData.expensesByCategory || []).map((e: any) => ({
+            category: e.category || e.name,
+            amount: e.amount || e.total || 0,
+          })),
+        },
+        stock: {
+          totalValue: reportData.stock_value || reportData.stockValue || 0,
+          lowStockItems: reportData.low_stock_count || reportData.lowStockCount || 0,
+          movements: (reportData.stock_movements || reportData.stockMovements || []).map((m: any) => ({
+            date: m.date,
+            purchases: m.purchases || m.entries || 0,
+            consumption: m.consumption || m.exits || 0,
+          })),
+        },
+        staff: {
+          totalUsers: reportData.total_staff || reportData.totalStaff || reportData.staff?.length || 0,
+          salesByUser: (reportData.staff_performance || reportData.staffPerformance || reportData.staff || []).map((s: any) => ({
+            name: s.name || s.user_name || s.userName || 'Inconnu',
+            orders: s.orders || s.order_count || s.orderCount || 0,
+            revenue: s.revenue || s.total || s.total_revenue || 0,
+          })),
+        },
       }
     },
   })

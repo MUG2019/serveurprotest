@@ -35,7 +35,17 @@ export function Devices() {
     queryKey: ['devices'],
     queryFn: async () => {
       const response = await apiClient.get(DEVICES.LIST)
-      return response.data
+      const data = response.data || []
+      // Normalize snake_case from API to camelCase
+      return (Array.isArray(data) ? data : []).map((d: any) => ({
+        id: d.id,
+        deviceId: d.device_id || d.deviceId,
+        deviceName: d.device_name || d.deviceName,
+        deviceType: d.device_type || d.deviceType,
+        isOnline: d.is_online === 1 || d.is_online === true || d.isOnline,
+        lastSeen: d.last_seen_at || d.last_seen || d.lastSeen || d.connected_at,
+        ipAddress: d.ip_address || d.ipAddress,
+      }))
     },
     refetchInterval: 30000, // Refresh every 30 seconds
   })

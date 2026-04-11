@@ -56,7 +56,18 @@ export function Settings() {
     queryKey: ['settings'],
     queryFn: async () => {
       const response = await apiClient.get(SETTINGS.GET)
-      return response.data
+      const data = response.data || {}
+      // Normalize snake_case from API to camelCase
+      return {
+        currency: data.currency || 'XOF',
+        timezone: data.timezone || 'Africa/Dakar',
+        taxRate: data.tax_rate ?? data.taxRate ?? 0,
+        serviceChargeRate: data.service_charge_rate ?? data.serviceChargeRate ?? 0,
+        autoBackup: data.auto_backup ?? data.autoBackup ?? false,
+        backupFrequency: data.backup_frequency || data.backupFrequency || 'daily',
+        lowStockThreshold: data.low_stock_threshold ?? data.lowStockThreshold ?? 10,
+        enableNotifications: data.enable_notifications ?? data.enableNotifications ?? true,
+      }
     },
   })
 
@@ -73,7 +84,18 @@ export function Settings() {
   // Update mutation
   const updateMutation = useMutation({
     mutationFn: async (data: SettingsData) => {
-      return apiClient.put(SETTINGS.UPDATE, data)
+      // Convert camelCase to snake_case for API
+      const payload = {
+        currency: data.currency,
+        timezone: data.timezone,
+        tax_rate: data.taxRate,
+        service_charge_rate: data.serviceChargeRate,
+        auto_backup: data.autoBackup,
+        backup_frequency: data.backupFrequency,
+        low_stock_threshold: data.lowStockThreshold,
+        enable_notifications: data.enableNotifications,
+      }
+      return apiClient.put(SETTINGS.UPDATE, payload)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['settings'] })

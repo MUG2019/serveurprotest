@@ -36,7 +36,16 @@ export function Backups() {
     queryKey: ['backups'],
     queryFn: async () => {
       const response = await apiClient.get(BACKUPS.LIST)
-      return response.data
+      const data = response.data || []
+      // Normalize snake_case from API to camelCase
+      return (Array.isArray(data) ? data : []).map((b: any) => ({
+        id: b.id,
+        filename: b.filename || b.file_name,
+        size: b.size || b.file_size || 0,
+        type: b.type || b.backup_type || 'manual',
+        status: b.status || 'completed',
+        createdAt: b.created_at || b.createdAt,
+      }))
     },
   })
 

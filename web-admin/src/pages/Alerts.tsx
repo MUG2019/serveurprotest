@@ -38,7 +38,16 @@ export function Alerts() {
     queryKey: ['alerts'],
     queryFn: async () => {
       const response = await apiClient.get(ALERTS.LIST)
-      return response.data
+      const data = response.data || []
+      // Normalize snake_case from API to camelCase
+      return (Array.isArray(data) ? data : []).map((a: any) => ({
+        id: a.id,
+        type: a.type || a.alert_type || 'info',
+        title: a.title,
+        message: a.message,
+        read: a.read || a.is_read || false,
+        createdAt: a.created_at || a.createdAt,
+      }))
     },
   })
 

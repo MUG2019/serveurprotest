@@ -64,7 +64,27 @@ export function AuditLogs() {
       if (entityFilter) params.append('entity', entityFilter)
 
       const response = await apiClient.get(`${AUDIT_LOGS.LIST}?${params}`)
-      return response.data
+      const result = response.data || {}
+
+      // Normalize snake_case from API to camelCase
+      const logs = (result.data || result.logs || result || [])
+      const normalizedLogs = (Array.isArray(logs) ? logs : []).map((log: any) => ({
+        id: log.id,
+        action: log.action,
+        entity: log.entity || log.entity_type,
+        entityId: log.entity_id || log.entityId,
+        userId: log.user_id || log.userId,
+        user: log.user || { name: log.user_name || log.userName || '-' },
+        ipAddress: log.ip_address || log.ipAddress,
+        createdAt: log.created_at || log.createdAt,
+        details: log.details,
+      }))
+
+      return {
+        data: normalizedLogs,
+        total: result.total || result.count || normalizedLogs.length,
+        totalPages: result.totalPages || result.total_pages || Math.ceil((result.total || normalizedLogs.length) / pageSize),
+      }
     },
   })
 
