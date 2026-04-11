@@ -130,6 +130,10 @@ export const STOCK = {
   ALERTS: '/stock/alerts',
   AUDIT: '/stock/audit',
   LOW_STOCK: '/stock/low-stock',
+  MOVEMENTS: '/stock/movements',
+  WASTE: '/stock/waste',
+  WASTE_STATS: '/stock/waste/stats',
+  WASTE_REASONS: '/stock/waste-reasons',
 } as const
 
 // Reports
