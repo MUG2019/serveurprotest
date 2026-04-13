@@ -8805,54 +8805,81 @@ router.get('/health', (req, res) => {
 router.get('/stats/staff-performance', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { start, end, role } = req.query;
+    const { start, end } = req.query;
     const startTs = start ? parseInt(start) : 0;
     const endTs = end ? parseInt(end) : Date.now();
 
-    // Récupérer uniquement les serveurs (par défaut) ou le rôle spécifié
-    // Les rôles serveur peuvent être: 'server', 'serveur', 'waiter'
-    let roleFilter = "AND (LOWER(role) IN ('server', 'serveur', 'waiter'))";
-    if (role === 'all') {
-      roleFilter = ''; // Tous les rôles
-    } else if (role) {
-      roleFilter = `AND LOWER(role) = '${role.toLowerCase()}'`;
-    }
+    // Approche directe: agréger par server_name depuis les commandes
+    // Cela évite les duplications causées par plusieurs utilisateurs correspondant aux mêmes commandes
+    const staffStats = db.prepare(`
+      SELECT
+        server_name,
+        COUNT(*) as orders_count,
+        COALESCE(SUM(total_amount), 0) as total_revenue,
+        COALESCE(AVG(total_amount), 0) as average_order,
+        COUNT(DISTINCT id) as unique_orders
+      FROM restaurant_orders
+      WHERE restaurant_id = ?
+        AND status = 'served'
+        AND created_at BETWEEN ? AND ?
+        AND server_name IS NOT NULL
+        AND server_name != ''
+      GROUP BY server_name
+      ORDER BY total_revenue DESC
+    `).all(req.restaurantId, startTs, endTs);
 
+    // Récupérer tous les utilisateurs pour enrichir les données
     const users = db.prepare(`
       SELECT id, username, full_name, role
       FROM restaurant_users
-      WHERE restaurant_id = ? AND is_active = 1 ${roleFilter}
+      WHERE restaurant_id = ? AND is_active = 1
     `).all(req.restaurantId);
 
-    // Calculer les performances pour chaque utilisateur
-    const staffPerformance = users.map(user => {
-      // Chercher les commandes par username OU full_name (exclure les annulées)
-      const stats = db.prepare(`
-        SELECT
-          COUNT(*) as orders_count,
-          COALESCE(SUM(total_amount), 0) as total_revenue,
-          COALESCE(AVG(total_amount), 0) as average_order
-        FROM restaurant_orders
-        WHERE restaurant_id = ?
-          AND (server_name = ? OR server_name = ?)
-          AND status = 'served'
-          AND created_at BETWEEN ? AND ?
-      `).get(req.restaurantId, user.username, user.full_name, startTs, endTs);
-
-      return {
-        user_id: user.id,
-        username: user.username,
-        full_name: user.full_name,
-        name: user.full_name || user.username,
-        role: user.role,
-        orders_count: stats?.orders_count || 0,
-        total_revenue: stats?.total_revenue || 0,
-        average_order: stats?.average_order || 0
-      };
+    // Créer un map pour lookup rapide par nom
+    const userMap = new Map();
+    users.forEach(user => {
+      if (user.username) userMap.set(user.username.toLowerCase(), user);
+      if (user.full_name) userMap.set(user.full_name.toLowerCase(), user);
     });
 
-    // Trier par revenu total décroissant
-    staffPerformance.sort((a, b) => b.total_revenue - a.total_revenue);
+    // Compter les articles vendus par serveur
+    const itemsSold = db.prepare(`
+      SELECT
+        o.server_name,
+        COALESCE(SUM(oi.quantity), 0) as items_sold
+      FROM restaurant_orders o
+      LEFT JOIN restaurant_order_items oi ON o.id = oi.order_id
+      WHERE o.restaurant_id = ?
+        AND o.status = 'served'
+        AND o.created_at BETWEEN ? AND ?
+        AND o.server_name IS NOT NULL
+        AND o.server_name != ''
+      GROUP BY o.server_name
+    `).all(req.restaurantId, startTs, endTs);
+
+    // Créer un map pour les articles vendus
+    const itemsMap = new Map();
+    itemsSold.forEach(item => {
+      itemsMap.set(item.server_name, item.items_sold);
+    });
+
+    // Construire la réponse avec les données enrichies
+    const staffPerformance = staffStats.map((stat, index) => {
+      const user = userMap.get(stat.server_name?.toLowerCase());
+      return {
+        id: user?.id || `server_${index}`,
+        user_id: user?.id || `server_${index}`,
+        server_name: stat.server_name,
+        username: user?.username || stat.server_name,
+        full_name: user?.full_name || stat.server_name,
+        name: user?.full_name || user?.username || stat.server_name,
+        role: user?.role || 'server',
+        orders_count: stat.orders_count || 0,
+        total_revenue: stat.total_revenue || 0,
+        average_order: stat.average_order || 0,
+        items_sold: itemsMap.get(stat.server_name) || 0
+      };
+    });
 
     res.json({ success: true, data: staffPerformance });
   } catch (error) {

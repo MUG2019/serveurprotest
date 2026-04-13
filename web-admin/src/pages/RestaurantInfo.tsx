@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/Input'
 import { Skeleton } from '@/components/ui/Skeleton'
 import apiClient from '@/api/client'
 import { SETTINGS } from '@/api/endpoints'
-import type { Restaurant } from '@/types'
+import { useToast } from '@/components/ui/Toast'
 
 const restaurantSchema = z.object({
   name: z.string().min(1, 'Le nom est requis'),
@@ -30,12 +30,25 @@ type RestaurantForm = z.infer<typeof restaurantSchema>
 
 export function RestaurantInfo() {
   const queryClient = useQueryClient()
+  const toast = useToast()
 
-  const { data: restaurant, isLoading } = useQuery<Restaurant>({
+  const { data: restaurant, isLoading } = useQuery({
     queryKey: ['restaurant-info'],
     queryFn: async () => {
-      const response = await apiClient.get(SETTINGS.RESTAURANT_INFO)
-      return response.data
+      // Use /restaurant/info endpoint instead of /settings/restaurant
+      const response = await apiClient.get('/restaurant/info')
+      const data = response.data?.data || response.data || {}
+      return {
+        id: data.id,
+        name: data.name || '',
+        address: data.address || '',
+        phone: data.phone || '',
+        email: data.email || '',
+        website: data.website || '',
+        logo: data.logo,
+        currency: data.currency,
+        timezone: data.timezone,
+      }
     },
   })
 
@@ -54,6 +67,10 @@ export function RestaurantInfo() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['restaurant-info'] })
+      toast.success('Informations du restaurant enregistrées avec succès')
+    },
+    onError: () => {
+      toast.error('Erreur lors de l\'enregistrement des informations')
     },
   })
 

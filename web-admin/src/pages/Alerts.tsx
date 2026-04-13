@@ -37,15 +37,19 @@ export function Alerts() {
   const { data: alerts, isLoading } = useQuery<Alert[]>({
     queryKey: ['alerts'],
     queryFn: async () => {
-      const response = await apiClient.get(ALERTS.LIST)
-      const data = response.data || []
+      // Pass status=all to get all alerts (backend defaults to unread only)
+      const response = await apiClient.get(ALERTS.LIST, {
+        params: { status: 'all', limit: 100 }
+      })
+      // API returns { success: true, data: alerts[], stats: {...} }
+      const data = response.data?.data || response.data || []
       // Normalize snake_case from API to camelCase
       return (Array.isArray(data) ? data : []).map((a: any) => ({
         id: a.id,
         type: a.type || a.alert_type || 'info',
-        title: a.title,
-        message: a.message,
-        read: a.read || a.is_read || false,
+        title: a.title || 'Alerte',
+        message: a.message || '',
+        read: a.read === 1 || a.read === true || a.is_read === 1 || a.is_read === true,
         createdAt: a.created_at || a.createdAt,
       }))
     },
@@ -53,7 +57,8 @@ export function Alerts() {
 
   const markReadMutation = useMutation({
     mutationFn: async (id: number) => {
-      return apiClient.post(ALERTS.MARK_READ(id))
+      // Backend uses PUT for marking individual alerts as read
+      return apiClient.put(ALERTS.MARK_READ(id))
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['alerts'] })

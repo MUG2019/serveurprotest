@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { EmptyState } from '@/components/ui/EmptyState'
 import apiClient from '@/api/client'
 import { TABLES, ZONES } from '@/api/endpoints'
+import { useToast } from '@/components/ui/Toast'
 import type { Table, Zone } from '@/types'
 
 const tableSchema = z.object({
@@ -34,6 +35,7 @@ type TableForm = z.infer<typeof tableSchema>
 
 export function Tables() {
   const queryClient = useQueryClient()
+  const toast = useToast()
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingTable, setEditingTable] = useState<Table | null>(null)
   const [deletingTable, setDeletingTable] = useState<Table | null>(null)
@@ -71,14 +73,24 @@ export function Tables() {
 
   const saveMutation = useMutation({
     mutationFn: async (data: TableForm) => {
-      if (editingTable) {
-        return apiClient.put(TABLES.BY_ID(editingTable.id), data)
+      // Transform zoneId to zone_id for backend compatibility
+      const payload = {
+        name: data.name,
+        capacity: data.capacity,
+        zone_id: data.zoneId || null,
       }
-      return apiClient.post(TABLES.LIST, data)
+      if (editingTable) {
+        return apiClient.put(TABLES.BY_ID(editingTable.id), payload)
+      }
+      return apiClient.post(TABLES.LIST, payload)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tables'] })
+      toast.success(editingTable ? 'Table modifiée avec succès' : 'Table créée avec succès')
       closeForm()
+    },
+    onError: () => {
+      toast.error('Erreur lors de l\'enregistrement de la table')
     },
   })
 
@@ -88,7 +100,11 @@ export function Tables() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tables'] })
+      toast.success('Table supprimée avec succès')
       setDeletingTable(null)
+    },
+    onError: () => {
+      toast.error('Erreur lors de la suppression de la table')
     },
   })
 
@@ -98,6 +114,10 @@ export function Tables() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tables'] })
+      toast.success('Toutes les tables ont été réinitialisées')
+    },
+    onError: () => {
+      toast.error('Erreur lors de la réinitialisation des tables')
     },
   })
 

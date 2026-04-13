@@ -11,6 +11,7 @@ import { socketManager } from '@/lib/socket'
 import { useAuthStore } from '@/stores/authStore'
 import { useRestaurantStore } from '@/stores/restaurantStore'
 import { useUIStore } from '@/stores/uiStore'
+import { ToastProvider } from '@/components/ui/Toast'
 import {
   MainLayout,
   AuthLayout,
@@ -259,9 +260,11 @@ function AppContent() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <AppContent />
-      </BrowserRouter>
+      <ToastProvider>
+        <BrowserRouter>
+          <AppContent />
+        </BrowserRouter>
+      </ToastProvider>
     </QueryClientProvider>
   )
 }

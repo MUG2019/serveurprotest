@@ -96,13 +96,13 @@ export const DEVICES = {
   UPDATE_TYPE: (id: string) => `/connected-devices/${id}/type`,
 } as const
 
-// Alerts (cloudSync routes)
+// Alerts (cloudSync routes - mounted at /api/cloud)
 export const ALERTS = {
-  LIST: '/alerts',
-  BY_ID: (id: number) => `/alerts/${id}`,
-  MARK_READ: (id: number) => `/alerts/${id}/read`,
-  MARK_ALL_READ: '/alerts/read-all',
-  UNREAD_COUNT: '/alerts/unread',
+  LIST: '/cloud/alerts',
+  BY_ID: (id: number) => `/cloud/alerts/${id}`,
+  MARK_READ: (id: number) => `/cloud/alerts/${id}/read`,
+  MARK_ALL_READ: '/cloud/alerts/mark-all-read',
+  UNREAD_COUNT: '/cloud/alerts/unread',
 } as const
 
 // Audit Logs
@@ -120,25 +120,25 @@ export const BACKUPS = {
   DOWNLOAD: (id: string) => `/backups/${id}/download`,
 } as const
 
-// Stock (cloudSync routes - aligned with mobile)
+// Stock (cloudSync routes - aligned with mobile, mounted at /api/cloud)
 export const STOCK = {
-  STATS: '/stock/stats',
-  CASH: '/stock/cash',
-  INGREDIENTS: '/stock/ingredients',
-  SUPPLIERS: '/stock/suppliers',
-  PURCHASES: '/stock/purchases',
-  PURCHASES_STATS: '/stock/purchases/stats',
-  OUTPUTS: '/stock/outputs',
-  OUTPUTS_STATS: '/stock/outputs/stats',
-  ALERTS: '/stock/alerts',
-  AUDIT: '/stock/audit',
-  AUDIT_STATS: '/stock/audit/stats',
-  LOW_STOCK: '/stock/low-stock',
-  MOVEMENTS: '/stock/movements',
-  WASTE: '/stock/waste',
-  WASTE_STATS: '/stock/waste/stats',
-  WASTE_REASONS: '/stock/waste-reasons',
-  NOTIFICATIONS: '/stock/notifications',
+  STATS: '/cloud/stock/stats',
+  CASH: '/cloud/stock/cash',
+  INGREDIENTS: '/cloud/stock/ingredients',
+  SUPPLIERS: '/cloud/stock/suppliers',
+  PURCHASES: '/cloud/stock/purchases',
+  PURCHASES_STATS: '/cloud/stock/purchases/stats',
+  OUTPUTS: '/cloud/stock/outputs',
+  OUTPUTS_STATS: '/cloud/stock/outputs/stats',
+  ALERTS: '/cloud/stock/alerts',
+  AUDIT: '/cloud/stock/audit',
+  AUDIT_STATS: '/cloud/stock/audit/stats',
+  LOW_STOCK: '/cloud/stock/low-stock',
+  MOVEMENTS: '/cloud/stock/movements',
+  WASTE: '/cloud/stock/waste',
+  WASTE_STATS: '/cloud/stock/waste/stats',
+  WASTE_REASONS: '/cloud/stock/waste-reasons',
+  NOTIFICATIONS: '/cloud/stock/notifications',
 } as const
 
 // Reports (using stats routes)
@@ -153,7 +153,7 @@ export const REPORTS = {
 export const SETTINGS = {
   GET: '/settings',
   UPDATE: '/settings',
-  RESTAURANT_INFO: '/settings/restaurant',
+  RESTAURANT_INFO: '/restaurant',  // PUT /restaurant for updates
 } as const
 
 // Bill Sessions
