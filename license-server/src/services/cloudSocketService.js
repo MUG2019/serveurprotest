@@ -116,7 +116,7 @@ class CloudSocketService {
   /**
    * Enregistre un appareil avec authentification par restaurantId
    */
-  handleRegisterDevice(socket, { deviceId, deviceType, deviceName, licenseKey, restaurantId }) {
+  handleRegisterDevice(socket, { deviceId, deviceType, deviceName, licenseKey, restaurantId, userId, userName, serverId, serverName }) {
     try {
       console.log(`☁️ Tentative d'enregistrement: ${deviceName} (${deviceType}) pour restaurant ${restaurantId}`);
 
@@ -135,15 +135,20 @@ class CloudSocketService {
       const type = validTypes.includes(deviceType) ? deviceType : 'server';
       const name = deviceName || `Device-${deviceId?.slice(0, 8) || 'unknown'}`;
       const restId = validation.restaurantId;
+      // Capturer l'identité du serveur/utilisateur
+      const userIdValue = userId || serverId || null;
+      const userNameValue = userName || serverName || null;
 
-      console.log(`☁️ Enregistrement appareil cloud: ${name} (${type}) pour restaurant ${validation.restaurantName}`);
+      console.log(`☁️ Enregistrement appareil cloud: ${name} (${type}) pour restaurant ${validation.restaurantName}, userId: ${userIdValue}`);
 
-      // Stocker l'appareil
+      // Stocker l'appareil avec l'identité de l'utilisateur
       this.connectedDevices.set(deviceId, {
         socket,
         deviceType: type,
         deviceName: name,
         restaurantId: restId,
+        userId: userIdValue,
+        userName: userNameValue,
         connectedAt: Date.now()
       });
 
@@ -151,6 +156,8 @@ class CloudSocketService {
       socket.deviceType = type;
       socket.deviceName = name;
       socket.restaurantId = restId;
+      socket.userId = userIdValue;
+      socket.userName = userNameValue;
 
       // Rejoindre la room du restaurant
       const roomName = `restaurant:${restId}`;
@@ -238,16 +245,39 @@ class CloudSocketService {
         'SELECT * FROM restaurant_zones WHERE restaurant_id = ?'
       ).all(restaurantId);
 
-      const activeOrders = this.db.prepare(`
-        SELECT * FROM restaurant_orders
-        WHERE restaurant_id = ? AND status NOT IN ('served', 'cancelled')
-        ORDER BY created_at DESC
-      `).all(restaurantId);
+      // Filtrer les commandes et sessions par serveur pour les appareils de type 'server'
+      let activeOrders;
+      let openBillSessions;
 
-      const openBillSessions = this.db.prepare(`
-        SELECT * FROM restaurant_bill_sessions
-        WHERE restaurant_id = ? AND status = 'open'
-      `).all(restaurantId);
+      if (socket.deviceType === 'server' && (socket.deviceId || socket.userId)) {
+        // Pour les serveurs: ne montrer que leurs propres commandes et sessions
+        activeOrders = this.db.prepare(`
+          SELECT * FROM restaurant_orders
+          WHERE restaurant_id = ? AND status NOT IN ('served', 'cancelled')
+          AND (device_id = ? OR server_id = ? OR (device_id IS NULL AND server_id IS NULL))
+          ORDER BY created_at DESC
+        `).all(restaurantId, socket.deviceId, socket.userId);
+
+        openBillSessions = this.db.prepare(`
+          SELECT * FROM restaurant_bill_sessions
+          WHERE restaurant_id = ? AND status = 'open'
+          AND (device_id = ? OR server_id = ? OR (device_id IS NULL AND server_id IS NULL))
+        `).all(restaurantId, socket.deviceId, socket.userId);
+
+        console.log(`☁️ Filtrage pour serveur ${socket.deviceName}: ${activeOrders.length} commandes, ${openBillSessions.length} sessions`);
+      } else {
+        // Pour kitchen/admin/stock_manager: montrer toutes les commandes et sessions
+        activeOrders = this.db.prepare(`
+          SELECT * FROM restaurant_orders
+          WHERE restaurant_id = ? AND status NOT IN ('served', 'cancelled')
+          ORDER BY created_at DESC
+        `).all(restaurantId);
+
+        openBillSessions = this.db.prepare(`
+          SELECT * FROM restaurant_bill_sessions
+          WHERE restaurant_id = ? AND status = 'open'
+        `).all(restaurantId);
+      }
 
       const paymentMethods = this.db.prepare(
         'SELECT * FROM restaurant_payment_methods WHERE restaurant_id = ? AND is_active = 1'
@@ -295,6 +325,26 @@ class CloudSocketService {
         items: orderItems.filter(item => item.order_id === order.id)
       }));
 
+      // Ajouter des informations sur la propriété des tables pour les serveurs
+      let tableOwnership = {};
+      if (socket.deviceType === 'server') {
+        // Récupérer toutes les sessions ouvertes pour déterminer la propriété des tables
+        const allOpenSessions = this.db.prepare(`
+          SELECT table_name, device_id, server_id, server_name FROM restaurant_bill_sessions
+          WHERE restaurant_id = ? AND status = 'open'
+        `).all(restaurantId);
+
+        allOpenSessions.forEach(session => {
+          const isOwner = (session.device_id && session.device_id === socket.deviceId) ||
+                          (session.server_id && session.server_id === socket.userId);
+          tableOwnership[session.table_name] = {
+            isOwner,
+            serverName: session.server_name || 'Autre serveur',
+            occupiedByOther: !isOwner
+          };
+        });
+      }
+
       const syncData = {
         orders: ordersWithItems,
         menuItems,
@@ -307,6 +357,7 @@ class CloudSocketService {
         suppliers,
         ingredientCategories,
         reservations: todayReservations,
+        tableOwnership, // Info sur la propriété des tables
         timestamp: Date.now()
       };
 
@@ -345,18 +396,34 @@ class CloudSocketService {
       if (!billSessionId) {
         // Chercher ou créer une session ouverte pour cette table
         const existingSession = this.db.prepare(`
-          SELECT id FROM restaurant_bill_sessions
+          SELECT * FROM restaurant_bill_sessions
           WHERE restaurant_id = ? AND table_name = ? AND status = 'open'
         `).get(restaurantId, order.table_name);
 
         if (existingSession) {
+          // Vérifier que le serveur actuel est bien l'initiateur de la session (sauf admins)
+          if (socket.deviceType === 'server') {
+            const isOwner = (existingSession.device_id && existingSession.device_id === socket.deviceId) ||
+                            (existingSession.server_id && existingSession.server_id === socket.userId);
+            if (!isOwner) {
+              console.log(`⚠️ Commande refusée: table ${order.table_name} appartient à un autre serveur`);
+              socket.emit('order_created_confirmation', {
+                success: false,
+                error: 'Cette table est déjà occupée par un autre serveur'
+              });
+              return;
+            }
+          }
           billSessionId = existingSession.id;
         } else {
           billSessionId = uuidv4();
+          // Capturer l'identité du serveur depuis le socket ou la commande
+          const sessionServerId = socket.userId || order.server_id || order.serverId || null;
+          const sessionServerName = socket.userName || order.server_name || '';
           this.db.prepare(`
-            INSERT INTO restaurant_bill_sessions (id, restaurant_id, table_name, status, total_amount, server_name, created_at, updated_at)
-            VALUES (?, ?, ?, 'open', 0, ?, ?, ?)
-          `).run(billSessionId, restaurantId, order.table_name, order.server_name || '', now, now);
+            INSERT INTO restaurant_bill_sessions (id, restaurant_id, table_name, status, total_amount, server_name, server_id, device_id, created_at, updated_at)
+            VALUES (?, ?, ?, 'open', 0, ?, ?, ?, ?, ?)
+          `).run(billSessionId, restaurantId, order.table_name, sessionServerName, sessionServerId, socket.deviceId, now, now);
         }
       }
 
@@ -371,10 +438,14 @@ class CloudSocketService {
         return;
       }
 
-      // Créer la commande (avec notes générales et order_type)
+      // Capturer l'identité du serveur depuis le socket ou la commande
+      const serverId = socket.userId || order.server_id || order.serverId || null;
+      const serverName = socket.userName || order.server_name || '';
+
+      // Créer la commande (avec notes générales, order_type et server_id)
       this.db.prepare(`
-        INSERT INTO restaurant_orders (id, restaurant_id, table_name, table_number, bill_session_id, total_amount, status, order_type, server_name, device_id, general_notes, customer_name, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO restaurant_orders (id, restaurant_id, table_name, table_number, bill_session_id, total_amount, status, order_type, server_name, server_id, device_id, general_notes, customer_name, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         orderId,
         restaurantId,
@@ -383,7 +454,8 @@ class CloudSocketService {
         billSessionId,
         order.total_amount || 0,
         order.order_type || 'dine_in',
-        order.server_name || '',
+        serverName,
+        serverId,
         socket.deviceId,
         order.notes || order.general_notes || '',
         order.customer_name || null,
@@ -447,19 +519,26 @@ class CloudSocketService {
         billSession
       });
 
-      // Broadcast à tous les appareils du restaurant
+      // Broadcast ciblé (pas à tous les serveurs)
       const roomName = `restaurant:${restaurantId}`;
       const room = this.io.sockets.adapter.rooms.get(roomName);
       const roomSize = room ? room.size : 0;
 
       console.log(`☁️ DEBUG: Room ${roomName} a ${roomSize} appareils connectés`);
-      console.log(`☁️ DEBUG: Appareils dans la room:`, room ? Array.from(room) : []);
-      console.log(`☁️ DEBUG: Socket émetteur: ${socket.id} (${socket.deviceName})`);
+      console.log(`☁️ DEBUG: Socket émetteur: ${socket.id} (${socket.deviceName}, serverId: ${serverId})`);
 
-      socket.to(roomName).emit('order_created', createdOrder);
-      this.io.to(roomName).emit('bill_session_updated', billSession);
+      // Envoyer à la cuisine (nouvelle commande à préparer)
+      this.emitToDeviceType(restaurantId, 'kitchen', 'order_created', createdOrder);
 
-      console.log(`☁️ Commande ${orderId} créée et diffusée à ${roomSize - 1} autres appareils`);
+      // Envoyer aux admins (monitoring)
+      this.emitToDeviceType(restaurantId, 'admin', 'order_created', createdOrder);
+
+      // Envoyer la mise à jour de session au serveur initiateur seulement
+      socket.emit('bill_session_updated', billSession);
+
+      // NE PAS envoyer aux autres serveurs - ils ne doivent pas voir les commandes des autres
+
+      console.log(`☁️ Commande ${orderId} créée et diffusée à la cuisine et aux admins (serveur initiateur: ${serverId || socket.deviceId})`);
 
     } catch (error) {
       console.error('❌ Erreur création commande cloud:', error);
@@ -498,8 +577,23 @@ class CloudSocketService {
           SELECT * FROM restaurant_order_items WHERE order_id = ? AND restaurant_id = ?
         `).all(orderId, restaurantId);
 
+        // Confirmer à l'émetteur
         socket.emit('order_updated_confirmation', { success: true, order: updatedOrder });
-        this.io.to(`restaurant:${restaurantId}`).emit('order_updated', updatedOrder);
+
+        // Déterminer qui doit recevoir la notification
+        if (socket.deviceType === 'kitchen') {
+          // Si c'est la cuisine qui met à jour (commande prête), notifier uniquement le serveur initiateur
+          this.emitToOrderInitiator(restaurantId, updatedOrder, 'order_updated', updatedOrder);
+          // Et les admins pour monitoring
+          this.emitToDeviceType(restaurantId, 'admin', 'order_updated', updatedOrder);
+        } else if (socket.deviceType === 'server') {
+          // Si c'est un serveur qui met à jour (commande servie), notifier la cuisine et les admins
+          this.emitToDeviceType(restaurantId, 'kitchen', 'order_updated', updatedOrder);
+          this.emitToDeviceType(restaurantId, 'admin', 'order_updated', updatedOrder);
+        } else {
+          // Autres cas (admin), notifier tout le monde sauf l'émetteur
+          socket.to(`restaurant:${restaurantId}`).emit('order_updated', updatedOrder);
+        }
       }
 
     } catch (error) {
@@ -532,13 +626,37 @@ class CloudSocketService {
     const restaurantId = socket.restaurantId;
 
     try {
+      // Vérifier si une session est déjà ouverte sur cette table
+      const existingSession = this.db.prepare(`
+        SELECT * FROM restaurant_bill_sessions
+        WHERE restaurant_id = ? AND table_name = ? AND status = 'open'
+      `).get(restaurantId, tableName);
+
+      if (existingSession) {
+        // Vérifier si c'est le même serveur (sauf admins)
+        if (socket.deviceType === 'server') {
+          const isOwner = (existingSession.device_id && existingSession.device_id === socket.deviceId) ||
+                          (existingSession.server_id && existingSession.server_id === socket.userId);
+          if (!isOwner) {
+            console.log(`⚠️ Création session refusée: table ${tableName} déjà occupée par un autre serveur`);
+            socket.emit('error', { message: 'Cette table est déjà occupée par un autre serveur' });
+            return;
+          }
+        }
+        // Si c'est le même serveur, retourner la session existante
+        socket.emit('bill_session_created_confirmation', { success: true, session: existingSession, existing: true });
+        return;
+      }
+
       const sessionId = uuidv4();
       const now = Date.now();
+      const sessionServerId = socket.userId || null;
+      const sessionServerName = socket.userName || serverName || '';
 
       this.db.prepare(`
-        INSERT INTO restaurant_bill_sessions (id, restaurant_id, table_name, status, total_amount, server_name, customers_count, created_at, updated_at)
-        VALUES (?, ?, ?, 'open', 0, ?, ?, ?, ?)
-      `).run(sessionId, restaurantId, tableName, serverName || '', customersCount || 1, now, now);
+        INSERT INTO restaurant_bill_sessions (id, restaurant_id, table_name, status, total_amount, server_name, server_id, device_id, customers_count, created_at, updated_at)
+        VALUES (?, ?, ?, 'open', 0, ?, ?, ?, ?, ?, ?)
+      `).run(sessionId, restaurantId, tableName, sessionServerName, sessionServerId, socket.deviceId, customersCount || 1, now, now);
 
       const session = this.db.prepare(`
         SELECT * FROM restaurant_bill_sessions WHERE id = ? AND restaurant_id = ?
@@ -551,7 +669,10 @@ class CloudSocketService {
       `).run(now, restaurantId, tableName);
 
       socket.emit('bill_session_created_confirmation', { success: true, session });
-      this.io.to(`restaurant:${restaurantId}`).emit('bill_session_created', session);
+
+      // Ne notifier que les admins et la cuisine (pas les autres serveurs)
+      this.emitToDeviceType(restaurantId, 'admin', 'bill_session_created', session);
+      this.emitToDeviceType(restaurantId, 'kitchen', 'bill_session_created', session);
 
     } catch (error) {
       console.error('❌ Erreur création session:', error);
@@ -566,17 +687,39 @@ class CloudSocketService {
     try {
       const now = Date.now();
 
+      // Récupérer la session pour vérifier la propriété
+      const session = this.db.prepare(`
+        SELECT * FROM restaurant_bill_sessions WHERE id = ? AND restaurant_id = ?
+      `).get(sessionId, restaurantId);
+
+      if (!session) {
+        socket.emit('error', { message: 'Session introuvable' });
+        return;
+      }
+
+      // Vérifier que le serveur est bien l'initiateur de la session (sauf admins)
+      if (socket.deviceType === 'server') {
+        const isOwner = (session.device_id && session.device_id === socket.deviceId) ||
+                        (session.server_id && session.server_id === socket.userId);
+        if (!isOwner) {
+          console.log(`⚠️ Fermeture session refusée: serveur ${socket.deviceId} n'est pas l'initiateur`);
+          socket.emit('error', { message: 'Vous ne pouvez pas fermer cette session - seul le serveur qui l\'a initiée peut le faire' });
+          return;
+        }
+      }
+
       this.db.prepare(`
         UPDATE restaurant_bill_sessions SET status = 'closed', closed_at = ?, updated_at = ?
         WHERE id = ? AND restaurant_id = ?
       `).run(now, now, sessionId, restaurantId);
 
-      const session = this.db.prepare(`
+      const updatedSession = this.db.prepare(`
         SELECT * FROM restaurant_bill_sessions WHERE id = ? AND restaurant_id = ?
       `).get(sessionId, restaurantId);
 
-      if (session) {
-        this.io.to(`restaurant:${restaurantId}`).emit('bill_session_closed', session);
+      if (updatedSession) {
+        // Notifier tout le monde (la table est libérée)
+        this.io.to(`restaurant:${restaurantId}`).emit('bill_session_closed', updatedSession);
       }
 
     } catch (error) {
@@ -598,6 +741,17 @@ class CloudSocketService {
       if (!session) {
         socket.emit('error', { message: 'Session introuvable' });
         return;
+      }
+
+      // Vérifier que le serveur est bien l'initiateur de la session (sauf admins)
+      if (socket.deviceType === 'server') {
+        const isOwner = (session.device_id && session.device_id === socket.deviceId) ||
+                        (session.server_id && session.server_id === socket.userId);
+        if (!isOwner) {
+          console.log(`⚠️ Paiement refusé: serveur ${socket.deviceId} (userId: ${socket.userId}) n'est pas l'initiateur de la session ${sessionId} (device_id: ${session.device_id}, server_id: ${session.server_id})`);
+          socket.emit('error', { message: 'Vous ne pouvez pas payer cette session - seul le serveur qui l\'a initiée peut le faire' });
+          return;
+        }
       }
 
       const amount = paidAmount || session.total_amount;
@@ -639,6 +793,27 @@ class CloudSocketService {
     try {
       const now = Date.now();
       const paymentId = uuidv4();
+
+      // Récupérer la session pour vérifier la propriété
+      const sessionCheck = this.db.prepare(`
+        SELECT * FROM restaurant_bill_sessions WHERE id = ? AND restaurant_id = ?
+      `).get(sessionId, restaurantId);
+
+      if (!sessionCheck) {
+        socket.emit('error', { message: 'Session introuvable' });
+        return;
+      }
+
+      // Vérifier que le serveur est bien l'initiateur de la session (sauf admins)
+      if (socket.deviceType === 'server') {
+        const isOwner = (sessionCheck.device_id && sessionCheck.device_id === socket.deviceId) ||
+                        (sessionCheck.server_id && sessionCheck.server_id === socket.userId);
+        if (!isOwner) {
+          console.log(`⚠️ Paiement partiel refusé: serveur ${socket.deviceId} n'est pas l'initiateur`);
+          socket.emit('error', { message: 'Vous ne pouvez pas ajouter un paiement à cette session - seul le serveur qui l\'a initiée peut le faire' });
+          return;
+        }
+      }
 
       // Récupérer le nom de la méthode de paiement
       let paymentMethodName = 'Espèces';
@@ -844,6 +1019,17 @@ class CloudSocketService {
       if (!order) {
         socket.emit('error', { message: 'Commande introuvable' });
         return;
+      }
+
+      // Vérifier que le serveur est bien l'initiateur de la commande (sauf admins et cuisine)
+      if (socket.deviceType === 'server') {
+        const isOwner = (order.device_id && order.device_id === socket.deviceId) ||
+                        (order.server_id && order.server_id === socket.userId);
+        if (!isOwner) {
+          console.log(`⚠️ Annulation refusée: serveur ${socket.deviceId} n'est pas l'initiateur de la commande ${orderId}`);
+          socket.emit('error', { message: 'Vous ne pouvez pas annuler cette commande - seul le serveur qui l\'a initiée peut le faire' });
+          return;
+        }
       }
 
       // Mettre à jour le statut
@@ -1402,6 +1588,98 @@ class CloudSocketService {
     } catch (error) {
       console.error(`❌ [emitExcludeDeviceType] Erreur:`, error);
       return 0;
+    }
+  }
+
+  /**
+   * Émet un événement uniquement à un appareil spécifique
+   * @param {string} deviceId - ID de l'appareil cible
+   * @param {string} event - Nom de l'événement
+   * @param {object} data - Données à envoyer
+   */
+  emitToSpecificDevice(deviceId, event, data) {
+    try {
+      const device = this.connectedDevices.get(deviceId);
+      if (device && device.socket) {
+        device.socket.emit(event, data);
+        console.log(`☁️ [emitToSpecificDevice] "${event}" envoyé à ${device.deviceName} (${deviceId})`);
+        return true;
+      }
+      console.log(`☁️ [emitToSpecificDevice] Appareil ${deviceId} non trouvé`);
+      return false;
+    } catch (error) {
+      console.error(`❌ [emitToSpecificDevice] Erreur:`, error);
+      return false;
+    }
+  }
+
+  /**
+   * Émet un événement uniquement aux appareils d'un utilisateur spécifique
+   * @param {string} restaurantId - ID du restaurant
+   * @param {string} userId - ID de l'utilisateur cible
+   * @param {string} event - Nom de l'événement
+   * @param {object} data - Données à envoyer
+   */
+  emitToUserDevices(restaurantId, userId, event, data) {
+    try {
+      if (!userId) {
+        console.log(`☁️ [emitToUserDevices] userId non défini, envoi annulé`);
+        return 0;
+      }
+
+      let sentCount = 0;
+
+      this.connectedDevices.forEach((device, deviceId) => {
+        if (device.restaurantId === restaurantId && device.userId === userId) {
+          if (device.socket) {
+            device.socket.emit(event, data);
+            sentCount++;
+            console.log(`☁️ [emitToUserDevices] "${event}" envoyé à ${device.deviceName} (userId: ${userId})`);
+          }
+        }
+      });
+
+      if (sentCount === 0) {
+        console.log(`☁️ [emitToUserDevices] Aucun appareil trouvé pour userId: ${userId}`);
+      }
+
+      return sentCount;
+    } catch (error) {
+      console.error(`❌ [emitToUserDevices] Erreur:`, error);
+      return 0;
+    }
+  }
+
+  /**
+   * Émet un événement au serveur initiateur de la commande (par device_id ou server_id)
+   * @param {string} restaurantId - ID du restaurant
+   * @param {object} order - Commande avec device_id et/ou server_id
+   * @param {string} event - Nom de l'événement
+   * @param {object} data - Données à envoyer
+   */
+  emitToOrderInitiator(restaurantId, order, event, data) {
+    try {
+      let sent = false;
+
+      // Essayer d'abord par device_id (plus direct)
+      if (order.device_id) {
+        sent = this.emitToSpecificDevice(order.device_id, event, data);
+      }
+
+      // Si échec, essayer par server_id (plusieurs appareils possibles pour un utilisateur)
+      if (!sent && order.server_id) {
+        const count = this.emitToUserDevices(restaurantId, order.server_id, event, data);
+        sent = count > 0;
+      }
+
+      if (!sent) {
+        console.log(`☁️ [emitToOrderInitiator] Impossible d'envoyer à l'initiateur de la commande ${order.id}`);
+      }
+
+      return sent;
+    } catch (error) {
+      console.error(`❌ [emitToOrderInitiator] Erreur:`, error);
+      return false;
     }
   }
 

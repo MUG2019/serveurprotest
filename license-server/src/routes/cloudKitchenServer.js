@@ -110,10 +110,10 @@ router.put('/orders/:orderId/ready-for-pickup', cloudAuth, requirePermission('or
     if (cloudSocketService) {
       const roomName = `restaurant:${restaurantId}`;
 
-      // Événement général de mise à jour
-      cloudSocketService.io.to(roomName).emit('order_updated', updatedOrder);
+      // Événement pour la cuisine (confirmation du changement de statut)
+      cloudSocketService.emitToDeviceType(restaurantId, 'kitchen', 'order_updated', updatedOrder);
 
-      // Événement ciblé pour les serveurs uniquement
+      // Événement ciblé pour le serveur initiateur UNIQUEMENT
       const notification = {
         id: notificationId,
         type: 'order_ready_pickup',
@@ -128,15 +128,24 @@ router.put('/orders/:orderId/ready-for-pickup', cloudAuth, requirePermission('or
         timestamp: now
       };
 
-      // Envoyer à tous les appareils de type 'server' du restaurant
-      cloudSocketService.emitToDeviceType(restaurantId, 'server', 'order_ready_for_pickup', notification);
+      // Envoyer UNIQUEMENT au serveur qui a initié la commande
+      const sent = cloudSocketService.emitToOrderInitiator(restaurantId, order, 'order_ready_for_pickup', notification);
+      if (sent) {
+        // Envoyer aussi l'ordre mis à jour au serveur initiateur
+        cloudSocketService.emitToOrderInitiator(restaurantId, order, 'order_updated', updatedOrder);
+      } else {
+        console.log(`⚠️ Commande ${orderId}: serveur initiateur non connecté, notification stockée pour consultation ultérieure`);
+      }
 
-      // Si urgentPickup, envoyer aussi aux admins
+      // Envoyer aux admins (monitoring)
+      cloudSocketService.emitToDeviceType(restaurantId, 'admin', 'order_updated', updatedOrder);
+
+      // Si urgentPickup, envoyer aussi une alerte aux admins
       if (urgentPickup) {
         cloudSocketService.emitToDeviceType(restaurantId, 'admin', 'urgent_pickup_alert', notification);
       }
 
-      console.log(`☁️ Commande ${orderId} prête, notification envoyée aux serveurs`);
+      console.log(`☁️ Commande ${orderId} prête, notification envoyée au serveur initiateur (device_id: ${order.device_id}, server_id: ${order.server_id})`);
     }
 
     res.json({

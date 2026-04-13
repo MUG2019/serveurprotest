@@ -1044,6 +1044,14 @@ function initDatabase() {
     // Colonne existe déjà
   }
 
+  // Migration: Ajouter device_id à restaurant_bill_sessions pour traçabilité
+  try {
+    db.exec(`ALTER TABLE restaurant_bill_sessions ADD COLUMN device_id TEXT`);
+    console.log('✅ Migration: Colonne device_id ajoutée à restaurant_bill_sessions');
+  } catch (e) {
+    // Colonne existe déjà
+  }
+
   // Migration: Créer les index pour les nouvelles tables
   try {
     db.exec(`
