@@ -261,7 +261,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
-        <BrowserRouter>
+        <BrowserRouter basename="/portal">
           <AppContent />
         </BrowserRouter>
       </ToastProvider>
