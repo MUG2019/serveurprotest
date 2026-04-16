@@ -101,6 +101,7 @@ services:
     volumes:
       - ./deploy/nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
       - ./deploy/nginx/conf.d:/etc/nginx/conf.d
+      - ./landing-page:/var/www/landing:ro
       - certbot_www:/var/www/certbot:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro
     depends_on:
@@ -147,56 +148,6 @@ services:
     depends_on:
       - nginx
 
-  # ============================================
-  # Restaurant Server (Optionnel - pour mode cloud)
-  # ============================================
-  restaurant-server:
-    build:
-      context: ./server
-      dockerfile: Dockerfile
-    container_name: serveurpro-restaurant
-    restart: unless-stopped
-    expose:
-      - "3000"
-    environment:
-      - NODE_ENV=production
-      - PORT=3000
-      - HOST=0.0.0.0
-      - JWT_SECRET=${RESTAURANT_JWT_SECRET:?RESTAURANT_JWT_SECRET est requis}
-      - JWT_EXPIRES_IN=24h
-      - LICENSE_SERVER_URL=http://api:4000
-      - ALLOWED_ORIGINS=https://${DOMAIN}
-    volumes:
-      - restaurant_data:/app/data
-    networks:
-      - serveurpro-network
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 15s
-    deploy:
-      resources:
-        limits:
-          cpus: '1'
-          memory: 512M
-        reservations:
-          cpus: '0.25'
-          memory: 128M
-    security_opt:
-      - no-new-privileges:true
-    read_only: true
-    tmpfs:
-      - /tmp
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "5"
-    profiles:
-      - with-restaurant  # Optionnel, activer avec: docker-compose --profile with-restaurant up
-
 # ============================================
 # Volumes persistants
 # ============================================
@@ -205,8 +156,6 @@ volumes:
     name: serveurpro-api-data
   api_uploads:
     name: serveurpro-api-uploads
-  restaurant_data:
-    name: serveurpro-restaurant-data
   certbot_www:
     name: serveurpro-certbot-www
 
