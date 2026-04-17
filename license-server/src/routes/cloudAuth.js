@@ -10,6 +10,14 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { v4: uuidv4 } = require('uuid');
 
+// Rate limiting - ne bloque que les tentatives échouées
+const {
+  checkLoginBlock,
+  recordFailedLogin,
+  resetLoginAttempts,
+  getRemainingAttempts
+} = require('../config/rateLimiters');
+
 // Configuration
 const JWT_SECRET = process.env.JWT_SECRET || 'cloud-jwt-secret-change-in-production';
 const JWT_EXPIRES_IN = '24h';
@@ -56,7 +64,7 @@ function ensureDevicesTable(db) {
  * Connexion administrateur avec email/password
  * Trouve automatiquement le restaurant via l'email
  */
-router.post('/login', async (req, res) => {
+router.post('/login', checkLoginBlock, async (req, res) => {
   try {
     const { email, password, deviceId, deviceName } = req.body;
     const db = req.app.locals.db;
@@ -82,18 +90,24 @@ router.post('/login', async (req, res) => {
     `).get(email.toLowerCase());
 
     if (!admin) {
+      // Enregistrer la tentative échouée
+      const { attemptsLeft } = recordFailedLogin(req);
       return res.status(401).json({
         success: false,
         message: 'Identifiants incorrects',
+        attemptsLeft,
       });
     }
 
     // Vérifier le mot de passe
     const validPassword = await bcrypt.compare(password, admin.password_hash);
     if (!validPassword) {
+      // Enregistrer la tentative échouée
+      const { attemptsLeft } = recordFailedLogin(req);
       return res.status(401).json({
         success: false,
         message: 'Identifiants incorrects',
+        attemptsLeft,
       });
     }
 
@@ -105,6 +119,9 @@ router.post('/login', async (req, res) => {
         code: 'RESTAURANT_BLOCKED',
       });
     }
+
+    // Login réussi - réinitialiser les tentatives échouées
+    resetLoginAttempts(req);
 
     // Vérifier la limite d'appareils si deviceId fourni
     if (deviceId) {
@@ -181,7 +198,7 @@ router.post('/login', async (req, res) => {
  * Connexion personnel avec email restaurant + PIN
  * Cherche d'abord dans cloud_staff, puis dans restaurant_users
  */
-router.post('/staff-login', async (req, res) => {
+router.post('/staff-login', checkLoginBlock, async (req, res) => {
   try {
     const { restaurantEmail, pin, deviceId, deviceName } = req.body;
     const db = req.app.locals.db;
@@ -245,11 +262,17 @@ router.post('/staff-login', async (req, res) => {
     }
 
     if (!user) {
+      // Enregistrer la tentative échouée
+      const { attemptsLeft } = recordFailedLogin(req);
       return res.status(401).json({
         success: false,
         message: 'Code PIN incorrect',
+        attemptsLeft,
       });
     }
+
+    // Login réussi - réinitialiser les tentatives échouées
+    resetLoginAttempts(req);
 
     // Vérifier la limite d'appareils si deviceId fourni
     if (deviceId) {
@@ -324,7 +347,7 @@ router.post('/staff-login', async (req, res) => {
  * Connexion personnel avec email restaurant + username + password
  * Cherche d'abord dans cloud_staff, puis dans restaurant_users
  */
-router.post('/staff-login-password', async (req, res) => {
+router.post('/staff-login-password', checkLoginBlock, async (req, res) => {
   try {
     const { restaurantEmail, username, password, deviceId, deviceName } = req.body;
     const db = req.app.locals.db;
@@ -377,19 +400,28 @@ router.post('/staff-login-password', async (req, res) => {
     }
 
     if (!user) {
+      // Enregistrer la tentative échouée
+      const { attemptsLeft } = recordFailedLogin(req);
       return res.status(401).json({
         success: false,
         message: 'Utilisateur non trouvé',
+        attemptsLeft,
       });
     }
 
     const validPassword = await bcrypt.compare(password, user.password_hash);
     if (!validPassword) {
+      // Enregistrer la tentative échouée
+      const { attemptsLeft } = recordFailedLogin(req);
       return res.status(401).json({
         success: false,
         message: 'Mot de passe incorrect',
+        attemptsLeft,
       });
     }
+
+    // Login réussi - réinitialiser les tentatives échouées
+    resetLoginAttempts(req);
 
     // Vérifier la limite d'appareils
     if (deviceId) {
@@ -453,6 +485,199 @@ router.post('/staff-login-password', async (req, res) => {
 
   } catch (error) {
     console.error('[CloudAuth] Erreur login staff password:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Erreur serveur',
+    });
+  }
+});
+
+/**
+ * POST /auth/cloud/login-username-only
+ * Connexion avec username + password uniquement (sans email restaurant)
+ * Recherche dans cloud_staff et restaurant_users
+ */
+router.post('/login-username-only', checkLoginBlock, async (req, res) => {
+  try {
+    const { username, password, deviceId, deviceName } = req.body;
+    const db = req.app.locals.db;
+
+    // S'assurer que la table des appareils existe
+    ensureDevicesTable(db);
+
+    console.log(`[CloudAuth] Tentative login username-only: ${username}, deviceId: ${deviceId}`);
+
+    if (!username || !password) {
+      return res.status(400).json({
+        success: false,
+        message: 'Nom d\'utilisateur et mot de passe requis',
+      });
+    }
+
+    let user = null;
+    let userSource = null;
+    let restaurantInfo = null;
+
+    // Chercher d'abord dans cloud_staff
+    const cloudStaffUser = db.prepare(`
+      SELECT cs.*, r.name as restaurant_name, r.max_devices, r.is_active as restaurant_active
+      FROM cloud_staff cs
+      JOIN restaurants r ON cs.restaurant_id = r.id
+      WHERE cs.username = ? AND cs.is_active = 1
+    `).get(username);
+
+    if (cloudStaffUser) {
+      const validPassword = await bcrypt.compare(password, cloudStaffUser.password_hash);
+      if (validPassword) {
+        user = cloudStaffUser;
+        userSource = 'cloud_staff';
+        restaurantInfo = {
+          id: cloudStaffUser.restaurant_id,
+          name: cloudStaffUser.restaurant_name,
+          maxDevices: cloudStaffUser.max_devices,
+          isActive: cloudStaffUser.restaurant_active
+        };
+      }
+    }
+
+    // Si non trouvé, chercher dans restaurant_users
+    if (!user) {
+      const restaurantUser = db.prepare(`
+        SELECT ru.*, r.name as restaurant_name, r.max_devices, r.is_active as restaurant_active
+        FROM restaurant_users ru
+        JOIN restaurants r ON ru.restaurant_id = r.id
+        WHERE ru.username = ? AND ru.is_active = 1
+      `).get(username);
+
+      if (restaurantUser) {
+        const validPassword = await bcrypt.compare(password, restaurantUser.password_hash);
+        if (validPassword) {
+          user = restaurantUser;
+          user.name = restaurantUser.full_name;
+          userSource = 'restaurant_users';
+          restaurantInfo = {
+            id: restaurantUser.restaurant_id,
+            name: restaurantUser.restaurant_name,
+            maxDevices: restaurantUser.max_devices,
+            isActive: restaurantUser.restaurant_active
+          };
+        }
+      }
+    }
+
+    // Si non trouvé, chercher dans restaurant_admins (par username si existe)
+    if (!user) {
+      const adminUser = db.prepare(`
+        SELECT ra.*, r.name as restaurant_name, r.max_devices, r.is_active as restaurant_active
+        FROM restaurant_admins ra
+        JOIN restaurants r ON ra.restaurant_id = r.id
+        WHERE (ra.username = ? OR ra.email = ?) AND ra.is_active = 1
+      `).get(username, username);
+
+      if (adminUser) {
+        const validPassword = await bcrypt.compare(password, adminUser.password_hash);
+        if (validPassword) {
+          user = adminUser;
+          userSource = 'admin';
+          restaurantInfo = {
+            id: adminUser.restaurant_id,
+            name: adminUser.restaurant_name,
+            maxDevices: adminUser.max_devices,
+            isActive: adminUser.restaurant_active
+          };
+        }
+      }
+    }
+
+    if (!user) {
+      // Enregistrer la tentative échouée
+      const { attemptsLeft } = recordFailedLogin(req);
+      return res.status(401).json({
+        success: false,
+        message: 'Identifiants incorrects',
+        attemptsLeft,
+      });
+    }
+
+    // Vérifier que le restaurant est actif
+    if (!restaurantInfo.isActive) {
+      return res.status(403).json({
+        success: false,
+        message: 'Restaurant désactivé. Contactez l\'administrateur.',
+        code: 'RESTAURANT_BLOCKED',
+      });
+    }
+
+    // Login réussi - réinitialiser les tentatives échouées
+    resetLoginAttempts(req);
+
+    // Vérifier la limite d'appareils si deviceId fourni
+    if (deviceId) {
+      const deviceCheck = checkDeviceLimit(db, restaurantInfo.id, restaurantInfo.maxDevices, deviceId);
+      if (!deviceCheck.allowed) {
+        return res.status(403).json({
+          success: false,
+          message: deviceCheck.message,
+          code: 'DEVICE_LIMIT_EXCEEDED',
+          maxDevices: restaurantInfo.maxDevices,
+          activeDevices: deviceCheck.activeDevices,
+        });
+      }
+
+      registerDevice(db, restaurantInfo.id, deviceId, deviceName, user.id, user.name);
+    }
+
+    // Générer les tokens
+    const accessToken = jwt.sign(
+      {
+        userId: user.id,
+        name: user.name,
+        username: user.username || username,
+        role: userSource === 'admin' ? 'admin' : user.role,
+        restaurantId: restaurantInfo.id,
+        restaurantName: restaurantInfo.name,
+      },
+      JWT_SECRET,
+      { expiresIn: JWT_EXPIRES_IN }
+    );
+
+    const refreshToken = uuidv4();
+
+    db.prepare(`
+      INSERT INTO cloud_refresh_tokens (token, user_id, user_type, restaurant_id, expires_at)
+      VALUES (?, ?, ?, ?, datetime('now', '+30 days'))
+    `).run(refreshToken, user.id, userSource === 'admin' ? 'admin' : 'staff', restaurantInfo.id);
+
+    // Mettre à jour last_login
+    if (userSource === 'cloud_staff') {
+      db.prepare(`UPDATE cloud_staff SET last_login = datetime('now') WHERE id = ?`).run(user.id);
+    } else if (userSource === 'restaurant_users') {
+      db.prepare(`UPDATE restaurant_users SET last_login = ? WHERE id = ?`).run(Date.now(), user.id);
+    } else if (userSource === 'admin') {
+      db.prepare(`UPDATE restaurant_admins SET last_login = datetime('now') WHERE id = ?`).run(user.id);
+    }
+
+    console.log(`[CloudAuth] ✅ Login username-only réussi: ${username} -> restaurant ${restaurantInfo.name}`);
+
+    res.json({
+      success: true,
+      token: accessToken,
+      refreshToken,
+      restaurantId: restaurantInfo.id,
+      user: {
+        id: user.id,
+        name: user.name,
+        username: user.username || username,
+        role: userSource === 'admin' ? 'admin' : user.role,
+      },
+      restaurant: {
+        id: restaurantInfo.id,
+        name: restaurantInfo.name,
+      },
+    });
+
+  } catch (error) {
+    console.error('[CloudAuth] Erreur login username-only:', error);
     res.status(500).json({
       success: false,
       message: 'Erreur serveur',

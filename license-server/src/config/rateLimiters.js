@@ -1,19 +1,23 @@
 /**
  * Configuration des Rate Limiters pour le License Server
  * Protection contre les attaques par force brute et DoS
+ *
+ * IMPORTANT: Le login limiter ne bloque QUE les tentatives échouées,
+ * pas les connexions réussies. Cela permet à plusieurs utilisateurs
+ * d'un même restaurant (même IP) de se connecter sans problème.
  */
 
 const rateLimit = require('express-rate-limit');
 
-// Store des tentatives de login par IP/username
-const loginAttempts = new Map();
+// Store des tentatives de login ÉCHOUÉES par IP+username
+const failedLoginAttempts = new Map();
 
 // Nettoyer les anciennes entrées toutes les heures
 setInterval(() => {
   const oneHourAgo = Date.now() - 3600000;
-  for (const [key, data] of loginAttempts.entries()) {
+  for (const [key, data] of failedLoginAttempts.entries()) {
     if (data.lastAttempt < oneHourAgo) {
-      loginAttempts.delete(key);
+      failedLoginAttempts.delete(key);
     }
   }
 }, 3600000);
@@ -31,8 +35,7 @@ const getClientIdentifier = (req) => {
 
 /**
  * Rate limiter général
- * 500 requêtes par minute par IP (désactivé en développement)
- * Augmenté pour supporter les apps mobiles qui font beaucoup de sync
+ * 500 requêtes par minute par IP
  */
 const generalLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
@@ -46,75 +49,46 @@ const generalLimiter = rateLimit({
   legacyHeaders: false,
   keyGenerator: getClientIdentifier,
   skip: (req) => {
-    // Ignorer les health checks et en mode développement
     if (process.env.NODE_ENV !== 'production') return true;
     if (req.path === '/health') return true;
-    // Ignorer les routes de sync pour laisser le syncLimiter gérer
     if (req.path.startsWith('/api/sync') || req.path.startsWith('/api/pull') || req.path.startsWith('/api/push')) return true;
     return false;
   }
 });
 
 /**
- * Rate limiter pour l'authentification admin
- * 5 tentatives par 15 minutes par IP (100 en dev)
- * Avec escalade: blocage plus long après plusieurs échecs
+ * Configuration des limites d'échecs de connexion
  */
-const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: process.env.NODE_ENV !== 'production' ? 100 : 5,
-  message: {
-    success: false,
-    error: 'Trop de tentatives de connexion. Réessayez dans 15 minutes.',
-    code: 'LOGIN_RATE_LIMIT'
-  },
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: getClientIdentifier,
-  handler: (req, res, next, options) => {
-    const clientId = getClientIdentifier(req);
-    const username = req.body?.username || 'unknown';
-    const key = `${clientId}:${username}`;
-
-    // Tracker les tentatives
-    const attempts = loginAttempts.get(key) || { count: 0, blockedUntil: 0 };
-    attempts.count++;
-    attempts.lastAttempt = Date.now();
-
-    // Escalade: blocage plus long après plusieurs échecs
-    if (attempts.count >= 20) {
-      // Après 20 tentatives: blocage 24h
-      attempts.blockedUntil = Date.now() + 24 * 3600000;
-      console.warn(`🚨 ALERTE SÉCURITÉ: ${clientId} bloqué 24h après ${attempts.count} tentatives`);
-    } else if (attempts.count >= 10) {
-      // Après 10 tentatives: blocage 1h
-      attempts.blockedUntil = Date.now() + 3600000;
-      console.warn(`⚠️ ${clientId} bloqué 1h après ${attempts.count} tentatives`);
-    }
-
-    loginAttempts.set(key, attempts);
-
-    res.status(429).json(options.message);
+const LOGIN_LIMITS = {
+  maxFailedAttempts: 10,        // Nombre max d'échecs avant blocage
+  blockDuration: 15 * 60 * 1000, // Durée du blocage: 15 minutes
+  escalation: {
+    20: 60 * 60 * 1000,          // Après 20 échecs: blocage 1h
+    50: 24 * 60 * 60 * 1000      // Après 50 échecs: blocage 24h
   }
-});
+};
 
 /**
- * Middleware pour vérifier le blocage prolongé
+ * Middleware pour vérifier si l'utilisateur est bloqué AVANT le login
+ * Vérifie uniquement - ne compte pas comme tentative
  */
 const checkLoginBlock = (req, res, next) => {
   const clientId = getClientIdentifier(req);
-  const username = req.body?.username || 'unknown';
+  const username = req.body?.username || req.body?.email || 'unknown';
   const key = `${clientId}:${username}`;
 
-  const attempts = loginAttempts.get(key);
+  const attempts = failedLoginAttempts.get(key);
+
   if (attempts && attempts.blockedUntil > Date.now()) {
     const remainingMs = attempts.blockedUntil - Date.now();
     const remainingMin = Math.ceil(remainingMs / 60000);
 
+    console.log(`[RateLimit] Utilisateur bloqué: ${username} depuis ${clientId}, ${remainingMin} min restantes`);
+
     return res.status(429).json({
       success: false,
-      error: `Compte temporairement bloqué. Réessayez dans ${remainingMin} minutes.`,
-      code: 'ACCOUNT_BLOCKED',
+      error: `Trop de tentatives échouées. Réessayez dans ${remainingMin} minutes.`,
+      code: 'LOGIN_BLOCKED',
       retryAfter: Math.ceil(remainingMs / 1000)
     });
   }
@@ -123,22 +97,101 @@ const checkLoginBlock = (req, res, next) => {
 };
 
 /**
- * Réinitialiser les tentatives après login réussi
+ * Enregistrer une tentative de login ÉCHOUÉE
+ * Appelé UNIQUEMENT quand le mot de passe est incorrect
  */
-const resetLoginAttempts = (req) => {
+const recordFailedLogin = (req) => {
   const clientId = getClientIdentifier(req);
-  const username = req.body?.username || 'unknown';
+  const username = req.body?.username || req.body?.email || 'unknown';
   const key = `${clientId}:${username}`;
-  loginAttempts.delete(key);
+
+  const attempts = failedLoginAttempts.get(key) || {
+    count: 0,
+    blockedUntil: 0,
+    lastAttempt: 0
+  };
+
+  attempts.count++;
+  attempts.lastAttempt = Date.now();
+
+  // Déterminer la durée du blocage selon le nombre d'échecs
+  if (attempts.count >= LOGIN_LIMITS.maxFailedAttempts) {
+    let blockDuration = LOGIN_LIMITS.blockDuration;
+
+    // Escalade progressive
+    for (const [threshold, duration] of Object.entries(LOGIN_LIMITS.escalation)) {
+      if (attempts.count >= parseInt(threshold)) {
+        blockDuration = duration;
+      }
+    }
+
+    attempts.blockedUntil = Date.now() + blockDuration;
+
+    const blockMinutes = Math.ceil(blockDuration / 60000);
+    console.warn(`[RateLimit] ${username} bloqué ${blockMinutes} min après ${attempts.count} échecs depuis ${clientId}`);
+  }
+
+  failedLoginAttempts.set(key, attempts);
+
+  return {
+    attemptsLeft: Math.max(0, LOGIN_LIMITS.maxFailedAttempts - attempts.count),
+    isBlocked: attempts.blockedUntil > Date.now()
+  };
 };
 
 /**
+ * Réinitialiser les tentatives après login RÉUSSI
+ * Appelé quand le mot de passe est correct
+ */
+const resetLoginAttempts = (req) => {
+  const clientId = getClientIdentifier(req);
+  const username = req.body?.username || req.body?.email || 'unknown';
+  const key = `${clientId}:${username}`;
+
+  if (failedLoginAttempts.has(key)) {
+    console.log(`[RateLimit] Reset des tentatives pour ${username} depuis ${clientId}`);
+    failedLoginAttempts.delete(key);
+  }
+};
+
+/**
+ * Obtenir le nombre de tentatives restantes
+ */
+const getRemainingAttempts = (req) => {
+  const clientId = getClientIdentifier(req);
+  const username = req.body?.username || req.body?.email || 'unknown';
+  const key = `${clientId}:${username}`;
+
+  const attempts = failedLoginAttempts.get(key);
+  if (!attempts) return LOGIN_LIMITS.maxFailedAttempts;
+
+  return Math.max(0, LOGIN_LIMITS.maxFailedAttempts - attempts.count);
+};
+
+/**
+ * Rate limiter "léger" pour login - permet beaucoup plus de requêtes
+ * Car le vrai blocage se fait via checkLoginBlock + recordFailedLogin
+ * Ceci protège juste contre le flood massif
+ */
+const loginLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: process.env.NODE_ENV !== 'production' ? 1000 : 200, // 200 requêtes/min par IP
+  message: {
+    success: false,
+    error: 'Trop de requêtes. Veuillez patienter.',
+    code: 'REQUEST_RATE_LIMIT'
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: getClientIdentifier
+});
+
+/**
  * Rate limiter pour la validation de licences
- * 20 requêtes par minute par clé de licence
  */
 const licenseLimiter = rateLimit({
-  windowMs: 60 * 1000, // 1 minute
-  max: 20,
+  windowMs: 60 * 1000,
+  max: 50,
   message: {
     success: false,
     error: 'Trop de validations de licence. Réessayez dans une minute.',
@@ -147,19 +200,17 @@ const licenseLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => {
-    // Utiliser la clé de licence comme identifiant si disponible
     return req.headers['x-license-key'] || getClientIdentifier(req);
   }
 });
 
 /**
  * Rate limiter pour la synchronisation
- * 120 requêtes par minute par restaurant
- * Augmenté pour supporter les syncs fréquents des apps mobiles
+ * 200 requêtes par minute par restaurant
  */
 const syncLimiter = rateLimit({
-  windowMs: 60 * 1000, // 1 minute
-  max: 120,
+  windowMs: 60 * 1000,
+  max: 200,
   message: {
     success: false,
     error: 'Trop de synchronisations. Réessayez dans une minute.',
@@ -168,18 +219,16 @@ const syncLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => {
-    // Utiliser restaurant ID ou license key comme identifiant
     return req.headers['x-restaurant-id'] || req.headers['x-license-key'] || getClientIdentifier(req);
   }
 });
 
 /**
  * Rate limiter strict pour les opérations sensibles
- * 10 requêtes par minute
  */
 const sensitiveLimiter = rateLimit({
-  windowMs: 60 * 1000, // 1 minute
-  max: 10,
+  windowMs: 60 * 1000,
+  max: 20,
   message: {
     success: false,
     error: 'Trop de requêtes sur cette ressource sensible.',
@@ -192,10 +241,9 @@ const sensitiveLimiter = rateLimit({
 
 /**
  * Rate limiter pour les webhooks
- * 10 requêtes par minute (protection contre replay attacks)
  */
 const webhookLimiter = rateLimit({
-  windowMs: 60 * 1000, // 1 minute
+  windowMs: 60 * 1000,
   max: 10,
   message: {
     success: false,
@@ -211,10 +259,13 @@ module.exports = {
   generalLimiter,
   loginLimiter,
   checkLoginBlock,
+  recordFailedLogin,
   resetLoginAttempts,
+  getRemainingAttempts,
   licenseLimiter,
   syncLimiter,
   sensitiveLimiter,
   webhookLimiter,
-  getClientIdentifier
+  getClientIdentifier,
+  LOGIN_LIMITS
 };
