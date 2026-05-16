@@ -37,7 +37,7 @@ const ActiveOrdersScreen = ({ navigation, onLogout, currentUser }) => {
   const [filter, setFilter] = useState('all');
   const alertIntervalRef = useRef(null);
   const ordersRef = useRef(orders);
-  const manualStopRef = useRef(false);
+  const acknowledgedOrdersRef = useRef(new Set()); // IDs des commandes dont l'alarme a été vue
 
   // Mettre à jour la ref quand orders change
   useEffect(() => {
@@ -66,32 +66,40 @@ const ActiveOrdersScreen = ({ navigation, onLogout, currentUser }) => {
     };
   }, []);
 
-  // Alerte sonore pour les commandes "ready" (prêtes à servir)
+  // Alerte sonore pour les commandes "ready" (prêtes à servir) NON encore vues
   useEffect(() => {
-    const hasReadyOrders = orders.some(o => o.status === 'ready');
+    // Nettoyer les commandes qui ne sont plus dans la liste (servies/payées)
+    const currentOrderIds = new Set(orders.map(o => o.id));
+    acknowledgedOrdersRef.current = new Set(
+      [...acknowledgedOrdersRef.current].filter(id => currentOrderIds.has(id))
+    );
 
-    if (manualStopRef.current) {
-      return;
-    }
+    // Vérifier s'il y a des commandes "ready" NON encore vues
+    const unacknowledgedReadyOrders = orders.filter(
+      o => o.status === 'ready' && !acknowledgedOrdersRef.current.has(o.id)
+    );
+    const hasUnacknowledgedReady = unacknowledgedReadyOrders.length > 0;
 
-    if (hasReadyOrders && !alertIntervalRef.current) {
+    if (hasUnacknowledgedReady && !alertIntervalRef.current) {
       // Jouer le son immédiatement
-      console.log('🔔 ALERTE: Commande prête!');
+      console.log('🔔 ALERTE: Nouvelle commande prête!', unacknowledgedReadyOrders.map(o => o.id));
       SoundService.playAlarm();
 
       // Alerte répétitive toutes les 15 secondes
       alertIntervalRef.current = setInterval(() => {
         const currentOrders = ordersRef.current;
-        const stillHasReady = currentOrders.some(o => o.status === 'ready');
-        if (stillHasReady && !manualStopRef.current) {
-          console.log('🔔 Alerte répétitive: commandes prêtes à servir');
+        const stillHasUnacknowledged = currentOrders.some(
+          o => o.status === 'ready' && !acknowledgedOrdersRef.current.has(o.id)
+        );
+        if (stillHasUnacknowledged) {
+          console.log('🔔 Alerte répétitive: commandes prêtes non vues');
           SoundService.playAlarm();
-        } else if (!stillHasReady) {
+        } else {
           clearInterval(alertIntervalRef.current);
           alertIntervalRef.current = null;
         }
       }, ALERT_INTERVAL_MS);
-    } else if (!hasReadyOrders && alertIntervalRef.current) {
+    } else if (!hasUnacknowledgedReady && alertIntervalRef.current) {
       clearInterval(alertIntervalRef.current);
       alertIntervalRef.current = null;
       SoundService.stopAlarm();
@@ -105,23 +113,33 @@ const ActiveOrdersScreen = ({ navigation, onLogout, currentUser }) => {
     };
   }, [orders]);
 
-  // Fonction pour arrêter l'alarme manuellement (quand on clique sur une commande)
-  const stopAlarmManually = () => {
-    manualStopRef.current = true;
+  // Fonction pour arrêter l'alarme - marque TOUTES les commandes "ready" comme vues
+  const stopAlarm = () => {
+    // Marquer toutes les commandes "ready" actuelles comme vues
+    ordersRef.current.forEach(o => {
+      if (o.status === 'ready') {
+        acknowledgedOrdersRef.current.add(o.id);
+      }
+    });
+    console.log('🔇 Alarme arrêtée - commandes vues:', [...acknowledgedOrdersRef.current]);
+
+    // Arrêter le son et l'intervalle
     SoundService.stopAlarm();
     if (alertIntervalRef.current) {
       clearInterval(alertIntervalRef.current);
       alertIntervalRef.current = null;
     }
-    // Réactiver après 30 secondes
-    setTimeout(() => {
-      manualStopRef.current = false;
-    }, 30000);
   };
 
   const loadOrders = async () => {
     try {
-      const response = await fetchFromServer('/api/orders/active');
+      // Filtrer par server_id pour que chaque serveur ne voie que ses commandes
+      const serverId = currentUser?.id;
+      const url = serverId
+        ? `/api/orders/active?server_id=${serverId}`
+        : '/api/orders/active';
+
+      const response = await fetchFromServer(url);
 
       if (!response.ok) {
         throw new Error(`Erreur HTTP: ${response.status}`);
@@ -153,10 +171,8 @@ const ActiveOrdersScreen = ({ navigation, onLogout, currentUser }) => {
   }, []);
 
   const handleMarkAsServed = async (order) => {
-    // Arrêter l'alarme si commande prête
-    if (order.status === 'ready') {
-      stopAlarmManually();
-    }
+    // Arrêter l'alarme dès qu'on clique
+    stopAlarm();
 
     const total = order.items?.reduce((sum, item) => sum + (item.unit_price * item.quantity), 0) || 0;
 
@@ -180,10 +196,8 @@ const ActiveOrdersScreen = ({ navigation, onLogout, currentUser }) => {
   };
 
   const handleGoToTable = async (order) => {
-    // Arrêter l'alarme si commande prête
-    if (order.status === 'ready') {
-      stopAlarmManually();
-    }
+    // Arrêter l'alarme dès qu'on clique
+    stopAlarm();
 
     try {
       // Récupérer la session de facturation pour cette table
@@ -365,6 +379,7 @@ const ActiveOrdersScreen = ({ navigation, onLogout, currentUser }) => {
     const statusConfig = getStatusConfig(item.status);
 
     return (
+      <TouchableOpacity activeOpacity={0.9} onPress={stopAlarm}>
       <Card style={styles.orderCard}>
         <View style={styles.orderHeader}>
           <View style={styles.orderInfo}>
@@ -447,6 +462,7 @@ const ActiveOrdersScreen = ({ navigation, onLogout, currentUser }) => {
           </View>
         </View>
       </Card>
+      </TouchableOpacity>
     );
   };
 

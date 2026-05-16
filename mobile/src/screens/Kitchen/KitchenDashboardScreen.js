@@ -249,6 +249,11 @@ const KitchenDashboardScreen = ({ navigation, onLogout, currentUser }) => {
         alertIntervalRef.current = null;
       }
 
+      // Mise à jour optimiste - mettre à jour l'UI immédiatement
+      setOrders(prev => prev.map(order =>
+        order.id === orderId ? { ...order, status: newStatus } : order
+      ));
+
       await SocketService.updateOrderStatus(orderId, newStatus);
 
       // Réactiver les alertes après 5 secondes

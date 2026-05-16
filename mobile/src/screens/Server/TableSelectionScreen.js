@@ -46,6 +46,7 @@ const TableSelectionScreen = ({ navigation, onLogout, currentUser }) => {
   const [selectedZone, setSelectedZone] = useState('all');
   const alertIntervalRef = useRef(null);
   const readyOrdersRef = useRef(readyOrders); // Ref pour accéder aux commandes prêtes dans l'intervalle
+  const acknowledgedOrdersRef = useRef(new Set()); // IDs des commandes déjà vues par l'utilisateur
 
   // Garder readyOrdersRef synchronisé
   useEffect(() => {
@@ -90,29 +91,41 @@ const TableSelectionScreen = ({ navigation, onLogout, currentUser }) => {
     };
   }, []);
 
-  // Alerte sonore répétitive pour les commandes prêtes
+  // Alerte sonore répétitive pour les commandes prêtes NON encore vues
   useEffect(() => {
-    const hasReadyOrders = readyOrders.length > 0;
+    // Nettoyer les commandes qui ne sont plus prêtes (servies/payées)
+    const currentReadyIds = new Set(readyOrders.map(o => o.id));
+    acknowledgedOrdersRef.current = new Set(
+      [...acknowledgedOrdersRef.current].filter(id => currentReadyIds.has(id))
+    );
 
-    if (hasReadyOrders && !alertIntervalRef.current) {
+    // Vérifier s'il y a des commandes prêtes NON encore vues
+    const unacknowledgedOrders = readyOrders.filter(
+      o => !acknowledgedOrdersRef.current.has(o.id)
+    );
+    const hasUnacknowledged = unacknowledgedOrders.length > 0;
+
+    if (hasUnacknowledged && !alertIntervalRef.current) {
       // Jouer le son immédiatement
+      console.log('🔔 Nouvelles commandes prêtes:', unacknowledgedOrders.map(o => o.id));
       SoundService.playOrderReadySound();
 
       // Démarrer l'alerte répétitive toutes les 15 secondes
       alertIntervalRef.current = setInterval(async () => {
-        // Utiliser readyOrdersRef.current pour avoir la valeur à jour
         const currentReadyOrders = readyOrdersRef.current;
-        if (currentReadyOrders.length > 0) {
-          console.log('🔔 Alerte répétitive: commandes prêtes à servir');
+        const stillUnacknowledged = currentReadyOrders.filter(
+          o => !acknowledgedOrdersRef.current.has(o.id)
+        );
+        if (stillUnacknowledged.length > 0) {
+          console.log('🔔 Alerte répétitive: commandes prêtes non vues');
           await SoundService.playOrderReadySound();
         } else {
-          // Plus de commandes prêtes, arrêter l'intervalle
           clearInterval(alertIntervalRef.current);
           alertIntervalRef.current = null;
         }
       }, ALERT_INTERVAL_MS);
-    } else if (!hasReadyOrders && alertIntervalRef.current) {
-      // Arrêter l'alerte quand plus de commandes prêtes
+    } else if (!hasUnacknowledged && alertIntervalRef.current) {
+      // Arrêter l'alerte quand plus de commandes non vues
       clearInterval(alertIntervalRef.current);
       alertIntervalRef.current = null;
     }
@@ -127,11 +140,17 @@ const TableSelectionScreen = ({ navigation, onLogout, currentUser }) => {
 
   const loadData = async () => {
     try {
+      // Filtrer par server_id pour que chaque serveur ne voie que ses commandes
+      const serverId = currentUser?.id;
+      const ordersUrl = serverId
+        ? `/api/orders/active?server_id=${serverId}`
+        : '/api/orders/active';
+
       const [tablesRes, zonesRes, sessionsRes, ordersRes] = await Promise.all([
         fetchFromServer('/api/tables'),
         fetchFromServer('/api/zones'),
         fetchFromServer('/api/bill-sessions/open'),
-        fetchFromServer('/api/orders/active'),
+        fetchFromServer(ordersUrl),
       ]);
 
       const tablesData = await tablesRes.json();
@@ -149,7 +168,7 @@ const TableSelectionScreen = ({ navigation, onLogout, currentUser }) => {
         setBillSessions(sessionsData.data || []);
       }
       if (ordersData.success) {
-        // Filtrer les commandes prêtes
+        // Filtrer les commandes prêtes (déjà filtrées par serveur côté API)
         const ready = ordersData.data.filter(o => o.status === 'ready');
         setReadyOrders(ready);
       }
@@ -165,6 +184,13 @@ const TableSelectionScreen = ({ navigation, onLogout, currentUser }) => {
   };
 
   const handleOrderStatusChanged = (order) => {
+    // Filtrer: ignorer les commandes qui n'appartiennent pas à ce serveur
+    const myId = currentUser?.id;
+    if (myId && order.server_id && order.server_id !== myId && order.created_by !== myId) {
+      // Cette commande appartient à un autre serveur, ignorer
+      return;
+    }
+
     if (order.status === 'ready') {
       // Ajouter aux commandes prêtes si pas déjà présente (pour la liste/badge)
       setReadyOrders(prev => {
@@ -343,6 +369,10 @@ const TableSelectionScreen = ({ navigation, onLogout, currentUser }) => {
           <TouchableOpacity
             style={styles.ordersButton}
             onPress={() => {
+              // Marquer TOUTES les commandes prêtes comme vues
+              readyOrders.forEach(o => acknowledgedOrdersRef.current.add(o.id));
+              console.log('🔇 Bouton Commandes - commandes vues:', [...acknowledgedOrdersRef.current]);
+
               // Arrêter le son immédiatement
               SoundService.stopAllSounds();
               // Arrêter l'alerte répétitive
@@ -350,8 +380,6 @@ const TableSelectionScreen = ({ navigation, onLogout, currentUser }) => {
                 clearInterval(alertIntervalRef.current);
                 alertIntervalRef.current = null;
               }
-              // Effacer les commandes prêtes (l'utilisateur les a vues)
-              setReadyOrders([]);
               navigation.navigate('ActiveOrders');
             }}
           >

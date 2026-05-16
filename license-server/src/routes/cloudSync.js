@@ -2378,14 +2378,27 @@ router.post('/auth/change-password', async (req, res) => {
 });
 
 // Commandes actives
+// Si server_id est fourni, filtre les commandes pour ce serveur uniquement
 router.get('/orders/active', (req, res) => {
   try {
     const db = req.app.locals.db;
-    const orders = db.prepare(`
+    const { server_id } = req.query;
+
+    let query = `
       SELECT * FROM restaurant_orders
       WHERE restaurant_id = ? AND status IN ('new', 'pending', 'preparing', 'ready')
-      ORDER BY created_at DESC
-    `).all(req.restaurantId);
+    `;
+    const params = [req.restaurantId];
+
+    // Si server_id est fourni, filtrer par ce serveur
+    if (server_id) {
+      query += ` AND (server_id = ? OR created_by = ?)`;
+      params.push(server_id, server_id);
+    }
+
+    query += ` ORDER BY created_at DESC`;
+
+    const orders = db.prepare(query).all(...params);
 
     // Charger les items pour chaque commande
     const ordersWithItems = orders.map(order => {
@@ -5785,13 +5798,19 @@ router.post('/orders/:orderId/add-items', (req, res) => {
   try {
     const db = req.app.locals.db;
     const { items } = req.body;
+    const restaurantId = req.restaurantId;
+
+    if (!restaurantId) {
+      return res.status(400).json({ success: false, error: 'Restaurant ID requis' });
+    }
+
     // Ajouter les items à la commande
     for (const item of items || []) {
       const itemId = uuidv4();
       db.prepare(`
-        INSERT INTO restaurant_order_items (id, order_id, menu_item_id, quantity, unit_price, notes)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).run(itemId, req.params.orderId, item.menu_item_id, item.quantity || 1, item.unit_price || 0, item.notes || '');
+        INSERT INTO restaurant_order_items (id, order_id, menu_item_id, quantity, unit_price, notes, restaurant_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(itemId, req.params.orderId, item.menu_item_id, item.quantity || 1, item.unit_price || 0, item.notes || '', restaurantId);
     }
     res.json({ success: true });
   } catch (error) {

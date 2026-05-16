@@ -4,17 +4,26 @@
 
 // Configuration par défaut du serveur local
 export const DEFAULT_SERVER_CONFIG = {
-  host: '192.168.1.146',
+  host: '172.20.10.2',
   port: '3000',
   protocol: 'http',
 };
 
-// Configuration du serveur cloud (PRODUCTION)
-export const DEFAULT_CLOUD_CONFIG = {
+// Configuration du serveur cloud
+// __DEV__ est true en développement (Expo/Metro), false en production
+const CLOUD_CONFIG_PRODUCTION = {
   host: 'leserveurpro.com',
   protocol: 'https',
   socketPath: '/socket.io',
 };
+
+const CLOUD_CONFIG_DEV = {
+  host: '172.20.10.2:4000',
+  protocol: 'http',
+  socketPath: '/socket.io',
+};
+
+export const DEFAULT_CLOUD_CONFIG = __DEV__ ? CLOUD_CONFIG_DEV : CLOUD_CONFIG_PRODUCTION;
 
 // Modes de connexion
 export const CONNECTION_MODE = {

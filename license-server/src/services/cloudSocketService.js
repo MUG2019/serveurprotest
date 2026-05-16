@@ -402,7 +402,8 @@ class CloudSocketService {
 
         if (existingSession) {
           // Vérifier que le serveur actuel est bien l'initiateur de la session (sauf admins)
-          if (socket.deviceType === 'server') {
+          // Note: Si la session n'a pas de device_id/server_id (ancienne session), permettre l'action
+          if (socket.deviceType === 'server' && (existingSession.device_id || existingSession.server_id)) {
             const isOwner = (existingSession.device_id && existingSession.device_id === socket.deviceId) ||
                             (existingSession.server_id && existingSession.server_id === socket.userId);
             if (!isOwner) {
@@ -591,8 +592,10 @@ class CloudSocketService {
           this.emitToDeviceType(restaurantId, 'kitchen', 'order_updated', updatedOrder);
           this.emitToDeviceType(restaurantId, 'admin', 'order_updated', updatedOrder);
         } else {
-          // Autres cas (admin), notifier tout le monde sauf l'émetteur
-          socket.to(`restaurant:${restaurantId}`).emit('order_updated', updatedOrder);
+          // Autres cas (admin): notifier cuisine, admins, et uniquement le serveur initiateur
+          this.emitToDeviceType(restaurantId, 'kitchen', 'order_updated', updatedOrder);
+          this.emitToDeviceType(restaurantId, 'admin', 'order_updated', updatedOrder);
+          this.emitToOrderInitiator(restaurantId, updatedOrder, 'order_updated', updatedOrder);
         }
       }
 
@@ -634,7 +637,8 @@ class CloudSocketService {
 
       if (existingSession) {
         // Vérifier si c'est le même serveur (sauf admins)
-        if (socket.deviceType === 'server') {
+        // Note: Si la session n'a pas de device_id/server_id (ancienne session), permettre l'action
+        if (socket.deviceType === 'server' && (existingSession.device_id || existingSession.server_id)) {
           const isOwner = (existingSession.device_id && existingSession.device_id === socket.deviceId) ||
                           (existingSession.server_id && existingSession.server_id === socket.userId);
           if (!isOwner) {
@@ -643,7 +647,7 @@ class CloudSocketService {
             return;
           }
         }
-        // Si c'est le même serveur, retourner la session existante
+        // Si c'est le même serveur ou session legacy, retourner la session existante
         socket.emit('bill_session_created_confirmation', { success: true, session: existingSession, existing: true });
         return;
       }
@@ -698,7 +702,8 @@ class CloudSocketService {
       }
 
       // Vérifier que le serveur est bien l'initiateur de la session (sauf admins)
-      if (socket.deviceType === 'server') {
+      // Note: Si la session n'a pas de device_id/server_id (ancienne session), permettre l'action
+      if (socket.deviceType === 'server' && (session.device_id || session.server_id)) {
         const isOwner = (session.device_id && session.device_id === socket.deviceId) ||
                         (session.server_id && session.server_id === socket.userId);
         if (!isOwner) {
@@ -744,7 +749,8 @@ class CloudSocketService {
       }
 
       // Vérifier que le serveur est bien l'initiateur de la session (sauf admins)
-      if (socket.deviceType === 'server') {
+      // Note: Si la session n'a pas de device_id/server_id (ancienne session), permettre l'action
+      if (socket.deviceType === 'server' && (session.device_id || session.server_id)) {
         const isOwner = (session.device_id && session.device_id === socket.deviceId) ||
                         (session.server_id && session.server_id === socket.userId);
         if (!isOwner) {
@@ -805,7 +811,8 @@ class CloudSocketService {
       }
 
       // Vérifier que le serveur est bien l'initiateur de la session (sauf admins)
-      if (socket.deviceType === 'server') {
+      // Note: Si la session n'a pas de device_id/server_id (ancienne session), permettre l'action
+      if (socket.deviceType === 'server' && (sessionCheck.device_id || sessionCheck.server_id)) {
         const isOwner = (sessionCheck.device_id && sessionCheck.device_id === socket.deviceId) ||
                         (sessionCheck.server_id && sessionCheck.server_id === socket.userId);
         if (!isOwner) {
@@ -1022,7 +1029,8 @@ class CloudSocketService {
       }
 
       // Vérifier que le serveur est bien l'initiateur de la commande (sauf admins et cuisine)
-      if (socket.deviceType === 'server') {
+      // Note: Si la commande n'a pas de device_id/server_id (ancienne commande), permettre l'action
+      if (socket.deviceType === 'server' && (order.device_id || order.server_id)) {
         const isOwner = (order.device_id && order.device_id === socket.deviceId) ||
                         (order.server_id && order.server_id === socket.userId);
         if (!isOwner) {
